@@ -215,7 +215,7 @@ final class GameEngine: ObservableObject {
                 outfitId: 2,
                 useOriginalParts: loadout.useOriginalParts && loader.isOriginalPacked,
                 realHeadPartIdx: loader.headPartIndices.last ?? loadout.realHeadPartIdx,
-                realBodyPartIdx: loadout.bodyPartIndices.last ?? loadout.realBodyPartIdx,
+                realBodyPartIdx: loader.bodyPartIndices.last ?? loadout.realBodyPartIdx,
                 realLegPartIdx: loader.legPartIndices.last ?? loadout.realLegPartIdx,
                 realGunPartIdx: loader.gunPartIndices.last ?? loadout.realGunPartIdx,
                 items: [:]
