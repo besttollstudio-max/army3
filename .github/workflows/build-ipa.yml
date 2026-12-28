@@ -1,4 +1,4 @@
-name: Build Unsigned iOS IPA
+name: Build Unsigned IPA (ArmyReborn)
 
 on:
   push:
@@ -10,23 +10,27 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-ipa:
+  build-ios:
     runs-on: macos-15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Install XcodeGen
-        run: command -v xcodegen >/dev/null 2>&1 || HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install xcodegen
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
 
-      - name: Generate Xcode Project
+      - name: Generate Xcode project
         run: xcodegen generate
 
-      - name: Build Unsigned ARM64 App
+      - name: Build unsigned ARM64 .app
         run: |
           xcodebuild \
-            -project MobiArmy3.xcodeproj \
-            -scheme MobiArmy3 \
+            -project ArmyReborn.xcodeproj \
+            -scheme ArmyReborn \
             -configuration Release \
             -sdk iphoneos \
             -arch arm64 \
@@ -35,18 +39,24 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             DEVELOPMENT_TEAM="" \
-            ENABLE_BITCODE=NO \
-            clean build
+            -jobs "$(sysctl -n hw.ncpu)" \
+            SWIFT_COMPILATION_MODE=singlefile \
+            SWIFT_OPTIMIZATION_LEVEL=-Onone \
+            GCC_OPTIMIZATION_LEVEL=0 \
+            DEBUG_INFORMATION_FORMAT=dwarf \
+            build
 
-      - name: Package Unsigned IPA
+      - name: Package ArmyReborn.ipa
         run: |
+          rm -rf Payload ArmyReborn.ipa
           mkdir -p Payload
-          cp -r build/Build/Products/Release-iphoneos/MobiArmy3.app Payload/
-          zip -r -y MobiArmy3.ipa Payload
-          ls -lh MobiArmy3.ipa
+          cp -r build/Build/Products/Release-iphoneos/ArmyReborn.app Payload/ArmyReborn.app
+          zip -qry ArmyReborn.ipa Payload
+          ls -lh ArmyReborn.ipa
 
-      - name: Upload IPA Artifact
+      - name: Upload ArmyReborn.ipa Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MobiArmy3-IPA
-          path: MobiArmy3.ipa
+          name: ArmyReborn-ipa
+          path: ArmyReborn.ipa
+          retention-days: 14
