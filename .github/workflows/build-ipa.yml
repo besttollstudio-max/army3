@@ -1,4 +1,4 @@
-name: Build Unsigned IPA (ArmyReborn)
+name: Build Unsigned IPA (ArmyStudio)
 
 on:
   push:
@@ -29,8 +29,8 @@ jobs:
       - name: Build unsigned ARM64 .app
         run: |
           xcodebuild \
-            -project ArmyReborn.xcodeproj \
-            -scheme ArmyReborn \
+            -project ArmyStudio.xcodeproj \
+            -scheme ArmyStudio \
             -configuration Release \
             -sdk iphoneos \
             -arch arm64 \
@@ -46,17 +46,17 @@ jobs:
             DEBUG_INFORMATION_FORMAT=dwarf \
             build
 
-      - name: Package ArmyReborn.ipa
+      - name: Package ArmyStudio.ipa
         run: |
-          rm -rf Payload ArmyReborn.ipa
+          rm -rf Payload ArmyStudio.ipa
           mkdir -p Payload
-          cp -r build/Build/Products/Release-iphoneos/ArmyReborn.app Payload/ArmyReborn.app
-          zip -qry ArmyReborn.ipa Payload
-          ls -lh ArmyReborn.ipa
+          cp -r build/Build/Products/Release-iphoneos/ArmyStudio.app Payload/ArmyStudio.app
+          zip -qry ArmyStudio.ipa Payload
+          ls -lh ArmyStudio.ipa
 
-      - name: Upload ArmyReborn.ipa Artifact
+      - name: Upload ArmyStudio.ipa Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ArmyReborn-ipa
-          path: ArmyReborn.ipa
+          name: ArmyStudio-ipa
+          path: ArmyStudio.ipa
           retention-days: 14

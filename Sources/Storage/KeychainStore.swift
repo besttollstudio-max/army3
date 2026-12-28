@@ -2,7 +2,7 @@ import Foundation
 import Security
 
 enum KeychainStore {
-    private static let service = "com.zerodeploy.armyreborn"
+    private static let service = "com.zerodeploy.armystudio"
 
     @discardableResult
     static func saveData(_ data: Data, for key: String) -> Bool {
@@ -11,18 +11,15 @@ enum KeychainStore {
             kSecAttrService as String: service,
             kSecAttrAccount as String: key
         ]
-
         let status = SecItemCopyMatching(query as CFDictionary, nil)
         if status == errSecSuccess {
-            let attributes: [String: Any] = [
-                kSecValueData as String: data
-            ]
-            return SecItemUpdate(query as CFDictionary, attributes as CFDictionary) == errSecSuccess
+            let attrs: [String: Any] = [kSecValueData as String: data]
+            return SecItemUpdate(query as CFDictionary, attrs as CFDictionary) == errSecSuccess
         } else {
-            var newItem = query
-            newItem[kSecValueData as String] = data
-            newItem[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-            return SecItemAdd(newItem as CFDictionary, nil) == errSecSuccess
+            var item = query
+            item[kSecValueData as String] = data
+            item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+            return SecItemAdd(item as CFDictionary, nil) == errSecSuccess
         }
     }
 
@@ -40,14 +37,14 @@ enum KeychainStore {
         return result as? Data
     }
 
-    static func saveCodable<T: Codable>(_ value: T, for key: String) {
-        if let data = try? JSONEncoder().encode(value) {
-            saveData(data, for: key)
-        }
-    }
-
-    static func loadCodable<T: Codable>(_ type: T.Type, for key: String) -> T? {
-        guard let data = loadData(for: key) else { return nil }
-        return try? JSONDecoder().decode(type, from: data)
+    @discardableResult
+    static func delete(for key: String) -> Bool {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: key
+        ]
+        let status = SecItemDelete(query as CFDictionary)
+        return status == errSecSuccess || status == errSecItemNotFound
     }
 }
