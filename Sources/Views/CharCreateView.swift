@@ -90,7 +90,7 @@ private struct OriginalPopupBoxView: UIViewRepresentable {
 
 // MARK: - Real Original 3-Slice Gold Button ($YUE::$dnl using ui/btn0* & ui/btn1*)
 private final class OriginalGoldButtonBgUIView: UIView {
-    var pressed: Bool = false
+    var isBtnPressed: Bool = false
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .clear
@@ -110,7 +110,7 @@ private final class OriginalGoldButtonBgUIView: UIView {
         guard let ctx = UIGraphicsGetCurrentContext() else { return }
         ctx.interpolationQuality = .none
         let loader = ArmyAssetLoader.shared
-        let prefix = pressed ? "ui/btn1" : "ui/btn0"
+        let prefix = isBtnPressed ? "ui/btn1" : "ui/btn0"
         let w = bounds.width
         let h = bounds.height
         let capW = h * (40.0 / 96.0) // exact 10:24 aspect ratio from original 40x96 PNG!
@@ -118,7 +118,7 @@ private final class OriginalGoldButtonBgUIView: UIView {
         guard let left = loader.assetImage(relPath: "\(prefix)left.png"),
               let mid = loader.assetImage(relPath: "\(prefix)mid.png"),
               let right = loader.assetImage(relPath: "\(prefix)right.png") else {
-            ctx.setFillColor(UIColor.fromHex(pressed ? 0xD89B3C : 0xF2AE33).cgColor)
+            ctx.setFillColor(UIColor.fromHex(isBtnPressed ? 0xD89B3C : 0xF2AE33).cgColor)
             ctx.fill(bounds)
             return
         }
@@ -135,12 +135,12 @@ private struct OriginalGoldButtonBgView: UIViewRepresentable {
     var pressed: Bool
     func makeUIView(context: Context) -> OriginalGoldButtonBgUIView {
         let v = OriginalGoldButtonBgUIView()
-        v.pressed = pressed
+        v.isBtnPressed = pressed
         return v
     }
     func updateUIView(_ uiView: OriginalGoldButtonBgUIView, context: Context) {
-        if uiView.pressed != pressed {
-            uiView.pressed = pressed
+        if uiView.isBtnPressed != pressed {
+            uiView.isBtnPressed = pressed
             uiView.setNeedsDisplay()
         }
     }
@@ -156,7 +156,7 @@ private struct OriginalGoldButtonStyle: ButtonStyle {
 
 // MARK: - Real Original 3-Slice Khaki TextField ($fhd::$eau using ui/tf0.png & ui/tf1.png)
 private final class OriginalTextFieldBgUIView: UIView {
-    var focused: Bool = false
+    var isFieldFocused: Bool = false
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .clear
@@ -178,7 +178,7 @@ private final class OriginalTextFieldBgUIView: UIView {
         ctx.interpolationQuality = .none
         let loader = ArmyAssetLoader.shared
         // tf1.png = warm golden-khaki active box (matches video!), tf0.png = deep blue unfocused box
-        let rel = focused ? "ui/tf1.png" : "ui/tf1.png"
+        let rel = isFieldFocused ? "ui/tf1.png" : "ui/tf1.png"
         guard let img = loader.assetImage(relPath: rel) ?? loader.assetImage(relPath: "ui/tf0.png") else {
             ctx.setFillColor(UIColor.fromHex(0xC8A555).cgColor)
             ctx.fill(bounds)
@@ -199,15 +199,15 @@ private final class OriginalTextFieldBgUIView: UIView {
 }
 
 private struct OriginalTextFieldBgView: UIViewRepresentable {
-    var focused: Bool
+    var isFieldFocused: Bool
     func makeUIView(context: Context) -> OriginalTextFieldBgUIView {
         let v = OriginalTextFieldBgUIView()
-        v.focused = focused
+        v.isFieldFocused = isFieldFocused
         return v
     }
     func updateUIView(_ uiView: OriginalTextFieldBgUIView, context: Context) {
-        if uiView.focused != focused {
-            uiView.focused = focused
+        if uiView.isFieldFocused != isFieldFocused {
+            uiView.isFieldFocused = isFieldFocused
             uiView.setNeedsDisplay()
         }
     }
@@ -351,7 +351,7 @@ struct CharCreateView: View {
 
             // 1. Khaki TextField at exact ($kfj::.ctor) pos (16, 10), size (144 x 25)
             ZStack(alignment: .leading) {
-                OriginalTextFieldBgView(focused: nameFieldFocused)
+                OriginalTextFieldBgView(isFieldFocused: nameFieldFocused)
                 if engine.loadout.callsign.isEmpty {
                     Text("Tên nhân vật")
                         .font(.system(size: 9.0 * u, weight: .bold))
