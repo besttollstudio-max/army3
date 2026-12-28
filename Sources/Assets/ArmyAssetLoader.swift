@@ -15,11 +15,7 @@ final class ArmyAssetLoader {
     private(set) var parts: [ArmyPartData] = []
     private(set) var imageRects: [ArmyBigRect?] = []
     private(set) var rawMaps: [ArmyRawMapData] = []
-
-    private(set) var headPartIndices: [Int] = []
-    private(set) var bodyPartIndices: [Int] = []
-    private(set) var legPartIndices: [Int] = []
-    private(set) var gunPartIndices: [Int] = []
+    private(set) var availableMaps: [MapChoice] = MapChoice.fallbackMaps
 
     private var baseURL: URL?
     private var pakBuffers: [Data] = []
@@ -30,29 +26,11 @@ final class ArmyAssetLoader {
     private var spriteCache: [Int: CGImage] = [:]
     private var missingSpriteIds: Set<Int> = []
     private var fileImageCache: [String: CGImage] = [:]
+    private var uiImageCache: [String: UIImage] = [:]
     private var loaded = false
 
     var isOriginalPacked: Bool {
         manifest.packed && (!parts.isEmpty || !rawMaps.isEmpty || !bigAtlases.isEmpty)
-    }
-
-    var availableMaps: [MapChoice] {
-        if !rawMaps.isEmpty {
-            return rawMaps.enumerated().map { idx, mp in
-                MapChoice(
-                    id: "orig_\(mp.id)_\(idx)",
-                    name: mp.name.isEmpty ? "Map \(mp.id)" : mp.name,
-                    w: max(800, min(1800, mp.w)),
-                    h: max(500, min(1100, mp.h)),
-                    bgId: mp.mapType,
-                    isOriginal: true,
-                    originalIndex: idx,
-                    brickCount: mp.bricks.count,
-                    styleIndex: abs(mp.id) % 4
-                )
-            }
-        }
-        return MapChoice.fallbackMaps
     }
 
     func loadIfNeeded() {
@@ -77,7 +55,6 @@ final class ArmyAssetLoader {
         if let pData = readEntryData("data/parts.json"),
            let p = try? JSONDecoder().decode([ArmyPartData].self, from: pData) {
             parts = p
-            classifyParts()
         }
 
         if let iData = readEntryData("data/images.json"),
@@ -88,12 +65,64 @@ final class ArmyAssetLoader {
         if let mpData = readEntryData("data/maps.json"),
            let mps = try? JSONDecoder().decode([ArmyRawMapData].self, from: mpData) {
             rawMaps = mps
+            buildMapChoices()
         }
 
         for bigIdx in 0..<8 {
             if let cg = assetImage(relPath: "Big/Big\(bigIdx).png") {
                 bigAtlases[bigIdx] = cg
             }
+        }
+    }
+
+    private func buildMapChoices() {
+        guard !rawMaps.isEmpty else {
+            availableMaps = MapChoice.fallbackMaps
+            return
+        }
+        var list: [MapChoice] = rawMaps.enumerated().map { idx, mp in
+            let uniqueBricks = Set(mp.bricks.map { $0.id })
+            let matchedCount = uniqueBricks.filter { pakIndex["brick/\($0).png"] != nil }.count
+            let allReal = !uniqueBricks.isEmpty && matchedCount == uniqueBricks.count
+            let resolvedBg = resolveThemeId(for: mp.mapType)
+            return MapChoice(
+                id: "orig_\(mp.id)_\(idx)",
+                name: mp.name.isEmpty ? "Map \(mp.id)" : mp.name,
+                w: max(500, min(1800, mp.w)),
+                h: max(350, min(1100, mp.h)),
+                bgId: resolvedBg,
+                isOriginal: true,
+                originalIndex: idx,
+                brickCount: mp.bricks.count,
+                hasRealBricks: allReal,
+                styleIndex: abs(mp.mapType) % 4
+            )
+        }
+        list.sort { a, b in
+            if a.hasRealBricks != b.hasRealBricks { return a.hasRealBricks }
+            return (a.originalIndex ?? 0) < (b.originalIndex ?? 0)
+        }
+        availableMaps = list
+    }
+
+    private func resolveThemeId(for mapType: Int) -> Int {
+        // Check if exact mapType layers exist in pak
+        if pakIndex["bg/b\(mapType)0.png"] != nil {
+            return mapType
+        }
+        // Map Army 3 v2 mapTypes (20..35) cleanly to matching multi-layer legacy themes (1,2,6,7,8,11,14,15,16)
+        switch mapType {
+        case 20: return 2    // Tropical islands / pyramids
+        case 21: return 7    // Sky clouds / floating islands
+        case 22: return 6    // Ice bridge / snowy mountains
+        case 23: return 15   // Energy base
+        case 24: return 16   // Steel base / airport
+        case 25: return 8    // Mountain cliffs
+        case 26: return 2    // Coconut bridge
+        case 27: return 14   // Steel bridge / grid
+        case 28: return 11   // Cave / dark ruins
+        case 29: return 1    // Temple / desert
+        default: return 6
         }
     }
 
@@ -166,19 +195,6 @@ final class ArmyAssetLoader {
         return try? Data(contentsOf: url)
     }
 
-    private func classifyParts() {
-        var byType: [Int: [Int]] = [:]
-        for (idx, p) in parts.enumerated() {
-            if p.frames.contains(where: { $0.id > 0 }) {
-                byType[p.type, default: []].append(idx)
-            }
-        }
-        headPartIndices = byType[0] ?? []
-        bodyPartIndices = byType[1] ?? []
-        legPartIndices = byType[2] ?? []
-        gunPartIndices = byType[3] ?? []
-    }
-
     func spriteImage(id: Int) -> CGImage? {
         guard id > 0 else { return nil }
         if let cached = spriteCache[id] {
@@ -221,20 +237,54 @@ final class ArmyAssetLoader {
 
     func bgImages(bgId: Int) -> [CGImage] {
         var out: [CGImage] = []
-        if bgId >= 0 {
+        let theme = resolveThemeId(for: bgId)
+        if theme >= 0 {
             for layer in 0..<4 {
-                if let cg = assetImage(relPath: "bg/b\(bgId)\(layer).png") {
+                if let cg = assetImage(relPath: "bg/b\(theme)\(layer).png") {
                     out.append(cg)
                 }
             }
         }
-        if out.isEmpty && !availableBgPaths.isEmpty {
-            let pick = availableBgPaths[abs(bgId) % availableBgPaths.count]
-            if let cg = assetImage(relPath: pick) {
-                out.append(cg)
+        if out.isEmpty {
+            for fallbackTheme in [6, 11, 2, 1] {
+                for layer in 0..<4 {
+                    if let cg = assetImage(relPath: "bg/b\(fallbackTheme)\(layer).png") {
+                        out.append(cg)
+                    }
+                }
+                if !out.isEmpty { break }
             }
         }
         return out
+    }
+
+    // Real Cyberpunk Night City assets from out_army/hot_decrypted/x4/bg/ (b313 -> b312 -> b311 -> b310 + air31)
+    func cyberLayer(index: Int) -> CGImage? {
+        return assetImage(relPath: "cyber/b31\(index).png") ?? assetImage(relPath: "bg/b31\(index).png")
+    }
+
+    func cyberAirship() -> CGImage? {
+        return assetImage(relPath: "cyber/air31.png") ?? assetImage(relPath: "bg/air31.png")
+    }
+
+    func cyberCar(far: Bool, index: Int) -> CGImage? {
+        let safeIdx = max(0, min(4, index))
+        let nm = far ? "car31f\(safeIdx)" : "car31n\(safeIdx)"
+        return assetImage(relPath: "cyber/\(nm).png") ?? assetImage(relPath: "bg/\(nm).png")
+    }
+
+    func cyberHolo(index: Int) -> CGImage? {
+        let names = ["holo31tank", "holo31planet", "holo31robot", "holo31trophy"]
+        let nm = names[abs(index) % names.count]
+        return assetImage(relPath: "cyber/\(nm).png")
+    }
+
+    func cyberFog(index: Int) -> CGImage? {
+        return assetImage(relPath: "cyber/fog\(index % 2).png")
+    }
+
+    func hasRealCyberpunkBG() -> Bool {
+        return cyberLayer(index: 3) != nil || cyberLayer(index: 0) != nil
     }
 
     func itemImage(name: String) -> CGImage? {
@@ -243,6 +293,17 @@ final class ArmyAssetLoader {
 
     func effectImage(name: String) -> CGImage? {
         return assetImage(relPath: "eff/\(name).png")
+    }
+
+    func uiImage(relPath: String) -> UIImage? {
+        if let cached = uiImageCache[relPath] {
+            return cached
+        }
+        guard let data = readEntryData(relPath), let ui = UIImage(data: data) else {
+            return nil
+        }
+        uiImageCache[relPath] = ui
+        return ui
     }
 
     func assetImage(relPath: String) -> CGImage? {

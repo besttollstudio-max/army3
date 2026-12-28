@@ -5,21 +5,19 @@ import CoreGraphics
 
 @MainActor
 final class GameEngine: ObservableObject {
-    // App navigation & persistent loadout
-    @Published var screen: AppScreen = .title
+    @Published var screen: AppScreen = .charCreate
     @Published var loadout: PlayerLoadout = PlayerLoadout()
     @Published var mode: GameMode = .vsBot
 
-    // HUD snapshots updated cleanly for SwiftUI
-    @Published var playerHP: Int = 1180
-    @Published var playerMaxHP: Int = 1180
-    @Published var botHP: Int = 1100
-    @Published var botMaxHP: Int = 1100
+    @Published var playerHP: Int = 1400
+    @Published var playerMaxHP: Int = 1400
+    @Published var botHP: Int = 1120
+    @Published var botMaxHP: Int = 1120
     @Published var playerShield: Int = 0
     @Published var botShield: Int = 0
     @Published var wind: Double = 0.0
-    @Published var aimAngleDeg: Double = 28
-    @Published var activeWeapon: WeaponKind = .bazooka
+    @Published var aimAngleDeg: Double = 22
+    @Published var activeWeapon: WeaponKind = .primary
     @Published var stamina: Double = 100
     @Published var playerLastPower: Double = 0.52
     @Published var currentCharge: Double = 0.0
@@ -35,15 +33,10 @@ final class GameEngine: ObservableObject {
     @Published var matchEnded: Bool = false
     @Published var playerWon: Bool = false
     @Published var cameraFollowAuto: Bool = true
-    @Published var currentMapName: String = "Cầu Thép"
+    @Published var currentMapName: String = "Cây cầu băng"
 
-    // Asset info for status badge
-    @Published var assetPacked: Bool = false
-    @Published var assetSummaryText: String = "MẶC ĐỊNH"
-
-    // Live simulation objects read directly by GameCanvasView at 60 FPS
     let loader = ArmyAssetLoader.shared
-    var terrain = TerrainBuffer(width: 1080, height: 660, styleIndex: 0)
+    var terrain = TerrainBuffer(width: 800, height: 600, styleIndex: 0)
     var currentBgImages: [CGImage] = []
     var player: Fighter!
     var bot: Fighter?
@@ -52,62 +45,35 @@ final class GameEngine: ObservableObject {
     var floatingTexts: [FloatingText] = []
     var laserBeams: [LaserBeamFX] = []
 
-    // Camera state in world coordinates (center X, center Y)
-    var camX: Double = 540
+    var camX: Double = 400
     var camY: Double = 360
-    var camZoom: Double = 1.0
+    var camZoom: Double = 1.05
     var screenShake: Double = 0.0
     var manualPanOffset: CGPoint = .zero
 
-    // Continuous input flags
     var moveLeftHeld: Bool = false
     var moveRightHeld: Bool = false
     var aimUpHeld: Bool = false
     var aimDownHeld: Bool = false
 
-    // Internal timers
     private var chargeDir: Double = 1.0
     private var turnElapsed: Double = 0
     private var postShotDelay: Double = 0
     private var botThinkTimer: Double = 0
-    private var botTargetAngle: Double = 40
+    private var botTargetAngle: Double = 38
     private var botPlannedPower: Double = 0.55
     private var botFired: Bool = false
     private var pendingVolley: [(delay: Double, ownerIsPlayer: Bool, weapon: WeaponKind, power: Double, teleport: Bool)] = []
     private let gravity: Double = 460.0
     private let playerGravity: Double = 620.0
-    private let loadoutKey = "army_reborn_loadout_v1"
+    private let loadoutKey = "army_reborn_loadout_v2"
 
     init() {
         loader.loadIfNeeded()
         if let saved = KeychainStore.loadCodable(PlayerLoadout.self, for: loadoutKey) {
             loadout = saved
         }
-        assetPacked = loader.isOriginalPacked
-        if loader.isOriginalPacked {
-            let m = loader.manifest
-            assetSummaryText = "GỐC: \(m.bigAtlasCount) Big · \(m.smallCount ?? 0) Small · \(m.mapCount) Map · \(m.bgCount ?? 0) BG"
-        } else {
-            assetSummaryText = "MẶC ĐỊNH (chưa nạp out_army)"
-        }
-        syncDefaultRealPartsIfNeeded()
         startMatch(mode: .vsBot, mapIndex: loadout.selectedMapIndex, switchScreen: false)
-    }
-
-    private func syncDefaultRealPartsIfNeeded() {
-        guard loader.isOriginalPacked else { return }
-        if !loader.headPartIndices.isEmpty && !loader.headPartIndices.contains(loadout.realHeadPartIdx) {
-            loadout.realHeadPartIdx = loader.headPartIndices[0]
-        }
-        if loadout.realBodyPartIdx < 0, let first = loader.bodyPartIndices.first {
-            loadout.realBodyPartIdx = first
-        }
-        if loadout.realLegPartIdx < 0, let first = loader.legPartIndices.first {
-            loadout.realLegPartIdx = first
-        }
-        if loadout.realGunPartIdx < 0, let first = loader.gunPartIndices.first {
-            loadout.realGunPartIdx = first
-        }
     }
 
     func saveLoadout() {
@@ -118,14 +84,27 @@ final class GameEngine: ObservableObject {
         loader.availableMaps
     }
 
+    func cycleHair() {
+        loadout.hairIndex = (loadout.hairIndex + 1) % StarterHair.all.count
+        saveLoadout()
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    }
+
+    func cycleOutfit() {
+        loadout.outfitIndex = (loadout.outfitIndex + 1) % StarterOutfit.all.count
+        saveLoadout()
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    }
+
+    func cycleGun() {
+        loadout.gunIndex = (loadout.gunIndex + 1) % StarterGun.all.count
+        saveLoadout()
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    }
+
     func openBattle(mode: GameMode) {
         self.mode = mode
-        let targetIdx: Int
-        if mode == .training && !loader.isOriginalPacked {
-            targetIdx = max(0, mapChoices.count - 1)
-        } else {
-            targetIdx = max(0, min(loadout.selectedMapIndex, mapChoices.count - 1))
-        }
+        let targetIdx = max(0, min(loadout.selectedMapIndex, max(0, mapChoices.count - 1)))
         startMatch(mode: mode, mapIndex: targetIdx, switchScreen: true)
     }
 
@@ -140,16 +119,18 @@ final class GameEngine: ObservableObject {
         if choice.isOriginal, let origIdx = choice.originalIndex, origIdx < loader.rawMaps.count {
             let mp = loader.rawMaps[origIdx]
             terrain.loadOriginalMap(mp, loader: loader)
-            currentBgImages = loader.bgImages(bgId: mp.mapType)
+            currentBgImages = loader.bgImages(bgId: choice.bgId)
         } else {
             terrain.generateProcedural(styleIndex: choice.styleIndex)
-            currentBgImages = []
+            currentBgImages = loader.bgImages(bgId: choice.bgId)
         }
 
-        let pPreset = loadout.preset
-        let baseHP = 1000
-        let pMax = baseHP + pPreset.bonusHP
-        let spawnPX = Int(Double(terrain.width) * 0.18)
+        let hair = loadout.hair
+        let outfit = loadout.outfit
+        let gun = loadout.gun
+        let pMax = 1000 + outfit.bonusHP
+
+        let spawnPX = terrain.findSolidSpawnX(preferredX: Int(Double(terrain.width) * 0.22))
         let spawnPY = terrain.findSpawnY(aroundX: spawnPX, fallbackY: 360) - 1
 
         var startItems: [BattleItem: Int] = [:]
@@ -159,65 +140,70 @@ final class GameEngine: ObservableObject {
 
         player = Fighter(
             isPlayer: true,
-            name: loadout.callsign,
+            name: loadout.displayName,
             x: Double(spawnPX),
             y: spawnPY,
             facing: 1,
-            aimAngleDeg: 28,
+            aimAngleDeg: 22,
             grounded: true,
+            isMoving: false,
+            isAimingPose: true,
             hp: pMax,
             maxHP: pMax,
-            atkBonus: pPreset.bonusATK,
-            defense: pPreset.defense,
-            weapon: loadout.weapon,
+            atkBonus: outfit.bonusATK,
+            defense: 12 + outfit.bonusDEF,
+            luckBonus: outfit.bonusLuck,
+            primaryGun: gun,
+            weapon: .primary,
             stamina: 100,
             lastPower: 0.52,
-            hairId: loadout.hairId,
-            headbandId: loadout.headbandId,
-            outfitId: loadout.outfitId,
-            useOriginalParts: loadout.useOriginalParts && loader.isOriginalPacked,
-            realHeadPartIdx: loadout.realHeadPartIdx,
-            realBodyPartIdx: loadout.realBodyPartIdx,
-            realLegPartIdx: loadout.realLegPartIdx,
-            realGunPartIdx: loadout.realGunPartIdx,
+            headPartId: hair.headPartId,
+            bodyPartId: outfit.bodyPartId,
+            legPartId: outfit.legPartId,
+            backPartId: outfit.backPartId,
+            gunPartId: gun.gunPartId,
             items: startItems
         )
 
         if mode == .vsBot {
+            let botOutfit = StarterOutfit.all[(loadout.outfitIndex + 1) % StarterOutfit.all.count]
+            let botHair = StarterHair.all[(loadout.hairIndex + 2) % StarterHair.all.count]
+            let botGun = StarterGun.all[(loadout.gunIndex + 1) % StarterGun.all.count]
+
             let botMax: Int
             let botATK: Int
             switch loadout.botDifficulty {
-            case .easy: botMax = 900; botATK = 10
-            case .normal: botMax = 1120; botATK = 28
-            case .hard: botMax = 1320; botATK = 45
+            case .easy: botMax = 920; botATK = 8
+            case .normal: botMax = 1150; botATK = 20
+            case .hard: botMax = 1380; botATK = 36
             }
-            let spawnBX = Int(Double(terrain.width) * 0.80)
+            let spawnBX = terrain.findSolidSpawnX(preferredX: Int(Double(terrain.width) * 0.78))
             let spawnBY = terrain.findSpawnY(aroundX: spawnBX, fallbackY: 360) - 1
-            let botWeapons: [WeaponKind] = [.bazooka, .rocket, .tazan, .chicky]
-            let bw = botWeapons[safeIdx % botWeapons.count]
+
             bot = Fighter(
                 isPlayer: false,
-                name: "BOT-\(loadout.botDifficulty.label)",
+                name: "BOT \(botOutfit.name)",
                 x: Double(spawnBX),
                 y: spawnBY,
                 facing: -1,
-                aimAngleDeg: 40,
+                aimAngleDeg: 35,
                 grounded: true,
+                isMoving: false,
+                isAimingPose: true,
                 hp: botMax,
                 maxHP: botMax,
                 atkBonus: botATK,
-                defense: 14,
-                weapon: bw,
+                defense: 12,
+                luckBonus: 10,
+                primaryGun: botGun,
+                weapon: .primary,
                 stamina: 100,
-                lastPower: 0.5,
-                hairId: 4,
-                headbandId: 2,
-                outfitId: 2,
-                useOriginalParts: loadout.useOriginalParts && loader.isOriginalPacked,
-                realHeadPartIdx: loader.headPartIndices.last ?? loadout.realHeadPartIdx,
-                realBodyPartIdx: loader.bodyPartIndices.last ?? loadout.realBodyPartIdx,
-                realLegPartIdx: loader.legPartIndices.last ?? loadout.realLegPartIdx,
-                realGunPartIdx: loader.gunPartIndices.last ?? loadout.realGunPartIdx,
+                lastPower: 0.50,
+                headPartId: botHair.headPartId,
+                bodyPartId: botOutfit.bodyPartId,
+                legPartId: botOutfit.legPartId,
+                backPartId: botOutfit.backPartId,
+                gunPartId: botGun.gunPartId,
                 items: [:]
             )
         } else {
@@ -244,8 +230,8 @@ final class GameEngine: ObservableObject {
         turnElapsed = 0
         turnTimer = 25
         manualPanOffset = .zero
-        camX = player.x + 120
-        camY = player.y - 40
+        camX = player.x + 90
+        camY = player.y - 30
         syncHUD()
 
         if switchScreen {
@@ -254,7 +240,7 @@ final class GameEngine: ObservableObject {
     }
 
     private func randomWind() -> Double {
-        let raw = Double.random(in: -7.5...7.5)
+        let raw = Double.random(in: -7.0...7.0)
         return (raw * 10).rounded() / 10.0
     }
 
@@ -262,8 +248,6 @@ final class GameEngine: ObservableObject {
         guard player != nil else { return }
         activeWeapon = kind
         player.weapon = kind
-        loadout.weapon = kind
-        saveLoadout()
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
     }
 
@@ -283,7 +267,7 @@ final class GameEngine: ObservableObject {
 
         switch item {
         case .heal:
-            let healAmt = 280
+            let healAmt = 300
             player.hp = min(player.maxHP, player.hp + healAmt)
             player.items[item] = left - 1
             addFloatingText(x: player.x, y: player.y - 46, text: "+\(healAmt) HP", hex: 0x40E894)
@@ -307,13 +291,10 @@ final class GameEngine: ObservableObject {
 
     func beginFireOrSplit() {
         guard screen == .battle, !matchEnded, player != nil else { return }
-
-        // If Chicky egg is airborne, tapping FIRE splits it immediately!
         if canSplitChicky {
             splitActiveChicky()
             return
         }
-
         guard isPlayerTurn, !isResolvingShot else { return }
         isCharging = true
         currentCharge = 0.08
@@ -340,6 +321,7 @@ final class GameEngine: ObservableObject {
     }
 
     private func fireFromFighter(isPlayer: Bool, weapon: WeaponKind, power: Double, isTeleport: Bool) {
+        guard let shooter = isPlayer ? player : bot else { return }
         isResolvingShot = true
         postShotDelay = 0.0
         turnElapsed = 0
@@ -349,12 +331,12 @@ final class GameEngine: ObservableObject {
             pendingDoubleShot = false
         }
 
-        let perShotCount = isTeleport ? 1 : weapon.projectileCount
+        let perShotCount = isTeleport ? 1 : weapon.projectileCount(primaryGun: shooter.primaryGun)
         var delay = 0.0
         for _ in 0..<shots {
             for _ in 0..<perShotCount {
                 pendingVolley.append((delay: delay, ownerIsPlayer: isPlayer, weapon: weapon, power: power, teleport: isTeleport))
-                delay += 0.14
+                delay += 0.13
             }
             delay += 0.12
         }
@@ -365,13 +347,10 @@ final class GameEngine: ObservableObject {
         let rad = shooter.aimAngleDeg * .pi / 180.0
         let dx = cos(rad) * Double(shooter.facing)
         let dy = -sin(rad)
-        let pivotX = shooter.x
-        let pivotY = shooter.y - 22.0
-        let muzzleDist = 26.0
-        let mx = pivotX + dx * muzzleDist
-        let my = pivotY + dy * muzzleDist
+        let muzzle = FighterRenderer.muzzleWorldPoint(for: shooter)
+        let mx = Double(muzzle.x)
+        let my = Double(muzzle.y)
 
-        // Recoil kick + muzzle flash
         if ownerIsPlayer {
             player.recoil = 1.0
         } else {
@@ -379,31 +358,29 @@ final class GameEngine: ObservableObject {
         }
         spawnBurst(x: mx, y: my, count: 10, hex: 0xF8C040, speed: 120)
 
-        // Instant Lazer beam!
         if weapon == .lazer && !isTeleport {
-            resolveLaserBeam(ownerIsPlayer: ownerIsPlayer, startX: mx, startY: my, dx: dx, dy: dy)
+            resolveLaserBeam(ownerIsPlayer: ownerIsPlayer, primaryGun: shooter.primaryGun, startX: mx, startY: my, dx: dx, dy: dy)
             return
         }
 
-        let speed = max(140.0, power * weapon.maxSpeed)
-        let proj = Projectile(
+        let speed = max(140.0, power * weapon.maxSpeed(primaryGun: shooter.primaryGun))
+        projectiles.append(Projectile(
             ownerIsPlayer: ownerIsPlayer,
             weapon: weapon,
+            primaryGun: shooter.primaryGun,
             isTeleport: isTeleport,
             isEggChild: false,
             x: mx,
             y: my,
             vx: dx * speed,
             vy: dy * speed
-        )
-        projectiles.append(proj)
+        ))
     }
 
-    private func resolveLaserBeam(ownerIsPlayer: Bool, startX: Double, startY: Double, dx: Double, dy: Double) {
+    private func resolveLaserBeam(ownerIsPlayer: Bool, primaryGun: StarterGun, startX: Double, startY: Double, dx: Double, dy: Double) {
         let maxDist = 920.0
         var endX = startX
         var endY = startY
-        let step = 4.0
         var d = 0.0
         while d < maxDist {
             endX = startX + dx * d
@@ -419,10 +396,17 @@ final class GameEngine: ObservableObject {
             if hitFighterCheck(x: endX, y: endY, ownerIsPlayer: ownerIsPlayer, ignoreOwnerEarly: d < 28) != nil {
                 break
             }
-            d += step
+            d += 4.0
         }
         laserBeams.append(LaserBeamFX(x1: startX, y1: startY, x2: endX, y2: endY, life: 0.42, maxLife: 0.42))
-        explode(x: endX, y: endY, radius: WeaponKind.lazer.craterRadius, baseDamage: WeaponKind.lazer.baseDamage, ownerIsPlayer: ownerIsPlayer, accentHex: WeaponKind.lazer.accentHex)
+        explode(
+            x: endX,
+            y: endY,
+            radius: WeaponKind.lazer.craterRadius(primaryGun: primaryGun),
+            baseDamage: WeaponKind.lazer.baseDamage(primaryGun: primaryGun),
+            ownerIsPlayer: ownerIsPlayer,
+            accentHex: WeaponKind.lazer.accentHex(primaryGun: primaryGun)
+        )
     }
 
     private func splitActiveChicky() {
@@ -435,6 +419,7 @@ final class GameEngine: ObservableObject {
                     extras.append(Projectile(
                         ownerIsPlayer: p.ownerIsPlayer,
                         weapon: .chicky,
+                        primaryGun: p.primaryGun,
                         isTeleport: false,
                         isEggChild: true,
                         x: p.x,
@@ -456,30 +441,27 @@ final class GameEngine: ObservableObject {
         cameraFollowAuto = true
     }
 
-    // MARK: - 60 FPS Simulation Step
     func step(dt rawDt: Double, viewportSize: CGSize) {
         let dt = min(0.05, max(0.0, rawDt))
         guard screen == .battle, player != nil else { return }
 
-        // Shake decay
         screenShake = max(0.0, screenShake - dt * 28.0)
 
-        // 1. Player movement & aiming during player turn
+        var playerMoved = false
         if !matchEnded && isPlayerTurn && !isResolvingShot {
             let moveSpeed = 78.0
-            var moved = false
             if moveLeftHeld {
                 player.facing = -1
                 if player.stamina > 0 {
-                    moved = attemptWalk(fighter: &player, dx: -moveSpeed * dt)
+                    playerMoved = attemptWalk(fighter: &player, dx: -moveSpeed * dt)
                 }
             } else if moveRightHeld {
                 player.facing = 1
                 if player.stamina > 0 {
-                    moved = attemptWalk(fighter: &player, dx: moveSpeed * dt)
+                    playerMoved = attemptWalk(fighter: &player, dx: moveSpeed * dt)
                 }
             }
-            if moved {
+            if playerMoved {
                 player.walkPhase += dt * 11.0
                 if mode != .training {
                     player.stamina = max(0, player.stamina - dt * 26.0)
@@ -489,7 +471,7 @@ final class GameEngine: ObservableObject {
             if aimUpHeld {
                 player.aimAngleDeg = min(85, player.aimAngleDeg + dt * 52.0)
             } else if aimDownHeld {
-                player.aimAngleDeg = max(-30, player.aimAngleDeg - dt * 52.0)
+                player.aimAngleDeg = max(-35, player.aimAngleDeg - dt * 52.0)
             }
 
             if isCharging {
@@ -512,13 +494,13 @@ final class GameEngine: ObservableObject {
                 }
             }
         }
+        player.isMoving = playerMoved
+        player.isAimingPose = !playerMoved
 
-        // 2. Bot AI turn
         if !matchEnded && mode == .vsBot && !isPlayerTurn && !isResolvingShot, bot != nil, bot!.isAlive {
             updateBotTurn(dt: dt)
         }
 
-        // 3. Pending volley firing queue
         if !pendingVolley.isEmpty {
             for i in pendingVolley.indices {
                 pendingVolley[i].delay -= dt
@@ -530,20 +512,15 @@ final class GameEngine: ObservableObject {
             }
         }
 
-        // 4. Fighter vertical physics (gravity, jump, landing, pit death)
         updateFighterPhysics(&player, dt: dt)
         if var b = bot {
             updateFighterPhysics(&b, dt: dt)
             bot = b
         }
 
-        // 5. Projectiles physics
         updateProjectiles(dt: dt)
-
-        // 6. Visual FX
         updateFX(dt: dt)
 
-        // 7. End of shot resolution
         if !matchEnded && isResolvingShot && pendingVolley.isEmpty && projectiles.isEmpty && laserBeams.isEmpty {
             postShotDelay += dt
             if postShotDelay >= 0.65 {
@@ -551,7 +528,6 @@ final class GameEngine: ObservableObject {
                 checkWinLose()
                 if !matchEnded {
                     if mode == .training {
-                        // In training mode keep player's turn continuously!
                         isPlayerTurn = true
                         player.stamina = 100
                         matchBanner = nil
@@ -562,10 +538,7 @@ final class GameEngine: ObservableObject {
             }
         }
 
-        // 8. Camera smooth follow
         updateCamera(dt: dt, viewportSize: viewportSize)
-
-        // 9. Throttled HUD sync
         syncHUD()
     }
 
@@ -575,7 +548,6 @@ final class GameEngine: ObservableObject {
         let footY = Int(fighter.y)
 
         if !fighter.grounded {
-            // Mid-air horizontal control
             if !terrain.isSolid(x: ix, y: footY - 12) {
                 fighter.x = nextX
                 return true
@@ -583,19 +555,16 @@ final class GameEngine: ObservableObject {
             return false
         }
 
-        // Check slope climbing up to 9 pixels
         for stepUp in 0...9 {
             let checkY = footY - stepUp
             if !terrain.isSolid(x: ix, y: checkY) && !terrain.isSolid(x: ix, y: checkY - 16) {
                 fighter.x = nextX
-                // Snap down if walking slightly downhill
                 var finalY = checkY
-                for drop in 1...8 {
+                for _ in 1...8 {
                     if terrain.isSolid(x: ix, y: finalY + 1) {
                         break
                     }
                     finalY += 1
-                    _ = drop
                 }
                 fighter.y = Double(finalY)
                 fighter.grounded = terrain.isSolid(x: ix, y: finalY + 1)
@@ -607,7 +576,7 @@ final class GameEngine: ObservableObject {
 
     private func updateFighterPhysics(_ f: inout Fighter, dt: Double) {
         if f.hitFlash > 0 { f.hitFlash = max(0, f.hitFlash - dt * 3.5) }
-        if f.recoil > 0 { f.recoil = max(0, f.recoil - dt * 5.0) }
+        if f.recoil > 0 { f.recoil = max(0, f.recoil - dt * 4.5) }
         guard f.isAlive else { return }
 
         let ix = Int(f.x)
@@ -641,10 +610,9 @@ final class GameEngine: ObservableObject {
             }
         }
 
-        // Fall into abyss -> respawn in training, defeat in vsBot
         if f.y > Double(terrain.height + 55) {
             if mode == .training && f.isPlayer {
-                let rx = Int(Double(terrain.width) * 0.22)
+                let rx = terrain.findSolidSpawnX(preferredX: Int(Double(terrain.width) * 0.25))
                 f.x = Double(rx)
                 f.y = terrain.findSpawnY(aroundX: rx, fallbackY: 320) - 2
                 f.vy = 0
@@ -664,7 +632,7 @@ final class GameEngine: ObservableObject {
 
         for var p in projectiles {
             p.age += dt
-            p.vx += wind * 18.0 * p.weapon.windFactor * dt
+            p.vx += wind * 18.0 * p.weapon.windFactor(primaryGun: p.primaryGun) * dt
             p.vy += gravity * dt
 
             let subSteps = max(1, Int(hypot(p.vx, p.vy) * dt / 3.0) + 1)
@@ -683,7 +651,6 @@ final class GameEngine: ObservableObject {
                     break
                 }
 
-                // Auto-split Chicky near apex / descending!
                 if p.weapon == .chicky && !p.isEggChild && !p.didSplit && !p.isTeleport && p.age > 0.35 && p.vy > 30 {
                     p.didSplit = true
                     detonated = true
@@ -691,6 +658,7 @@ final class GameEngine: ObservableObject {
                         alive.append(Projectile(
                             ownerIsPlayer: p.ownerIsPlayer,
                             weapon: .chicky,
+                            primaryGun: p.primaryGun,
                             isTeleport: false,
                             isEggChild: true,
                             x: p.x,
@@ -703,14 +671,19 @@ final class GameEngine: ObservableObject {
                     break
                 }
 
-                // Direct hit fighter?
-                if !p.isTeleport, let _ = hitFighterCheck(x: p.x, y: p.y, ownerIsPlayer: p.ownerIsPlayer, ignoreOwnerEarly: p.age < 0.22) {
-                    explode(x: p.x, y: p.y, radius: p.weapon.craterRadius, baseDamage: p.weapon.baseDamage, ownerIsPlayer: p.ownerIsPlayer, accentHex: p.weapon.accentHex)
+                if !p.isTeleport, hitFighterCheck(x: p.x, y: p.y, ownerIsPlayer: p.ownerIsPlayer, ignoreOwnerEarly: p.age < 0.22) != nil {
+                    explode(
+                        x: p.x,
+                        y: p.y,
+                        radius: p.weapon.craterRadius(primaryGun: p.primaryGun),
+                        baseDamage: p.weapon.baseDamage(primaryGun: p.primaryGun),
+                        ownerIsPlayer: p.ownerIsPlayer,
+                        accentHex: p.weapon.accentHex(primaryGun: p.primaryGun)
+                    )
                     detonated = true
                     break
                 }
 
-                // Terrain impact
                 if iy >= 0 && iy < terrain.height && ix >= 0 && ix < terrain.width && terrain.isSolid(x: ix, y: iy) {
                     if p.isTeleport {
                         if p.ownerIsPlayer {
@@ -724,14 +697,20 @@ final class GameEngine: ObservableObject {
                         detonated = true
                         break
                     } else if p.weapon == .tazan && !p.bounced {
-                        // Bounce once like heavy axe/rock lob
                         p.bounced = true
                         p.y -= 4
                         p.vy = -abs(p.vy) * 0.48
                         p.vx *= 0.45
                         spawnDust(x: p.x, y: p.y, count: 6)
                     } else {
-                        explode(x: p.x, y: p.y, radius: p.weapon.craterRadius, baseDamage: p.weapon.baseDamage, ownerIsPlayer: p.ownerIsPlayer, accentHex: p.weapon.accentHex)
+                        explode(
+                            x: p.x,
+                            y: p.y,
+                            radius: p.weapon.craterRadius(primaryGun: p.primaryGun),
+                            baseDamage: p.weapon.baseDamage(primaryGun: p.primaryGun),
+                            ownerIsPlayer: p.ownerIsPlayer,
+                            accentHex: p.weapon.accentHex(primaryGun: p.primaryGun)
+                        )
                         detonated = true
                         break
                     }
@@ -779,18 +758,21 @@ final class GameEngine: ObservableObject {
         spawnBurst(x: x, y: y, count: 14, hex: 0xF8525E, speed: 120)
         spawnDust(x: x, y: y, count: 10)
 
-        let attackerATK = ownerIsPlayer ? player.atkBonus : (bot?.atkBonus ?? 20)
+        let attackerATK = ownerIsPlayer ? player.atkBonus : (bot?.atkBonus ?? 15)
+        let luck = ownerIsPlayer ? player.luckBonus : (bot?.luckBonus ?? 0)
+        let isCrit = luck > 0 && Int.random(in: 1...100) <= min(45, luck)
+        let critMult = isCrit ? 1.35 : 1.0
         let blastR = Double(radius) + 22.0
 
-        applyBlastDamage(target: &player, cx: x, cy: y, blastR: blastR, baseDmg: baseDamage + attackerATK, allowSelf: true)
+        applyBlastDamage(target: &player, cx: x, cy: y, blastR: blastR, baseDmg: Int(Double(baseDamage + attackerATK) * critMult), isCrit: isCrit)
         if var b = bot {
-            applyBlastDamage(target: &b, cx: x, cy: y, blastR: blastR, baseDmg: baseDamage + attackerATK, allowSelf: true)
+            applyBlastDamage(target: &b, cx: x, cy: y, blastR: blastR, baseDmg: Int(Double(baseDamage + attackerATK) * critMult), isCrit: isCrit)
             bot = b
         }
     }
 
-    private func applyBlastDamage(target: inout Fighter, cx: Double, cy: Double, blastR: Double, baseDmg: Int, allowSelf: Bool) {
-        guard target.isAlive, allowSelf else { return }
+    private func applyBlastDamage(target: inout Fighter, cx: Double, cy: Double, blastR: Double, baseDmg: Int, isCrit: Bool) {
+        guard target.isAlive else { return }
         let dist = hypot(target.x - cx, (target.y - 18.0) - cy)
         if dist > blastR { return }
         let falloff = max(0.28, 1.0 - (dist / blastR) * 0.72)
@@ -805,14 +787,14 @@ final class GameEngine: ObservableObject {
         if dmg > 0 {
             target.hp = max(0, target.hp - dmg)
             target.hitFlash = 1.0
-            addFloatingText(x: target.x, y: target.y - 44, text: "-\(dmg)", hex: target.isPlayer ? 0xF8525E : 0xF8C040)
+            let label = isCrit ? "CRIT -\(dmg)!" : "-\(dmg)"
+            addFloatingText(x: target.x, y: target.y - 44, text: label, hex: target.isPlayer ? 0xF8525E : 0xF8C040)
         }
     }
 
     private func updateBotTurn(dt: Double) {
         guard var b = bot, b.isAlive else { return }
         if !botFired && botThinkTimer <= 0 {
-            // Solve shot against player with wind compensation
             let dx = player.x - b.x
             b.facing = dx >= 0 ? 1 : -1
             let solved = solveBotShot(from: b, to: player)
@@ -823,7 +805,6 @@ final class GameEngine: ObservableObject {
         }
 
         botThinkTimer += dt
-        // Smoothly rotate bot barrel toward planned angle
         let diff = botTargetAngle - b.aimAngleDeg
         b.aimAngleDeg += diff * min(1.0, dt * 6.0)
         bot = b
@@ -840,17 +821,19 @@ final class GameEngine: ObservableObject {
         var bestDist = Double.greatestFiniteMagnitude
         let w = shooter.weapon
         let dir = target.x >= shooter.x ? 1.0 : -1.0
+        let maxSpd = w.maxSpeed(primaryGun: shooter.primaryGun)
+        let wf = w.windFactor(primaryGun: shooter.primaryGun)
 
-        for angle in stride(from: 20.0, through: 72.0, by: 6.0) {
+        for angle in stride(from: 18.0, through: 74.0, by: 6.0) {
             let rad = angle * .pi / 180.0
             for pwr in stride(from: 0.28, through: 0.98, by: 0.06) {
                 var sx = shooter.x + cos(rad) * dir * 24.0
-                var sy = shooter.y - 22.0 - sin(rad) * 24.0
-                var vx = cos(rad) * dir * pwr * w.maxSpeed
-                var vy = -sin(rad) * pwr * w.maxSpeed
+                var sy = shooter.y - 18.0 - sin(rad) * 24.0
+                var vx = cos(rad) * dir * pwr * maxSpd
+                var vy = -sin(rad) * pwr * maxSpd
                 let stepDt = 0.045
                 for _ in 0..<85 {
-                    vx += wind * 18.0 * w.windFactor * stepDt
+                    vx += wind * 18.0 * wf * stepDt
                     vy += gravity * stepDt
                     sx += vx * stepDt
                     sy += vy * stepDt
@@ -991,8 +974,8 @@ final class GameEngine: ObservableObject {
             manualPanOffset = .zero
         } else if cameraFollowAuto {
             let active = (isPlayerTurn || bot == nil) ? player! : bot!
-            targetX = active.x + Double(active.facing) * 65.0 + Double(manualPanOffset.x)
-            targetY = active.y - 35.0 + Double(manualPanOffset.y)
+            targetX = active.x + Double(active.facing) * 55.0 + Double(manualPanOffset.x)
+            targetY = active.y - 30.0 + Double(manualPanOffset.y)
         } else {
             targetX = camX + Double(manualPanOffset.x)
             targetY = camY + Double(manualPanOffset.y)
@@ -1003,7 +986,6 @@ final class GameEngine: ObservableObject {
         camX += (targetX - camX) * lerp
         camY += (targetY - camY) * lerp
 
-        // Keep camera nicely clamped to world bounds
         let vw = max(320.0, Double(viewportSize.width)) / max(0.6, camZoom)
         let vh = max(200.0, Double(viewportSize.height)) / max(0.6, camZoom)
         let halfW = min(Double(terrain.width) * 0.5, vw * 0.5)

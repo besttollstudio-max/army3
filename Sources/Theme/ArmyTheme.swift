@@ -12,6 +12,18 @@ enum ArmyTheme {
     static let green = Color(hex: 0x40E894)
     static let amber = Color(hex: 0xF8C040)
     static let red = Color(hex: 0xF8525E)
+
+    // Authentic Mobi Army 3 dialog palette (from original character creation screen)
+    static let panelBlueTop = Color(hex: 0x62849E)
+    static let panelBlueBot = Color(hex: 0x4A677F)
+    static let panelBevelLight = Color(hex: 0x8EB2CC)
+    static let panelBevelDark = Color(hex: 0x1E2C3A)
+    static let inputKhaki = Color(hex: 0x8F8C60)
+    static let inputKhakiDark = Color(hex: 0x636141)
+    static let goldBtnTop = Color(hex: 0xB89B54)
+    static let goldBtnBot = Color(hex: 0x8A6F32)
+    static let goldBtnBorder = Color(hex: 0x3A2C12)
+    static let goldBtnHighlight = Color(hex: 0xDFC47B)
 }
 
 extension Color {

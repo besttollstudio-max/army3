@@ -38,12 +38,12 @@ struct BattleView: View {
 
     private var topHUD: some View {
         HStack(spacing: 10) {
-            // Player HP pill
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(engine.loadout.callsign)
+                    Text(engine.loadout.displayName)
                         .font(.system(size: 10, weight: .bold, design: .monospaced))
                         .foregroundColor(ArmyTheme.cyan)
+                        .lineLimit(1)
                     if engine.playerShield > 0 {
                         Text("KHIÊN \(engine.playerShield)")
                             .font(.system(size: 9, weight: .bold, design: .monospaced))
@@ -63,7 +63,6 @@ struct BattleView: View {
 
             Spacer()
 
-            // Wind + Turn Timer center badge
             HStack(spacing: 10) {
                 HStack(spacing: 4) {
                     if engine.wind < -0.05 {
@@ -95,7 +94,6 @@ struct BattleView: View {
 
             Spacer()
 
-            // Bot HP pill or reset hint
             if engine.mode == .vsBot {
                 VStack(alignment: .trailing, spacing: 2) {
                     HStack(spacing: 6) {
@@ -115,7 +113,6 @@ struct BattleView: View {
                 .armyCard(border: ArmyTheme.red.opacity(0.45), fill: ArmyTheme.bg.opacity(0.86))
             }
 
-            // Quick utility icons
             HStack(spacing: 6) {
                 Button {
                     engine.resetManualPan()
@@ -140,7 +137,7 @@ struct BattleView: View {
                 .buttonStyle(.plain)
 
                 Button {
-                    engine.screen = .title
+                    engine.screen = .charCreate
                 } label: {
                     Image(systemName: "xmark")
                         .font(.system(size: 13, weight: .bold))
@@ -154,14 +151,14 @@ struct BattleView: View {
     }
 
     private var bottomControls: some View {
-        HStack(alignment: .bottom, spacing: 10) {
-            // LEFT: Move + Jump + Angle controls
+        let primaryGun = engine.loadout.gun
+        return HStack(alignment: .bottom, spacing: 10) {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
-                    holdPadButton(icon: "arrow.up", label: "\(Int(engine.aimAngleDeg))°", color: ArmyTheme.cyan) { held in
+                    holdPadButton(icon: "arrow.up", label: "\(Int(engine.aimAngleDeg))°", color: ArmyTheme.cyan, spritePath: "gui2/dpad_u.png") { held in
                         engine.aimUpHeld = held
                     }
-                    holdPadButton(icon: "arrow.down", label: "GÓC", color: ArmyTheme.cyan) { held in
+                    holdPadButton(icon: "arrow.down", label: "GÓC", color: ArmyTheme.cyan, spritePath: "gui2/dpad_d.png") { held in
                         engine.aimDownHeld = held
                     }
                     Button {
@@ -181,10 +178,10 @@ struct BattleView: View {
                 }
 
                 HStack(spacing: 6) {
-                    holdPadButton(icon: "chevron.left", label: "TRÁI", color: ArmyTheme.textPrimary, width: 64) { held in
+                    holdPadButton(icon: "chevron.left", label: "TRÁI", color: ArmyTheme.textPrimary, width: 64, spritePath: "gui2/dpad_l.png") { held in
                         engine.moveLeftHeld = held
                     }
-                    holdPadButton(icon: "chevron.right", label: "PHẢI", color: ArmyTheme.textPrimary, width: 64) { held in
+                    holdPadButton(icon: "chevron.right", label: "PHẢI", color: ArmyTheme.textPrimary, width: 64, spritePath: "gui2/dpad_r.png") { held in
                         engine.moveRightHeld = held
                     }
                 }
@@ -192,31 +189,28 @@ struct BattleView: View {
 
             Spacer()
 
-            // CENTER: Stamina + Power Meter + Weapon & Item bars
             VStack(spacing: 5) {
-                // Power meter with previous shot marker!
                 powerBar
                     .frame(width: 240, height: 14)
 
-                // Weapons
                 HStack(spacing: 4) {
                     ForEach(WeaponKind.allCases) { w in
                         let active = engine.activeWeapon == w
+                        let hex = w.accentHex(primaryGun: primaryGun)
                         Button {
                             engine.selectWeapon(w)
                         } label: {
-                            Text(w.shortCode)
+                            Text(w.shortCode(primaryGun: primaryGun))
                                 .font(.system(size: 10, weight: .black, design: .monospaced))
-                                .foregroundColor(active ? ArmyTheme.bg : Color(hex: w.accentHex))
+                                .foregroundColor(active ? ArmyTheme.bg : Color(hex: hex))
                                 .frame(width: 44, height: 24)
-                                .background(RoundedRectangle(cornerRadius: 5).fill(active ? Color(hex: w.accentHex) : ArmyTheme.bg.opacity(0.85)))
-                                .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color(hex: w.accentHex).opacity(active ? 1 : 0.45), lineWidth: 1))
+                                .background(RoundedRectangle(cornerRadius: 5).fill(active ? Color(hex: hex) : ArmyTheme.bg.opacity(0.85)))
+                                .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color(hex: hex).opacity(active ? 1 : 0.45), lineWidth: 1))
                         }
                         .buttonStyle(.plain)
                     }
                 }
 
-                // Items
                 HStack(spacing: 4) {
                     ForEach(BattleItem.allCases) { it in
                         let cnt = engine.activeItems[it] ?? 0
@@ -247,7 +241,6 @@ struct BattleView: View {
 
             Spacer()
 
-            // RIGHT: Hold-to-charge FIRE button (or tap CHIA for Chicky!)
             VStack(spacing: 4) {
                 Text("THỂ LỰC \(Int(engine.stamina))%")
                     .font(.system(size: 9, weight: .bold, design: .monospaced))
@@ -274,7 +267,6 @@ struct BattleView: View {
                     .fill(engine.isCharging ? ArmyTheme.red : ArmyTheme.cyan.opacity(0.4))
                     .frame(width: max(0, w * CGFloat(fillVal)))
 
-                // Previous shot amber marker line
                 Rectangle()
                     .fill(ArmyTheme.amber)
                     .frame(width: 2.5, height: h + 2)
@@ -296,18 +288,39 @@ struct BattleView: View {
         let bgColor: Color = engine.canSplitChicky ? ArmyTheme.amber : (engine.pendingTeleport ? ArmyTheme.cyan : ArmyTheme.red)
         let enabled = engine.canSplitChicky || (engine.isPlayerTurn && !engine.isResolvingShot && !engine.matchEnded)
 
+        let fireImg = engine.loader.uiImage(relPath: engine.isCharging ? "gui2/fire_do.png" : "gui2/fire.png")
+            ?? engine.loader.uiImage(relPath: "gui2/fire.png")
+
         return ZStack {
-            Circle()
-                .fill(enabled ? bgColor.opacity(engine.isCharging ? 1.0 : 0.88) : ArmyTheme.card)
-                .frame(width: 78, height: 78)
-                .overlay(Circle().stroke(enabled ? Color.white.opacity(0.7) : ArmyTheme.border, lineWidth: 2))
-            VStack(spacing: 2) {
-                Text(label)
-                    .font(.system(size: 16, weight: .black, design: .monospaced))
-                    .foregroundColor(enabled ? ArmyTheme.bg : ArmyTheme.textMuted)
-                Text(engine.isCharging ? "\(Int(engine.currentCharge * 100))%" : "GIỮ")
-                    .font(.system(size: 9, weight: .bold, design: .monospaced))
-                    .foregroundColor(enabled ? ArmyTheme.bg.opacity(0.85) : ArmyTheme.textMuted)
+            if let fImg = fireImg, !engine.canSplitChicky, !engine.pendingTeleport {
+                Image(uiImage: fImg)
+                    .resizable()
+                    .interpolation(.none)
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: 78, height: 78)
+                    .opacity(enabled ? 1.0 : 0.45)
+                if engine.isCharging {
+                    Text("\(Int(engine.currentCharge * 100))%")
+                        .font(.system(size: 12, weight: .black, design: .monospaced))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2)
+                        .background(Color.black.opacity(0.7))
+                        .cornerRadius(4)
+                }
+            } else {
+                Circle()
+                    .fill(enabled ? bgColor.opacity(engine.isCharging ? 1.0 : 0.88) : ArmyTheme.card)
+                    .frame(width: 78, height: 78)
+                    .overlay(Circle().stroke(enabled ? Color.white.opacity(0.7) : ArmyTheme.border, lineWidth: 2))
+                VStack(spacing: 2) {
+                    Text(label)
+                        .font(.system(size: 16, weight: .black, design: .monospaced))
+                        .foregroundColor(enabled ? ArmyTheme.bg : ArmyTheme.textMuted)
+                    Text(engine.isCharging ? "\(Int(engine.currentCharge * 100))%" : "GIỮ")
+                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                        .foregroundColor(enabled ? ArmyTheme.bg.opacity(0.85) : ArmyTheme.textMuted)
+                }
             }
         }
         .gesture(
@@ -328,24 +341,41 @@ struct BattleView: View {
         label: String,
         color: Color,
         width: CGFloat = 52,
+        spritePath: String? = nil,
         onHold: @escaping (Bool) -> Void
     ) -> some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(ArmyTheme.bg.opacity(0.82))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .stroke(color.opacity(0.45), lineWidth: 1)
-                )
-            VStack(spacing: 1) {
-                Image(systemName: icon)
-                    .font(.system(size: 14, weight: .bold))
-                Text(label)
-                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+            if let sp = spritePath, let uiImg = engine.loader.uiImage(relPath: sp) {
+                Image(uiImage: uiImg)
+                    .resizable()
+                    .interpolation(.none)
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: 44, height: 44)
+                    .overlay(alignment: .bottom) {
+                        Text(label)
+                            .font(.system(size: 8.5, weight: .black, design: .monospaced))
+                            .foregroundColor(ArmyTheme.textPrimary)
+                            .padding(.horizontal, 3)
+                            .background(Color.black.opacity(0.65))
+                            .cornerRadius(3)
+                    }
+            } else {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(ArmyTheme.bg.opacity(0.82))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .stroke(color.opacity(0.45), lineWidth: 1)
+                    )
+                VStack(spacing: 1) {
+                    Image(systemName: icon)
+                        .font(.system(size: 14, weight: .bold))
+                    Text(label)
+                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                }
+                .foregroundColor(color)
             }
-            .foregroundColor(color)
         }
-        .frame(width: width, height: 42)
+        .frame(width: width, height: 44)
         .contentShape(Rectangle())
         .gesture(
             DragGesture(minimumDistance: 0)
@@ -391,9 +421,9 @@ struct BattleView: View {
                     .buttonStyle(.plain)
 
                     Button {
-                        engine.screen = .title
+                        engine.screen = .charCreate
                     } label: {
-                        Text("VỀ MENU")
+                        Text("CHỌN NHÂN VẬT")
                             .font(.system(size: 13, weight: .bold, design: .monospaced))
                             .foregroundColor(ArmyTheme.textPrimary)
                             .padding(.horizontal, 18)

@@ -40,20 +40,8 @@ enum KeychainStore {
         return result as? Data
     }
 
-    @discardableResult
-    static func delete(for key: String) -> Bool {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: key
-        ]
-        let status = SecItemDelete(query as CFDictionary)
-        return status == errSecSuccess || status == errSecItemNotFound
-    }
-
     static func saveCodable<T: Codable>(_ value: T, for key: String) {
-        let encoder = JSONEncoder()
-        if let data = try? encoder.encode(value) {
+        if let data = try? JSONEncoder().encode(value) {
             saveData(data, for: key)
         }
     }

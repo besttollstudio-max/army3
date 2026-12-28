@@ -2,8 +2,7 @@ import Foundation
 import CoreGraphics
 
 enum AppScreen: Equatable {
-    case title
-    case armory
+    case charCreate
     case mapSelect
     case battle
 }
@@ -44,8 +43,79 @@ enum BotDifficulty: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+// Exact starter hairs from GameLogic.dll ($kfj::.cctor & $kfj::$TRn[0])
+struct StarterHair: Identifiable, Equatable {
+    let id: Int
+    let name: String
+    let headPartId: Int
+
+    static let all: [StarterHair] = [
+        StarterHair(id: 0, name: "Tóc xanh", headPartId: 0),
+        StarterHair(id: 1, name: "Tóc đen", headPartId: 6),
+        StarterHair(id: 2, name: "Tóc cam", headPartId: 11),
+        StarterHair(id: 3, name: "Tóc lá cây", headPartId: 16),
+        StarterHair(id: 4, name: "Tóc xanh dạ", headPartId: 21)
+    ]
+}
+
+// Exact starter outfits from GameLogic.dll ($kfj::.cctor, $TRn[1,3,4,5], $DDJ)
+struct StarterOutfit: Identifiable, Equatable {
+    let id: Int
+    let name: String
+    let bodyPartId: Int
+    let legPartId: Int
+    let hatPartId: Int
+    let backPartId: Int
+    let bonusHP: Int
+    let bonusATK: Int
+    let bonusDEF: Int
+    let bonusLuck: Int
+    let bonusTeam: Int
+
+    static let all: [StarterOutfit] = [
+        StarterOutfit(id: 0, name: "SWAT",  bodyPartId: 8,  legPartId: 7,  hatPartId: 9,  backPartId: 10, bonusHP: 400, bonusATK: 0,  bonusDEF: 0,  bonusLuck: 0,  bonusTeam: 0),
+        StarterOutfit(id: 1, name: "SAS",   bodyPartId: 2,  legPartId: 1,  hatPartId: 3,  backPartId: 4,  bonusHP: 0,   bonusATK: 20, bonusDEF: 0,  bonusLuck: 0,  bonusTeam: 0),
+        StarterOutfit(id: 2, name: "SEAL",  bodyPartId: 17, legPartId: 18, hatPartId: 19, backPartId: 20, bonusHP: 0,   bonusATK: 0,  bonusDEF: 20, bonusLuck: 0,  bonusTeam: 0),
+        StarterOutfit(id: 3, name: "DELTA", bodyPartId: 22, legPartId: 23, hatPartId: 24, backPartId: 25, bonusHP: 0,   bonusATK: 0,  bonusDEF: 0,  bonusLuck: 40, bonusTeam: 0),
+        StarterOutfit(id: 4, name: "CYBER", bodyPartId: 12, legPartId: 13, hatPartId: 14, backPartId: 15, bonusHP: 0,   bonusATK: 0,  bonusDEF: 0,  bonusLuck: 0,  bonusTeam: 40)
+    ]
+
+    // Exact 6-slot display array matching $kfj::$DDJ + $LQZ + $ZkN in GameLogic.dll!
+    func statSlots(gun: StarterGun) -> [Int] {
+        return [
+            bonusHP,                       // 0: Heart (SWAT = 400)
+            bonusATK,                      // 1: Flame (SAS = 20)
+            bonusDEF + gun.dmgPerBullet,   // 2: Target (SEAL +20 + AT 280 = 300)
+            bonusLuck,                     // 3: Star (DELTA = 40)
+            bonusTeam,                     // 4: Shield (CYBER = 40)
+            gun.powerStat                  // 5: Power (AT 280, K98 250, MG42 350)
+        ]
+    }
+}
+
+// Exact starter guns from GameLogic.dll ($kfj::.cctor, $TRn[2], $LQZ, $ZkN, $YDB)
+struct StarterGun: Identifiable, Equatable {
+    let id: Int
+    let name: String
+    let gunPartId: Int
+    let bulletCount: Int
+    let dmgPerBullet: Int
+    let powerStat: Int
+    let craterRadius: Int
+    let windFactor: Double
+    let maxSpeed: Double
+    let accentHex: UInt32
+    let itemSpriteName: String
+
+    static let all: [StarterGun] = [
+        StarterGun(id: 0, name: "AT",   gunPartId: 57, bulletCount: 1, dmgPerBullet: 280, powerStat: 280, craterRadius: 30, windFactor: 1.0,  maxSpeed: 680, accentHex: 0xF8C040, itemSpriteName: "rocket2"),
+        StarterGun(id: 1, name: "K98",  gunPartId: 27, bulletCount: 2, dmgPerBullet: 125, powerStat: 250, craterRadius: 20, windFactor: 0.65, maxSpeed: 760, accentHex: 0x56D6F8, itemSpriteName: "bomb"),
+        StarterGun(id: 2, name: "MG42", gunPartId: 54, bulletCount: 3, dmgPerBullet: 70,  powerStat: 350, craterRadius: 16, windFactor: 0.85, maxSpeed: 730, accentHex: 0xF8525E, itemSpriteName: "specialbullet")
+    ]
+}
+
 enum WeaponKind: String, Codable, CaseIterable, Identifiable {
-    case bazooka
+    case primary
     case rocket
     case tazan
     case lazer
@@ -53,19 +123,9 @@ enum WeaponKind: String, Codable, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    var displayName: String {
+    func shortCode(primaryGun: StarterGun) -> String {
         switch self {
-        case .bazooka: return "Bazooka"
-        case .rocket: return "Rocket"
-        case .tazan: return "Tazan"
-        case .lazer: return "Lazer"
-        case .chicky: return "Chicky"
-        }
-    }
-
-    var shortCode: String {
-        switch self {
-        case .bazooka: return "BZK"
+        case .primary: return primaryGun.name
         case .rocket: return "RKT"
         case .tazan: return "TZN"
         case .lazer: return "LZR"
@@ -73,19 +133,19 @@ enum WeaponKind: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    var baseDamage: Int {
+    func baseDamage(primaryGun: StarterGun) -> Int {
         switch self {
-        case .bazooka: return 310
-        case .rocket: return 220
-        case .tazan: return 340
-        case .lazer: return 285
-        case .chicky: return 165
+        case .primary: return primaryGun.dmgPerBullet
+        case .rocket: return 195
+        case .tazan: return 320
+        case .lazer: return 275
+        case .chicky: return 155
         }
     }
 
-    var craterRadius: Int {
+    func craterRadius(primaryGun: StarterGun) -> Int {
         switch self {
-        case .bazooka: return 30
+        case .primary: return primaryGun.craterRadius
         case .rocket: return 22
         case .tazan: return 34
         case .lazer: return 18
@@ -93,9 +153,9 @@ enum WeaponKind: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    var windFactor: Double {
+    func windFactor(primaryGun: StarterGun) -> Double {
         switch self {
-        case .bazooka: return 1.0
+        case .primary: return primaryGun.windFactor
         case .rocket: return 0.65
         case .tazan: return 1.3
         case .lazer: return 0.0
@@ -103,9 +163,9 @@ enum WeaponKind: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    var maxSpeed: Double {
+    func maxSpeed(primaryGun: StarterGun) -> Double {
         switch self {
-        case .bazooka: return 680
+        case .primary: return primaryGun.maxSpeed
         case .rocket: return 740
         case .tazan: return 620
         case .lazer: return 1100
@@ -113,16 +173,17 @@ enum WeaponKind: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    var projectileCount: Int {
+    func projectileCount(primaryGun: StarterGun) -> Int {
         switch self {
+        case .primary: return primaryGun.bulletCount
         case .rocket: return 2
         default: return 1
         }
     }
 
-    var accentHex: UInt32 {
+    func accentHex(primaryGun: StarterGun) -> UInt32 {
         switch self {
-        case .bazooka: return 0xF8C040
+        case .primary: return primaryGun.accentHex
         case .rocket: return 0xF8525E
         case .tazan: return 0x40E894
         case .lazer: return 0x56D6F8
@@ -130,9 +191,9 @@ enum WeaponKind: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    var itemSpriteName: String {
+    func itemSpriteName(primaryGun: StarterGun) -> String {
         switch self {
-        case .bazooka: return "bomb"
+        case .primary: return primaryGun.itemSpriteName
         case .rocket: return "rocket2"
         case .tazan: return "daodat"
         case .lazer: return "laser"
@@ -158,14 +219,7 @@ enum BattleItem: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    var initialCount: Int {
-        switch self {
-        case .heal: return 2
-        case .doubleShot: return 2
-        case .shield: return 2
-        case .teleport: return 2
-        }
-    }
+    var initialCount: Int { 2 }
 
     var accentHex: UInt32 {
         switch self {
@@ -177,87 +231,31 @@ enum BattleItem: String, Codable, CaseIterable, Identifiable {
     }
 }
 
-struct StatPreset: Codable, Identifiable, Equatable {
-    var id: String
-    var name: String
-    var bonusHP: Int       // Gold HP bonus
-    var bonusATK: Int      // Green ATK bonus
-    var defense: Int
-
-    static let all: [StatPreset] = [
-        StatPreset(id: "balanced", name: "Cân Bằng", bonusHP: 180, bonusATK: 30, defense: 15),
-        StatPreset(id: "tank", name: "Thép Đạn", bonusHP: 420, bonusATK: 12, defense: 30),
-        StatPreset(id: "striker", name: "Sát Thương", bonusHP: 90, bonusATK: 65, defense: 10),
-        StatPreset(id: "sniper", name: "Xạ Thủ", bonusHP: 220, bonusATK: 48, defense: 18)
-    ]
-}
-
-struct HeadbandOption: Identifiable {
-    let id: Int
-    let name: String
-    let hex: UInt32
-
-    static let all: [HeadbandOption] = [
-        HeadbandOption(id: 0, name: "Xanh lá", hex: 0x3BD66B),
-        HeadbandOption(id: 1, name: "Vàng", hex: 0xF5C842),
-        HeadbandOption(id: 2, name: "Đỏ", hex: 0xEB4B57),
-        HeadbandOption(id: 3, name: "Xanh dương", hex: 0x3FA0F5),
-        HeadbandOption(id: 4, name: "Tím", hex: 0xA86BFF),
-        HeadbandOption(id: 5, name: "Nâu", hex: 0xA66E4E),
-        HeadbandOption(id: 6, name: "Đen", hex: 0x262A33),
-        HeadbandOption(id: 7, name: "Trắng", hex: 0xE8EEF5)
-    ]
-}
-
-struct HairOption: Identifiable {
-    let id: Int
-    let name: String
-    let hex: UInt32
-
-    static let all: [HairOption] = [
-        HairOption(id: 0, name: "Xanh thép", hex: 0x2B6CB0),
-        HairOption(id: 1, name: "Cam cháy", hex: 0xD9772B),
-        HairOption(id: 2, name: "Rêu đậm", hex: 0x3E7A3C),
-        HairOption(id: 3, name: "Tro xám", hex: 0x6B7280),
-        HairOption(id: 4, name: "Đen tuyền", hex: 0x1E222A)
-    ]
-}
-
-struct OutfitOption: Identifiable {
-    let id: Int
-    let name: String
-    let bodyHex: UInt32
-    let trimHex: UInt32
-    let pantsHex: UInt32
-
-    static let all: [OutfitOption] = [
-        OutfitOption(id: 0, name: "Đặc nhiệm", bodyHex: 0x374151, trimHex: 0x56D6F8, pantsHex: 0x1F2937),
-        OutfitOption(id: 1, name: "Chiến hào", bodyHex: 0x4D5B3E, trimHex: 0xD6C36B, pantsHex: 0x2F3826),
-        OutfitOption(id: 2, name: "Huyết chiến", bodyHex: 0x6B2D36, trimHex: 0xF8525E, pantsHex: 0x33191D),
-        OutfitOption(id: 3, name: "Hải quân", bodyHex: 0x24476E, trimHex: 0x7EC8E3, pantsHex: 0x182C42),
-        OutfitOption(id: 4, name: "Sa mạc", bodyHex: 0x7A6244, trimHex: 0xF8C040, pantsHex: 0x453827)
-    ]
-}
-
 struct PlayerLoadout: Codable, Equatable {
-    var callsign: String = "CHIẾN BINH"
-    var hairId: Int = 0
-    var headbandId: Int = 0
-    var outfitId: Int = 0
-    var weapon: WeaponKind = .bazooka
-    var presetId: String = "balanced"
-    var useOriginalParts: Bool = true
-    var realHeadPartIdx: Int = 0
-    var realBodyPartIdx: Int = -1
-    var realLegPartIdx: Int = -1
-    var realGunPartIdx: Int = -1
+    var callsign: String = ""
+    var hairIndex: Int = 2      // Default: Tóc cam (matches original video)
+    var outfitIndex: Int = 0    // Default: SWAT
+    var gunIndex: Int = 0       // Default: AT
     var selectedMapIndex: Int = 0
     var botDifficulty: BotDifficulty = .normal
     var wins: Int = 0
     var matches: Int = 0
 
-    var preset: StatPreset {
-        StatPreset.all.first(where: { $0.id == presetId }) ?? StatPreset.all[0]
+    var displayName: String {
+        let trimmed = callsign.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "CHIẾN BINH" : trimmed
+    }
+
+    var hair: StarterHair {
+        StarterHair.all[max(0, min(StarterHair.all.count - 1, hairIndex))]
+    }
+
+    var outfit: StarterOutfit {
+        StarterOutfit.all[max(0, min(StarterOutfit.all.count - 1, outfitIndex))]
+    }
+
+    var gun: StarterGun {
+        StarterGun.all[max(0, min(StarterGun.all.count - 1, gunIndex))]
     }
 }
 
@@ -270,14 +268,13 @@ struct MapChoice: Identifiable, Equatable {
     let isOriginal: Bool
     let originalIndex: Int?
     let brickCount: Int
+    let hasRealBricks: Bool
     let styleIndex: Int
 
     static let fallbackMaps: [MapChoice] = [
-        MapChoice(id: "fb_0", name: "Cầu Thép", w: 1080, h: 660, bgId: 0, isOriginal: false, originalIndex: nil, brickCount: 0, styleIndex: 0),
-        MapChoice(id: "fb_1", name: "Đồi Cát", w: 1120, h: 660, bgId: 1, isOriginal: false, originalIndex: nil, brickCount: 0, styleIndex: 1),
-        MapChoice(id: "fb_2", name: "Căn Cứ Đêm", w: 1080, h: 660, bgId: 2, isOriginal: false, originalIndex: nil, brickCount: 0, styleIndex: 2),
-        MapChoice(id: "fb_3", name: "Đảo Đá", w: 1160, h: 680, bgId: 3, isOriginal: false, originalIndex: nil, brickCount: 0, styleIndex: 3),
-        MapChoice(id: "fb_empty", name: "Sân Tập Trống", w: 1000, h: 620, bgId: 4, isOriginal: false, originalIndex: nil, brickCount: 0, styleIndex: 4)
+        MapChoice(id: "fb_0", name: "Cây cầu băng", w: 960, h: 600, bgId: 6, isOriginal: false, originalIndex: nil, brickCount: 0, hasRealBricks: false, styleIndex: 0),
+        MapChoice(id: "fb_1", name: "Đồi Cát", w: 1050, h: 640, bgId: 1, isOriginal: false, originalIndex: nil, brickCount: 0, hasRealBricks: false, styleIndex: 1),
+        MapChoice(id: "fb_2", name: "Căn Cứ Đêm", w: 1020, h: 640, bgId: 11, isOriginal: false, originalIndex: nil, brickCount: 0, hasRealBricks: false, styleIndex: 2)
     ]
 }
 
@@ -285,31 +282,32 @@ struct Fighter {
     var isPlayer: Bool
     var name: String
     var x: Double
-    var y: Double               // Feet position on terrain
+    var y: Double
     var vx: Double = 0
     var vy: Double = 0
-    var facing: Int = 1         // +1 right, -1 left
-    var aimAngleDeg: Double = 28 // -30..85 relative to horizontal forward
+    var facing: Int = 1
+    var aimAngleDeg: Double = 22
     var grounded: Bool = false
+    var isMoving: Bool = false
+    var isAimingPose: Bool = true
     var hp: Int
     var maxHP: Int
     var atkBonus: Int
     var defense: Int
+    var luckBonus: Int
     var shieldTurns: Int = 0
-    var weapon: WeaponKind
+    var primaryGun: StarterGun
+    var weapon: WeaponKind = .primary
     var stamina: Double = 100
     var walkPhase: Double = 0
     var hitFlash: Double = 0
     var recoil: Double = 0
     var lastPower: Double = 0.52
-    var hairId: Int
-    var headbandId: Int
-    var outfitId: Int
-    var useOriginalParts: Bool
-    var realHeadPartIdx: Int
-    var realBodyPartIdx: Int
-    var realLegPartIdx: Int
-    var realGunPartIdx: Int
+    var headPartId: Int
+    var bodyPartId: Int
+    var legPartId: Int
+    var backPartId: Int
+    var gunPartId: Int
     var items: [BattleItem: Int]
 
     var isAlive: Bool { hp > 0 }
@@ -318,6 +316,7 @@ struct Fighter {
 struct Projectile {
     var ownerIsPlayer: Bool
     var weapon: WeaponKind
+    var primaryGun: StarterGun
     var isTeleport: Bool
     var isEggChild: Bool
     var x: Double
