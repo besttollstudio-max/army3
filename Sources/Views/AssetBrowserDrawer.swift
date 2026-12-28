@@ -171,7 +171,7 @@ struct AssetBrowserDrawer: View {
                     }
                     .buttonStyle(.plain)
                 }
-                .frame(maxWidth: .infinity, height: 74)
+                .frame(maxWidth: .infinity, minHeight: 74, maxHeight: 74)
                 .background(StudioTheme.card)
             } else if activeTab == .images {
                 imagesStrip
@@ -240,7 +240,7 @@ struct AssetBrowserDrawer: View {
                         .font(.system(size: 10, design: .monospaced))
                         .foregroundColor(StudioTheme.textMuted)
                 }
-                .frame(maxWidth: .infinity, height: 76)
+                .frame(maxWidth: .infinity, minHeight: 76, maxHeight: 76)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(spacing: 6) {
