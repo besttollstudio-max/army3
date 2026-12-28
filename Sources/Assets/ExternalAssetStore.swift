@@ -7,48 +7,74 @@ final class ExternalAssetStore: ObservableObject {
     @Published var folderName: String = "Chưa nạp thư mục"
     @Published var isConnected: Bool = false
     @Published var isScanning: Bool = false
-    @Published var statusLine: String = "Bấm 'Nạp out_army' để đọc toàn bộ file trong máy"
+    @Published var statusLine: String = "Bấm 'NẠP Mobi Army 3' để đọc thẳng thư mục game (tự giải mã AES)"
 
     @Published var allAssets: [AssetEntry] = []
     @Published var categoryCounts: [AssetCategory: Int] = [:]
+    @Published var sequenceGroups: [AssetSequenceGroup] = []
     @Published var parts: [ArmyPartData] = []
     @Published var imageRects: [ArmyBigRect?] = []
     @Published var maps: [ArmyRawMapData] = []
 
-    // Fast lookup indexes
+    @Published var hotTotalCount: Int = 0
+    @Published var hotDecryptedCount: Int = 0
+    @Published var customUnlockedPaths: [String] = []
+
     private var assetByKey: [String: AssetEntry] = [:]
     private var smallUrlById: [Int: URL] = [:]
     private var bigUrlById: [Int: URL] = [:]
-    private var brickUrlById: [Int: URL] = [:]
-    private var bgUrlByStem: [String: URL] = [:]
-    private var filenameUrlMap: [String: URL] = [:]
+    private var brickEntryById: [Int: AssetEntry] = [:]
+    private var bgEntryByStem: [String: AssetEntry] = [:]
+    private var filenameEntryMap: [String: AssetEntry] = [:]
+    private var lockedHashToURL: [String: URL] = [:]
 
-    // Security-scoped active folder URL
     private var activeRootURL: URL?
     private var hasSecurityAccess: Bool = false
 
-    // Memory-safe image caches (NSCache evicts automatically under memory pressure!)
     private let fullImageCache = NSCache<NSString, UIImage>()
     private let thumbCache = NSCache<NSString, UIImage>()
     private let spriteImageCache = NSCache<NSNumber, UIImage>()
+    private let sliceCache = NSCache<NSString, UIImage>()
     private var bigAtlasCG: [Int: CGImage] = [:]
 
     private let bookmarkKey = "armystudio_folder_bookmark_v1"
+    private let customPathsKey = "armystudio_custom_hot_paths_v1"
 
     init() {
         fullImageCache.countLimit = 220
         thumbCache.countLimit = 450
         spriteImageCache.countLimit = 400
+        sliceCache.countLimit = 450
+        loadSavedCustomPaths()
+    }
+
+    var lockedHotCount: Int {
+        max(0, hotTotalCount - hotDecryptedCount)
     }
 
     var summaryBadgeText: String {
-        if isScanning { return "ĐANG QUÉT FILE..." }
-        if !isConnected { return "CHƯA NẠP out_army" }
-        return "\(allAssets.count) PNG · \(parts.count) PART · \(maps.count) MAP"
+        if isScanning { return "ĐANG QUÉT & GIẢI MÃ..." }
+        if !isConnected { return "CHƯA NẠP GAME" }
+        if hotTotalCount > 0 {
+            return "\(allAssets.count) PNG · AES \(hotDecryptedCount)/\(hotTotalCount) · \(maps.count) MAP"
+        }
+        return "\(allAssets.count) PNG · \(sequenceGroups.count) CHUỖI · \(parts.count) PART · \(maps.count) MAP"
+    }
+
+    private func loadSavedCustomPaths() {
+        if let data = KeychainStore.loadData(for: customPathsKey),
+           let list = try? JSONDecoder().decode([String].self, from: data) {
+            customUnlockedPaths = list
+        }
+    }
+
+    private func persistCustomPaths() {
+        if let data = try? JSONEncoder().encode(customUnlockedPaths) {
+            KeychainStore.saveData(data, for: customPathsKey)
+        }
     }
 
     func restoreSavedFolderIfAvailable() {
-        // 1. Try saved security-scoped bookmark from Keychain
         if let bmData = KeychainStore.loadData(for: bookmarkKey) {
             var isStale = false
             if let url = try? URL(
@@ -62,11 +88,13 @@ final class ExternalAssetStore: ObservableObject {
             }
         }
 
-        // 2. Auto-detect Documents/out_army (if user copied out_army via Files app!)
         if let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
-            let candidate = docs.appendingPathComponent("out_army", isDirectory: true)
-            if FileManager.default.fileExists(atPath: candidate.path) {
-                mountFolder(url: candidate, saveBookmark: false)
+            for folderCandidate in ["Mobi Army 3", "out_army"] {
+                let candidate = docs.appendingPathComponent(folderCandidate, isDirectory: true)
+                if FileManager.default.fileExists(atPath: candidate.path) {
+                    mountFolder(url: candidate, saveBookmark: false)
+                    return
+                }
             }
         }
     }
@@ -98,70 +126,149 @@ final class ExternalAssetStore: ObservableObject {
     func scanCurrentFolder() {
         guard let root = activeRootURL else { return }
         isScanning = true
-        statusLine = "Đang quét toàn bộ ảnh PNG & dữ liệu gốc trong \(root.lastPathComponent)..."
+        statusLine = "Đang quét & giải mã trực tiếp \(root.lastPathComponent)..."
 
         fullImageCache.removeAllObjects()
         thumbCache.removeAllObjects()
         spriteImageCache.removeAllObjects()
+        sliceCache.removeAllObjects()
         bigAtlasCG.removeAll()
 
+        let extraSavedPaths = customUnlockedPaths
+
         Task.detached(priority: .userInitiated) {
-            let result = Self.performDirectoryScan(root: root)
+            let bundledPaths = HotResDecryptor.loadBundledPaths()
+            let seedPaths = bundledPaths + extraSavedPaths
+            let result = Self.performDirectoryScan(root: root, seedPaths: seedPaths)
             await MainActor.run {
-                self.allAssets = result.assets
+                self.allAssets = result.entries
                 self.categoryCounts = result.counts
+                self.sequenceGroups = result.sequenceGroups
                 self.assetByKey = result.byKey
                 self.smallUrlById = result.smallById
                 self.bigUrlById = result.bigById
-                self.brickUrlById = result.brickById
-                self.bgUrlByStem = result.bgByStem
-                self.filenameUrlMap = result.byFilename
+                self.brickEntryById = result.brickById
+                self.bgEntryByStem = result.bgByStem
+                self.filenameEntryMap = result.byFilename
+                self.lockedHashToURL = result.lockedHashToURL
+                self.hotTotalCount = result.hotTotalCount
+                self.hotDecryptedCount = result.hotDecryptedCount
                 self.parts = result.parts
                 self.imageRects = result.imageRects
                 self.maps = result.maps
-                self.isConnected = !result.assets.isEmpty || !result.parts.isEmpty || !result.maps.isEmpty
+                self.isConnected = !result.entries.isEmpty || !result.parts.isEmpty || !result.maps.isEmpty
                 self.isScanning = false
                 if self.isConnected {
-                    self.statusLine = "Đã đọc sạch: \(result.assets.count) ảnh PNG, \(result.parts.count) bộ phận nhân vật, \(result.maps.count) bản đồ!"
+                    if result.hotTotalCount > 0 {
+                        self.statusLine = "Đọc thẳng xong: \(result.entries.count) PNG (giải mã AES \(result.hotDecryptedCount)/\(result.hotTotalCount)), \(result.parts.count) part, \(result.maps.count) map!"
+                    } else {
+                        self.statusLine = "Đã đọc: \(result.entries.count) PNG, \(result.sequenceGroups.count) chuỗi, \(result.parts.count) part, \(result.maps.count) map!"
+                    }
                 } else {
-                    self.statusLine = "Không thấy ảnh PNG hoặc data trong thư mục này — hãy chọn đúng thư mục out_army!"
+                    self.statusLine = "Không thấy ảnh hoặc data — hãy chọn thư mục 'Mobi Army 3' hoặc 'out_army'!"
                 }
             }
         }
     }
 
-    // MARK: - Background Scanner (zero UI hitch even on 2,500+ files)
+    func tryUnlockCustomPath(_ input: String) -> (unlocked: Bool, message: String) {
+        let candidates = HotResDecryptor.normalizeCandidates(from: input)
+        guard !candidates.isEmpty else {
+            return (false, "Hãy nhập tên file (ví dụ: boss/robot_arm hoặc item/s1)")
+        }
+        guard !lockedHashToURL.isEmpty else {
+            return (false, "Không có file mã hóa đang khóa nào trong thư mục hiện tại.")
+        }
+
+        for cand in candidates {
+            let hp = HotResDecryptor.hashPath(cand)
+            if let fileURL = lockedHashToURL[hp] {
+                guard let plain = HotResDecryptor.decryptFile(at: fileURL, logicalPath: cand) else {
+                    continue
+                }
+                lockedHashToURL.removeValue(forKey: hp)
+                if !customUnlockedPaths.contains(cand) {
+                    customUnlockedPaths.append(cand)
+                    persistCustomPaths()
+                }
+
+                let relPath = "\(cand).png"
+                let stem = (cand as NSString).lastPathComponent
+                let cat = Self.classifyCategory(lowerRel: "/\(relPath.lowercased())", stem: stem)
+                let entry = AssetEntry(
+                    id: relPath,
+                    name: stem,
+                    category: cat,
+                    url: fileURL,
+                    fileSize: plain.count,
+                    encryptedPath: cand
+                )
+
+                allAssets.append(entry)
+                allAssets.sort { a, b in
+                    if a.category != b.category { return a.category.rawValue < b.category.rawValue }
+                    return a.name.localizedStandardCompare(b.name) == .orderedAscending
+                }
+                categoryCounts[cat, default: 0] += 1
+                categoryCounts[.all] = allAssets.count
+                assetByKey[relPath] = entry
+                filenameEntryMap[stem.lowercased()] = entry
+                filenameEntryMap["\(stem.lowercased()).png"] = entry
+                if cat == .brick, let brId = Int(stem) {
+                    brickEntryById[brId] = entry
+                } else if cat == .bg {
+                    bgEntryByStem[stem.lowercased()] = entry
+                }
+                hotDecryptedCount += 1
+                sequenceGroups = Self.buildSequenceGroups(from: allAssets)
+                if let ui = UIImage(data: plain) {
+                    fullImageCache.setObject(ui, forKey: relPath as NSString)
+                }
+                return (true, "MỞ KHÓA THÀNH CÔNG: \(cand).png (\(plain.count / 1024) KB)!")
+            }
+        }
+        return (false, "Chưa khớp mã SHA-256 trong x4.json — thử tên hoặc thư mục khác.")
+    }
+
     private struct ScanOutput: Sendable {
-        var assets: [AssetEntry]
+        var entries: [AssetEntry]
         var counts: [AssetCategory: Int]
+        var sequenceGroups: [AssetSequenceGroup]
         var byKey: [String: AssetEntry]
         var smallById: [Int: URL]
         var bigById: [Int: URL]
-        var brickById: [Int: URL]
-        var bgByStem: [String: URL]
-        var byFilename: [String: URL]
+        var brickById: [Int: AssetEntry]
+        var bgByStem: [String: AssetEntry]
+        var byFilename: [String: AssetEntry]
+        var lockedHashToURL: [String: URL]
+        var hotTotalCount: Int
+        var hotDecryptedCount: Int
         var parts: [ArmyPartData]
         var imageRects: [ArmyBigRect?]
         var maps: [ArmyRawMapData]
     }
 
-    nonisolated private static func performDirectoryScan(root: URL) -> ScanOutput {
+    nonisolated private static func performDirectoryScan(root: URL, seedPaths: [String]) -> ScanOutput {
         let fm = FileManager.default
         let keys: [URLResourceKey] = [.isRegularFileKey, .fileSizeKey]
         let rootPath = root.standardizedFileURL.path
 
-        var assets: [AssetEntry] = []
+        var entries: [AssetEntry] = []
         var counts: [AssetCategory: Int] = [:]
         var byKey: [String: AssetEntry] = [:]
         var smallById: [Int: URL] = [:]
         var bigById: [Int: URL] = [:]
-        var brickById: [Int: URL] = [:]
-        var bgByStem: [String: URL] = [:]
-        var byFilename: [String: URL] = [:]
+        var brickById: [Int: AssetEntry] = [:]
+        var bgByStem: [String: AssetEntry] = [:]
+        var byFilename: [String: AssetEntry] = [:]
+        var plainLogicalPaths: Set<String> = []
 
         var dataPartURL: URL?
         var dataImageURL: URL?
         var dataMapURL: URL?
+        var x4JsonURL: URL?
+        var dllURL: URL?
+        var encryptedMToURL: [String: (url: URL, size: Int)] = [:]
 
         if let enumerator = fm.enumerator(
             at: root,
@@ -183,76 +290,144 @@ final class ExternalAssetStore: ObservableObject {
                 }
                 let lowerRel = relPath.lowercased()
 
-                // Skip encrypted hot/res/files/*.png if hot_decrypted exists, OR verify PNG magic!
-                if lowerName == "datapart" {
-                    dataPartURL = fileURL
-                    continue
-                }
-                if lowerName == "dataimage" {
-                    dataImageURL = fileURL
-                    continue
-                }
-                if lowerName == "datamap" {
-                    dataMapURL = fileURL
+                if lowerName == "datapart" { dataPartURL = fileURL; continue }
+                if lowerName == "dataimage" { dataImageURL = fileURL; continue }
+                if lowerName == "datamap" { dataMapURL = fileURL; continue }
+                if lowerName == "x4.json" { x4JsonURL = fileURL; continue }
+                if lowerName == "gamelogic.dll" { dllURL = fileURL; continue }
+
+                if lowerRel.contains("hot/res/files/") {
+                    if lowerName.hasSuffix(".png") {
+                        let mHash = String(fileName.dropLast(4))
+                        encryptedMToURL[mHash] = (url: fileURL, size: fileSize)
+                    }
                     continue
                 }
 
-                // Skip scripts, reports, DLL, JSON
                 let ext = fileURL.pathExtension.lowercased()
-                if ["py", "txt", "json", "dll", "zip", "md", "yml", "plist", "swift"].contains(ext) {
-                    continue
-                }
-
-                // Check if valid PNG (either .png in non-encrypted folder, or PNG magic header check)
-                let looksEncrypted = lowerRel.contains("hot/res/files/")
-                if looksEncrypted {
+                if ["py", "txt", "json", "dll", "zip", "md", "yml", "plist", "swift", "log"].contains(ext) {
                     continue
                 }
                 if ext != "png" {
-                    // Check first 8 bytes for PNG signature (supports raw extensionless 4Small*, Big*, b*)
                     guard fileSize >= 24, isPNGFile(url: fileURL) else { continue }
                 }
 
                 let stem = ext == "png" ? fileURL.deletingPathExtension().lastPathComponent : fileName
-                let cat = classifyCategory(lowerRel: lowerRel, stem: stem)
+                let cat = classifyCategory(lowerRel: "/\(lowerRel)", stem: stem)
 
                 let entry = AssetEntry(
                     id: relPath,
                     name: stem,
                     category: cat,
                     url: fileURL,
-                    fileSize: fileSize
+                    fileSize: fileSize,
+                    encryptedPath: nil
                 )
-                assets.append(entry)
+                entries.append(entry)
                 counts[cat, default: 0] += 1
                 byKey[relPath] = entry
-                byFilename[lowerName] = fileURL
-                byFilename[stem.lowercased()] = fileURL
+                byFilename[lowerName] = entry
+                byFilename[stem.lowercased()] = entry
 
-                // Populate specialized fast lookup maps
+                if let range = lowerRel.range(of: "x4/") {
+                    var x4Logical = String(relPath[range.lowerBound...])
+                    if x4Logical.lowercased().hasSuffix(".png") {
+                        x4Logical = String(x4Logical.dropLast(4))
+                    }
+                    plainLogicalPaths.insert(x4Logical)
+                }
+
                 let lowerStem = stem.lowercased()
                 if lowerStem.hasPrefix("4small"), let sid = Int(lowerStem.dropFirst(6)) {
                     smallById[sid] = fileURL
                 } else if lowerStem.hasPrefix("big"), let bid = Int(lowerStem.dropFirst(3)), bid >= 0 && bid < 16 {
                     bigById[bid] = fileURL
                 } else if cat == .brick, let brId = Int(stem) {
-                    brickById[brId] = fileURL
+                    brickById[brId] = entry
                 } else if cat == .bg {
-                    bgByStem[lowerStem] = fileURL
+                    bgByStem[lowerStem] = entry
                 }
             }
         }
 
-        // Natural sort so brick/1, brick/2, ..., brick/10 appear in clean numeric order!
-        assets.sort { a, b in
+        var hotTotal = 0
+        var hotDecrypted = 0
+        var lockedHashToURL: [String: URL] = [:]
+
+        if let x4URL = x4JsonURL,
+           let x4Data = try? Data(contentsOf: x4URL),
+           let manifest = try? JSONDecoder().decode(HotResManifest.self, from: x4Data),
+           !encryptedMToURL.isEmpty {
+            hotTotal = manifest.files.count
+
+            var pHashToInfo: [String: (url: URL, size: Int)] = [:]
+            pHashToInfo.reserveCapacity(manifest.files.count)
+            for mf in manifest.files {
+                if let info = encryptedMToURL[mf.m] {
+                    pHashToInfo[mf.p] = info
+                }
+            }
+
+            var candidateSet = Set(seedPaths)
+            if let dll = dllURL {
+                for dyn in HotResDecryptor.extractDLLCandidatePaths(dllURL: dll) {
+                    candidateSet.insert(dyn)
+                }
+            }
+
+            var matchedHashes: Set<String> = []
+            for logicalPath in candidateSet {
+                let hp = HotResDecryptor.hashPath(logicalPath)
+                guard !matchedHashes.contains(hp), let encInfo = pHashToInfo[hp] else {
+                    continue
+                }
+                matchedHashes.insert(hp)
+                hotDecrypted += 1
+
+                if plainLogicalPaths.contains(logicalPath) {
+                    continue
+                }
+
+                let relPath = "\(logicalPath).png"
+                let stem = (logicalPath as NSString).lastPathComponent
+                let cat = classifyCategory(lowerRel: "/\(relPath.lowercased())", stem: stem)
+
+                let entry = AssetEntry(
+                    id: relPath,
+                    name: stem,
+                    category: cat,
+                    url: encInfo.url,
+                    fileSize: encInfo.size,
+                    encryptedPath: logicalPath
+                )
+                entries.append(entry)
+                counts[cat, default: 0] += 1
+                byKey[relPath] = entry
+                byFilename[stem.lowercased()] = entry
+                byFilename["\(stem.lowercased()).png"] = entry
+
+                if cat == .brick, let brId = Int(stem) {
+                    brickById[brId] = entry
+                } else if cat == .bg {
+                    bgByStem[stem.lowercased()] = entry
+                }
+            }
+
+            for (hp, info) in pHashToInfo where !matchedHashes.contains(hp) {
+                lockedHashToURL[hp] = info.url
+            }
+        }
+
+        entries.sort { a, b in
             if a.category != b.category {
                 return a.category.rawValue < b.category.rawValue
             }
             return a.name.localizedStandardCompare(b.name) == .orderedAscending
         }
-        counts[.all] = assets.count
+        counts[.all] = entries.count
 
-        // Parse binary Army 3 data files
+        let sequenceGroups = buildSequenceGroups(from: entries)
+
         var parts: [ArmyPartData] = []
         if let dpURL = dataPartURL, let raw = try? Data(contentsOf: dpURL) {
             parts = ArmyBinaryParser.parseDataPart(raw)
@@ -264,7 +439,6 @@ final class ExternalAssetStore: ObservableObject {
         var maps: [ArmyRawMapData] = []
         if let dmURL = dataMapURL, let raw = try? Data(contentsOf: dmURL) {
             maps = ArmyBinaryParser.parseDataMap(raw)
-            // Sort maps so maps with 100% available bricks appear at the top!
             maps.sort { a, b in
                 let aReady = !a.bricks.isEmpty && a.bricks.allSatisfy { brickById[$0.id] != nil }
                 let bReady = !b.bricks.isEmpty && b.bricks.allSatisfy { brickById[$0.id] != nil }
@@ -274,18 +448,75 @@ final class ExternalAssetStore: ObservableObject {
         }
 
         return ScanOutput(
-            assets: assets,
+            entries: entries,
             counts: counts,
+            sequenceGroups: sequenceGroups,
             byKey: byKey,
             smallById: smallById,
             bigById: bigById,
             brickById: brickById,
             bgByStem: bgByStem,
             byFilename: byFilename,
+            lockedHashToURL: lockedHashToURL,
+            hotTotalCount: hotTotal,
+            hotDecryptedCount: hotDecrypted,
             parts: parts,
             imageRects: rects,
             maps: maps
         )
+    }
+
+    nonisolated private static func buildSequenceGroups(from entries: [AssetEntry]) -> [AssetSequenceGroup] {
+        var buckets: [String: (display: String, category: AssetCategory, items: [(index: Int, entry: AssetEntry)])] = [:]
+
+        for entry in entries {
+            if entry.category == .small || entry.category == .big || entry.category == .brick {
+                continue
+            }
+            guard let parsed = SpriteSheetAnalyzer.sequenceKey(for: entry.name) else {
+                continue
+            }
+            if entry.category == .bg {
+                let lowerP = parsed.prefix.lowercased()
+                if lowerP.hasPrefix("b") && lowerP.dropFirst().allSatisfy({ $0.isNumber }) {
+                    continue
+                }
+            }
+
+            let folder = (entry.id as NSString).deletingLastPathComponent
+            let bucketKey = "\(folder)|\(parsed.prefix.lowercased())"
+            if buckets[bucketKey] == nil {
+                buckets[bucketKey] = (display: parsed.prefix, category: entry.category, items: [])
+            }
+            buckets[bucketKey]?.items.append((index: parsed.index, entry: entry))
+        }
+
+        var groups: [AssetSequenceGroup] = []
+        for (key, val) in buckets where val.items.count >= 2 {
+            let sortedEntries = val.items
+                .sorted { a, b in
+                    if a.index != b.index { return a.index < b.index }
+                    return a.entry.name < b.entry.name
+                }
+                .map { $0.entry }
+            groups.append(AssetSequenceGroup(
+                id: key,
+                displayName: val.display,
+                category: val.category,
+                entries: sortedEntries
+            ))
+        }
+
+        let priority: [AssetCategory: Int] = [
+            .eff: 0, .boss: 1, .item: 2, .bg: 3, .gui2: 4, .gui: 5, .other: 6
+        ]
+        groups.sort { a, b in
+            let pa = priority[a.category] ?? 9
+            let pb = priority[b.category] ?? 9
+            if pa != pb { return pa < pb }
+            return a.displayName.localizedStandardCompare(b.displayName) == .orderedAscending
+        }
+        return groups
     }
 
     nonisolated private static func isPNGFile(url: URL) -> Bool {
@@ -311,7 +542,6 @@ final class ExternalAssetStore: ObservableObject {
         return .other
     }
 
-    // MARK: - Image Accessors (Full CGImage + Memory-Safe Thumbnails)
     func filteredAssets(category: AssetCategory, search: String) -> [AssetEntry] {
         let q = search.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return allAssets.filter { entry in
@@ -322,32 +552,72 @@ final class ExternalAssetStore: ObservableObject {
         }
     }
 
+    func filteredSequenceGroups(search: String) -> [AssetSequenceGroup] {
+        let q = search.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !q.isEmpty else { return sequenceGroups }
+        return sequenceGroups.filter {
+            $0.displayName.lowercased().contains(q) || $0.category.rawValue.lowercased().contains(q)
+        }
+    }
+
+    func siblingSequenceEntries(for assetKey: String) -> [AssetEntry] {
+        guard let entry = assetByKey[assetKey],
+              let parsed = SpriteSheetAnalyzer.sequenceKey(for: entry.name) else {
+            return []
+        }
+        let folder = (entry.id as NSString).deletingLastPathComponent
+        let targetPrefix = parsed.prefix.lowercased()
+
+        let matched = allAssets.compactMap { cand -> (Int, AssetEntry)? in
+            let candFolder = (cand.id as NSString).deletingLastPathComponent
+            guard candFolder == folder,
+                  let cp = SpriteSheetAnalyzer.sequenceKey(for: cand.name),
+                  cp.prefix.lowercased() == targetPrefix else {
+                return nil
+            }
+            return (cp.index, cand)
+        }
+        return matched.sorted { $0.0 < $1.0 }.map { $0.1 }
+    }
+
+    func assetsInSameCategory(as assetKey: String?, limit: Int = 50) -> [AssetEntry] {
+        guard let key = assetKey, let base = assetByKey[key] else {
+            return Array(allAssets.prefix(limit))
+        }
+        let baseFolder = (base.id as NSString).deletingLastPathComponent
+        let sameFolder = allAssets.filter { ($0.id as NSString).deletingLastPathComponent == baseFolder }
+        if !sameFolder.isEmpty {
+            return Array(sameFolder.prefix(limit))
+        }
+        let sameCat = allAssets.filter { $0.category == base.category }
+        return Array(sameCat.prefix(limit))
+    }
+
     func assetEntry(for key: String) -> AssetEntry? {
         return assetByKey[key]
     }
 
     func cgImage(forKey key: String) -> CGImage? {
         guard let entry = assetByKey[key] else { return nil }
-        return loadUIImage(url: entry.url, cacheKey: key)?.cgImage
+        return loadUIImage(entry: entry, cacheKey: key)?.cgImage
     }
 
     func brickCGImage(id: Int) -> CGImage? {
-        guard let url = brickUrlById[id] else { return nil }
-        return loadUIImage(url: url, cacheKey: "brick_\(id)")?.cgImage
+        guard let entry = brickEntryById[id] else { return nil }
+        return loadUIImage(entry: entry, cacheKey: "brick_\(id)")?.cgImage
     }
 
     func brickAssetKey(id: Int) -> String? {
-        guard let url = brickUrlById[id] else { return nil }
-        return allAssets.first(where: { $0.url == url })?.id
+        return brickEntryById[id]?.id
     }
 
     func hasBrick(id: Int) -> Bool {
-        return brickUrlById[id] != nil
+        return brickEntryById[id] != nil
     }
 
     func mapBrickCoverage(_ map: ArmyRawMapData) -> (matched: Int, total: Int) {
         let unique = Set(map.bricks.map { $0.id })
-        let matched = unique.filter { brickUrlById[$0] != nil }.count
+        let matched = unique.filter { brickEntryById[$0] != nil }.count
         return (matched, unique.count)
     }
 
@@ -357,8 +627,7 @@ final class ExternalAssetStore: ObservableObject {
         for th in themesToTry where th >= 0 {
             for layer in (0...3).reversed() {
                 let stem = "b\(th)\(layer)"
-                if let url = bgUrlByStem[stem],
-                   let entry = allAssets.first(where: { $0.url == url }) {
+                if let entry = bgEntryByStem[stem] {
                     keys.append(entry.id)
                 }
             }
@@ -389,18 +658,16 @@ final class ExternalAssetStore: ObservableObject {
             return cached.cgImage
         }
 
-        // 1. Standalone 4Small{id}
-        if let url = smallUrlById[id], let ui = loadRawUIImage(url: url) {
+        if let url = smallUrlById[id], let ui = loadPlainUIImage(url: url) {
             spriteImageCache.setObject(ui, forKey: numKey)
             return ui.cgImage
         }
 
-        // 2. Sub-rect crop from Big{big} using dataImage
         if id < imageRects.count, let rect = imageRects[id] {
             let atlas: CGImage?
             if let cachedAtlas = bigAtlasCG[rect.big] {
                 atlas = cachedAtlas
-            } else if let bigURL = bigUrlById[rect.big], let ui = loadRawUIImage(url: bigURL), let cg = ui.cgImage {
+            } else if let bigURL = bigUrlById[rect.big], let ui = loadPlainUIImage(url: bigURL), let cg = ui.cgImage {
                 bigAtlasCG[rect.big] = cg
                 atlas = cg
             } else {
@@ -428,16 +695,50 @@ final class ExternalAssetStore: ObservableObject {
         return nil
     }
 
+    func resolveNodeBaseCGImage(node: SceneNode) -> CGImage? {
+        if let key = node.assetKey {
+            return cgImage(forKey: key)
+        } else if let brId = node.brickId {
+            return brickCGImage(id: brId)
+        } else if let spId = node.spriteId {
+            return spriteImage(id: spId)
+        }
+        return nil
+    }
+
+    func spriteSheetSlice(for node: SceneNode, cols: Int, rows: Int, frameIndex: Int) -> CGImage? {
+        let baseToken: String
+        if let key = node.assetKey { baseToken = key }
+        else if let brId = node.brickId { baseToken = "brick_\(brId)" }
+        else if let spId = node.spriteId { baseToken = "sprite_\(spId)" }
+        else { return nil }
+
+        let cacheKey = "\(baseToken)|\(cols)|\(rows)|\(frameIndex)" as NSString
+        if let cached = sliceCache.object(forKey: cacheKey) {
+            return cached.cgImage
+        }
+        guard let fullCG = resolveNodeBaseCGImage(node: node),
+              let cropped = SpriteSheetAnalyzer.cropFrame(from: fullCG, cols: cols, rows: rows, frameIndex: frameIndex) else {
+            return nil
+        }
+        sliceCache.setObject(UIImage(cgImage: cropped), forKey: cacheKey)
+        return cropped
+    }
+
+    func autoDetectSpriteSheet(for node: SceneNode) -> SpriteSheetConfig? {
+        guard let fullCG = resolveNodeBaseCGImage(node: node) else { return nil }
+        return SpriteSheetAnalyzer.detectGrid(image: fullCG)
+    }
+
     func shadowCGImage() -> CGImage? {
-        if let url = filenameUrlMap["bong"] ?? filenameUrlMap["bong.png"] {
-            return loadUIImage(url: url, cacheKey: "ui_bong")?.cgImage
+        if let entry = filenameEntryMap["bong"] ?? filenameEntryMap["bong.png"] {
+            return loadUIImage(entry: entry, cacheKey: "ui_bong")?.cgImage
         }
         return nil
     }
 
     func logicalSize(forKey key: String) -> CGSize {
         guard let cg = cgImage(forKey: key) else { return CGSize(width: 64, height: 64) }
-        // Army 3 x4 assets scale by /4; keep minimum usable logical size
         return CGSize(
             width: max(12.0, CGFloat(cg.width) / 4.0),
             height: max(12.0, CGFloat(cg.height) / 4.0)
@@ -449,7 +750,7 @@ final class ExternalAssetStore: ObservableObject {
         if let cached = thumbCache.object(forKey: ck) {
             return cached
         }
-        guard let ui = loadRawUIImage(url: entry.url) else { return nil }
+        guard let ui = decodeUIImage(for: entry) else { return nil }
         let sz = ui.size
         let maxDim = max(sz.width, sz.height)
         if maxDim <= maxSide {
@@ -466,17 +767,27 @@ final class ExternalAssetStore: ObservableObject {
         return scaled
     }
 
-    private func loadUIImage(url: URL, cacheKey: String) -> UIImage? {
+    private func loadUIImage(entry: AssetEntry, cacheKey: String) -> UIImage? {
         let ck = cacheKey as NSString
         if let cached = fullImageCache.object(forKey: ck) {
             return cached
         }
-        guard let ui = loadRawUIImage(url: url) else { return nil }
+        guard let ui = decodeUIImage(for: entry) else { return nil }
         fullImageCache.setObject(ui, forKey: ck)
         return ui
     }
 
-    private func loadRawUIImage(url: URL) -> UIImage? {
+    private func decodeUIImage(for entry: AssetEntry) -> UIImage? {
+        if let encPath = entry.encryptedPath {
+            guard let plain = HotResDecryptor.decryptFile(at: entry.url, logicalPath: encPath) else {
+                return nil
+            }
+            return UIImage(data: plain)
+        }
+        return loadPlainUIImage(url: entry.url)
+    }
+
+    private func loadPlainUIImage(url: URL) -> UIImage? {
         guard let data = try? Data(contentsOf: url) else { return nil }
         return UIImage(data: data)
     }

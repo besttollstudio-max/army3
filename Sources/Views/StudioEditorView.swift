@@ -5,6 +5,7 @@ struct StudioEditorView: View {
     @ObservedObject var store: ExternalAssetStore
     @ObservedObject var controller: StudioController
     @State private var showFolderPicker: Bool = false
+    @State private var showUnlockSheet: Bool = false
 
     var body: some View {
         ZStack {
@@ -62,6 +63,9 @@ struct StudioEditorView: View {
                 store.mountFolder(url: pickedURL, saveBookmark: true)
             }
         }
+        .sheet(isPresented: $showUnlockSheet) {
+            HotResUnlockSheet(store: store)
+        }
     }
 
     // MARK: - Top PC-Style Editor Toolbar
@@ -74,7 +78,7 @@ struct StudioEditorView: View {
                 HStack(spacing: 5) {
                     Image(systemName: store.isConnected ? "folder.fill.badge.checkmark" : "folder.badge.plus")
                         .font(.system(size: 11, weight: .bold))
-                    Text(store.isConnected ? store.folderName : "NẠP out_army")
+                    Text(store.isConnected ? store.folderName : "NẠP Mobi Army 3")
                         .font(.system(size: 10, weight: .black, design: .monospaced))
                         .lineLimit(1)
                 }
@@ -92,11 +96,29 @@ struct StudioEditorView: View {
             }
             .buttonStyle(.plain)
 
-            // Live Asset Counter Badge
+            // Live Asset Counter Badge + AES Unlock Sheet Trigger
             Text(store.summaryBadgeText)
                 .font(.system(size: 9, weight: .semibold, design: .monospaced))
                 .foregroundColor(store.isConnected ? StudioTheme.cyan : StudioTheme.textMuted)
                 .lineLimit(1)
+
+            if store.hotTotalCount > 0 && !controller.isPlaying {
+                Button {
+                    showUnlockSheet = true
+                } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: "key.fill")
+                            .font(.system(size: 8.5, weight: .bold))
+                        Text("MỞ ẨN (\(store.lockedHotCount))")
+                            .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                    }
+                    .foregroundColor(StudioTheme.amber)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 4)
+                    .studioCard(border: StudioTheme.amber.opacity(0.6), fill: StudioTheme.bg, radius: 4)
+                }
+                .buttonStyle(.plain)
+            }
 
             Spacer(minLength: 4)
 
@@ -154,7 +176,11 @@ struct StudioEditorView: View {
                 }
                 .buttonStyle(.plain)
 
-                // Grid & Snap & Camera Reset
+                // FX live preview toggle + Grid & Snap & Camera Reset
+                toolIconBtn("sparkles", active: controller.previewMotionInEditor, color: StudioTheme.amber) {
+                    controller.previewMotionInEditor.toggle()
+                    controller.showToast(controller.previewMotionInEditor ? "Bật xem thử chuyển động 60 FPS" : "Tạm dừng chuyển động để căn pixel")
+                }
                 toolIconBtn("grid", active: controller.showGrid, color: StudioTheme.cyan) {
                     controller.showGrid.toggle()
                 }
@@ -330,5 +356,126 @@ struct StudioEditorView: View {
                 .onChanged { _ in onHold(true) }
                 .onEnded { _ in onHold(false) }
         )
+    }
+}
+
+
+// MARK: - Live AES-256-CBC Hot Resource Inspector & Custom Name Unlocker
+private struct HotResUnlockSheet: View {
+    @ObservedObject var store: ExternalAssetStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var guessText: String = ""
+    @State private var feedbackText: String = ""
+    @State private var feedbackSuccess: Bool = false
+
+    var body: some View {
+        ZStack {
+            StudioTheme.bg.ignoresSafeArea()
+
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    HStack(spacing: 6) {
+                        Image(systemName: "key.fill")
+                            .foregroundColor(StudioTheme.amber)
+                        Text("GIẢI MÃ TRỰC TIẾP AES-256-CBC")
+                            .font(.system(size: 13, weight: .black, design: .monospaced))
+                            .foregroundColor(StudioTheme.textPrimary)
+                    }
+                    Spacer()
+                    Button("ĐÓNG") { dismiss() }
+                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .foregroundColor(StudioTheme.cyan)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .studioCard(border: StudioTheme.cyan.opacity(0.6), fill: StudioTheme.card, radius: 5)
+                        .buttonStyle(.plain)
+                }
+
+                HStack(spacing: 8) {
+                    metricBox(label: "TỔNG x4.json", value: "\(store.hotTotalCount)", color: StudioTheme.cyan)
+                    metricBox(label: "ĐÃ GIẢI MÃ", value: "\(store.hotDecryptedCount)", color: StudioTheme.green)
+                    metricBox(label: "CÒN KHÓA", value: "\(store.lockedHotCount)", color: StudioTheme.amber)
+                    metricBox(label: "TỰ MỞ THÊM", value: "\(store.customUnlockedPaths.count)", color: StudioTheme.textPrimary)
+                }
+
+                Text("App tự đọc và giải mã trực tiếp trên RAM (không tốn thêm dung lượng). Với \(store.lockedHotCount) file chưa có tên trong GameLogic.dll, gõ thử đường dẫn hoặc tên file bên dưới để kiểm tra khớp SHA-256 và mở khóa ngay:")
+                    .font(.system(size: 10.5, design: .monospaced))
+                    .foregroundColor(StudioTheme.textMuted)
+
+                HStack(spacing: 8) {
+                    TextField("Ví dụ: boss/robot_arm hoặc item/s1", text: $guessText)
+                        .font(.system(size: 12, weight: .bold, design: .monospaced))
+                        .foregroundColor(StudioTheme.textPrimary)
+                        .autocorrectionDisabled(true)
+                        .textInputAutocapitalization(.never)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
+                        .studioCard(border: StudioTheme.border, fill: StudioTheme.card, radius: 6)
+
+                    Button {
+                        let res = store.tryUnlockCustomPath(guessText)
+                        feedbackSuccess = res.unlocked
+                        feedbackText = res.message
+                        if res.unlocked {
+                            guessText = ""
+                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        }
+                    } label: {
+                        Text("THỬ MỞ")
+                            .font(.system(size: 11, weight: .black, design: .monospaced))
+                            .foregroundColor(StudioTheme.bg)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 9)
+                            .background(RoundedRectangle(cornerRadius: 6).fill(StudioTheme.amber))
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                if !feedbackText.isEmpty {
+                    Text(feedbackText)
+                        .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                        .foregroundColor(feedbackSuccess ? StudioTheme.green : StudioTheme.red)
+                        .padding(8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .studioCard(border: (feedbackSuccess ? StudioTheme.green : StudioTheme.red).opacity(0.5), fill: StudioTheme.card, radius: 5)
+                }
+
+                if !store.customUnlockedPaths.isEmpty {
+                    Text("DANH SÁCH ĐÃ MỞ KHÓA THỦ CÔNG (LƯU KEYCHAIN):")
+                        .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                        .foregroundColor(StudioTheme.green)
+                    ScrollView(.vertical, showsIndicators: false) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            ForEach(store.customUnlockedPaths, id: \.self) { p in
+                                Text("• \(p).png")
+                                    .font(.system(size: 10, design: .monospaced))
+                                    .foregroundColor(StudioTheme.textPrimary)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .padding(8)
+                    .studioCard(border: StudioTheme.border, fill: StudioTheme.card, radius: 6)
+                }
+
+                Spacer()
+            }
+            .padding(16)
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    private func metricBox(label: String, value: String, color: Color) -> some View {
+        VStack(spacing: 2) {
+            Text(label)
+                .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                .foregroundColor(StudioTheme.textMuted)
+            Text(value)
+                .font(.system(size: 15, weight: .black, design: .monospaced))
+                .foregroundColor(color)
+        }
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity)
+        .studioCard(border: color.opacity(0.45), fill: StudioTheme.card, radius: 6)
     }
 }

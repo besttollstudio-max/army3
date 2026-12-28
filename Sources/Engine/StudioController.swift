@@ -14,6 +14,7 @@ final class StudioController: ObservableObject {
 
     // Editor workspace toggles
     @Published var isPlaying: Bool = false
+    @Published var previewMotionInEditor: Bool = true
     @Published var showGrid: Bool = true
     @Published var gridSnap: Bool = true
     @Published var gridSize: Double = 8.0
@@ -27,12 +28,13 @@ final class StudioController: ObservableObject {
     var camX: Double = 500
     var camY: Double = 320
 
-    // Play Mode runtime state (mutated at 60 FPS, discarded cleanly on Stop!)
+    // Play Mode runtime state
     var playTime: Double = 0
     var runtimeChars: [PlayRuntimeCharacter] = []
     var activePlayCharIndex: Int = 0
     var projectiles: [PlayProjectile] = []
     var particles: [PlayParticle] = []
+    private var prevPlatformPositions: [UUID: CGPoint] = [:]
 
     // Play mode live touch inputs
     var moveLeftHeld: Bool = false
@@ -74,7 +76,7 @@ final class StudioController: ObservableObject {
         toastMessage = msg
         toastClearTask?.cancel()
         toastClearTask = Task {
-            try? await Task.sleep(nanoseconds: 2_200_000_000)
+            try? await Task.sleep(nanoseconds: 2_300_000_000)
             if !Task.isCancelled {
                 toastMessage = nil
             }
@@ -84,7 +86,6 @@ final class StudioController: ObservableObject {
     // MARK: - Starter Scene & Scene Persistence (JSON in Documents/Scenes)
     func setupStarterEmptyScene() {
         var s = StudioScene(name: "Scene_01", worldWidth: 1000, worldHeight: 620)
-        // Starter ground platform + 1 playable character so user can test immediately!
         let ground = SceneNode(
             name: "Nền Đất Mẫu",
             kind: .brick,
@@ -94,6 +95,26 @@ final class StudioController: ObservableObject {
             width: 680,
             height: 44,
             zIndex: 0
+        )
+        let floatingPlat = SceneNode(
+            name: "Bệ Di Động",
+            kind: .brick,
+            behavior: .solidGround,
+            x: 540,
+            y: 372,
+            width: 120,
+            height: 22,
+            zIndex: 2,
+            tween: TweenConfig(
+                previewInEditor: true,
+                bobEnabled: false,
+                pingPongEnabled: true,
+                moveDX: 140,
+                moveDY: -30,
+                moveDuration: 2.8,
+                easeSmooth: true,
+                autoFlipOnReturn: false
+            )
         )
         let hero = SceneNode(
             name: "Chiến Binh 01",
@@ -107,7 +128,7 @@ final class StudioController: ObservableObject {
             zIndex: 20,
             characterRig: CharacterRigConfig()
         )
-        s.nodes = [ground, hero]
+        s.nodes = [ground, floatingPlat, hero]
         scene = s
         selectedNodeId = hero.id
         camX = 480
@@ -193,7 +214,7 @@ final class StudioController: ObservableObject {
         showToast("Đã tạo cảnh trống \(s.name)")
     }
 
-    // MARK: - Spawning Objects onto the 2D Scene
+    // MARK: - Spawning Assets, Sequence Groups, Characters & Maps
     func spawnAsset(_ entry: AssetEntry) {
         if isPlaying { stopPlayMode() }
         let logical = assets.logicalSize(forKey: entry.id)
@@ -252,6 +273,40 @@ final class StudioController: ObservableObject {
         selectedNodeId = node.id
         showToast("Đã đặt '\(entry.name)' lên cảnh")
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    }
+
+    func spawnSequenceGroup(_ group: AssetSequenceGroup) {
+        guard let first = group.entries.first else { return }
+        if isPlaying { stopPlayMode() }
+
+        let logical = assets.logicalSize(forKey: first.id)
+        let seq = FrameSequenceConfig(
+            enabled: true,
+            frameKeys: group.frameKeys,
+            fps: 8.0,
+            loop: true,
+            pingPong: false,
+            previewFrame: 0,
+            animateInEditor: true
+        )
+
+        let node = SceneNode(
+            name: "\(group.displayName)_\(group.frameCount)F",
+            kind: .sprite,
+            behavior: .prop,
+            assetKey: first.id,
+            x: gridSnap ? snapValue(camX) : camX,
+            y: gridSnap ? snapValue(camY) : camY,
+            width: Double(logical.width),
+            height: Double(logical.height),
+            scale: 1.0,
+            zIndex: 22,
+            frameSequence: seq
+        )
+        scene.nodes.append(node)
+        selectedNodeId = node.id
+        showToast("Đã đặt chuỗi '\(group.displayName)' (\(group.frameCount) khung · 8 FPS)")
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
     }
 
     func spawnCharacter(
@@ -317,6 +372,141 @@ final class StudioController: ObservableObject {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
     }
 
+    // MARK: - v1.1 Auto Sprite-Sheet Slicing, Sequence Grouping & Tween Presets
+    func autoDetectSpriteSheetForSelected() {
+        guard let idx = selectedNodeIndex else { return }
+        let node = scene.nodes[idx]
+        guard let detected = assets.autoDetectSpriteSheet(for: node) else {
+            showToast("Không đọc được ảnh gốc của vật thể này")
+            return
+        }
+        if detected.enabled && (detected.columns > 1 || detected.rows > 1) {
+            scene.nodes[idx].spriteSheet = detected
+            // Disable conflicting frame sequence if user chose sheet slicing
+            if var seq = scene.nodes[idx].frameSequence {
+                seq.enabled = false
+                scene.nodes[idx].frameSequence = seq
+            }
+            showToast("Tự cắt: \(detected.columns) cột × \(detected.rows) hàng (\(detected.frameCount) khung)")
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        } else {
+            showToast("Ảnh này giống ảnh đơn 1×1 — có thể chỉnh cột/hàng thủ công")
+        }
+    }
+
+    func applySpriteSheetPreset(cols: Int, rows: Int) {
+        guard let idx = selectedNodeIndex else { return }
+        let total = max(1, cols) * max(1, rows)
+        var sheet = scene.nodes[idx].spriteSheet ?? SpriteSheetConfig()
+        sheet.enabled = true
+        sheet.columns = max(1, cols)
+        sheet.rows = max(1, rows)
+        sheet.frameCount = total
+        sheet.previewFrame = 0
+        scene.nodes[idx].spriteSheet = sheet
+        if var seq = scene.nodes[idx].frameSequence {
+            seq.enabled = false
+            scene.nodes[idx].frameSequence = seq
+        }
+        showToast("Đặt lưới Sprite Sheet \(cols)×\(rows)")
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    }
+
+    func groupSiblingsForSelected() {
+        guard let idx = selectedNodeIndex else { return }
+        guard let key = scene.nodes[idx].assetKey else {
+            showToast("Đối tượng này không có đường dẫn ảnh PNG để gom chuỗi")
+            return
+        }
+        let siblings = assets.siblingSequenceEntries(for: key)
+        guard siblings.count >= 2 else {
+            showToast("Không tìm thấy ảnh cùng tên đánh số kế bên trong thư mục")
+            return
+        }
+        let keys = siblings.map { $0.id }
+        var seq = scene.nodes[idx].frameSequence ?? FrameSequenceConfig()
+        seq.enabled = true
+        seq.frameKeys = keys
+        seq.previewFrame = 0
+        seq.animateInEditor = true
+        scene.nodes[idx].frameSequence = seq
+        // Disable sprite sheet slice so sequence takes precedence cleanly
+        if var sheet = scene.nodes[idx].spriteSheet {
+            sheet.enabled = false
+            scene.nodes[idx].spriteSheet = sheet
+        }
+        showToast("Đã gom \(keys.count) ảnh cùng tên thành hoạt ảnh (\(Int(seq.fps)) FPS)")
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+    }
+
+    func appendFrameToSelected(assetKey: String) {
+        guard let idx = selectedNodeIndex else { return }
+        var seq = scene.nodes[idx].frameSequence ?? FrameSequenceConfig()
+        if seq.frameKeys.isEmpty, let baseKey = scene.nodes[idx].assetKey {
+            seq.frameKeys.append(baseKey)
+        }
+        seq.frameKeys.append(assetKey)
+        seq.enabled = seq.frameKeys.count >= 2
+        scene.nodes[idx].frameSequence = seq
+        if seq.enabled, var sheet = scene.nodes[idx].spriteSheet {
+            sheet.enabled = false
+            scene.nodes[idx].spriteSheet = sheet
+        }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    }
+
+    func removeFrameFromSelected(at frameIdx: Int) {
+        guard let idx = selectedNodeIndex, var seq = scene.nodes[idx].frameSequence else { return }
+        guard frameIdx >= 0 && frameIdx < seq.frameKeys.count else { return }
+        seq.frameKeys.remove(at: frameIdx)
+        if seq.previewFrame >= seq.frameKeys.count {
+            seq.previewFrame = max(0, seq.frameKeys.count - 1)
+        }
+        seq.enabled = seq.frameKeys.count >= 2
+        scene.nodes[idx].frameSequence = seq
+    }
+
+    func moveFrameInSelected(from: Int, to: Int) {
+        guard let idx = selectedNodeIndex, var seq = scene.nodes[idx].frameSequence else { return }
+        guard from >= 0 && from < seq.frameKeys.count && to >= 0 && to < seq.frameKeys.count && from != to else { return }
+        let moved = seq.frameKeys.remove(at: from)
+        seq.frameKeys.insert(moved, at: to)
+        scene.nodes[idx].frameSequence = seq
+    }
+
+    func applyTweenPreset(_ preset: TweenPreset) {
+        guard let idx = selectedNodeIndex else { return }
+        var tw = TweenConfig(previewInEditor: true)
+        switch preset {
+        case .none:
+            scene.nodes[idx].tween = nil
+            showToast("Đã tắt chuyển động 60 FPS")
+            return
+        case .float:
+            tw.bobEnabled = true
+            tw.bobAmplitude = 10
+            tw.bobSpeed = 2.2
+        case .patrol:
+            tw.pingPongEnabled = true
+            tw.moveDX = 130
+            tw.moveDY = 0
+            tw.moveDuration = 2.6
+            tw.easeSmooth = true
+            tw.autoFlipOnReturn = true
+        case .spin:
+            tw.spinEnabled = true
+            tw.spinSpeedDeg = 90
+        case .glow:
+            tw.pulseEnabled = true
+            tw.pulseMinOpacity = 0.35
+            tw.pulseSpeed = 3.5
+            tw.pulseScaleAmount = 0.08
+        }
+        scene.nodes[idx].tween = tw
+        showToast("Đã gán hiệu ứng: \(preset.rawValue)")
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    }
+
     func loadOriginalMap(_ map: ArmyRawMapData) {
         if isPlaying { stopPlayMode() }
         var newScene = StudioScene(
@@ -327,12 +517,11 @@ final class StudioController: ObservableObject {
 
         var nodes: [SceneNode] = []
 
-        // 1. Add matching parallax background layers from out_army!
         let bgKeys = assets.bgAssetKeys(for: map.mapType)
         for (i, key) in bgKeys.enumerated() {
             let sz = assets.logicalSize(forKey: key)
             let speed = -Double(i + 1) * 4.5
-            let bgNode = SceneNode(
+            nodes.append(SceneNode(
                 name: "BG_\(assets.assetEntry(for: key)?.name ?? "\(i)")",
                 kind: .sprite,
                 behavior: .parallaxScroll,
@@ -347,23 +536,16 @@ final class StudioController: ObservableObject {
                 locked: true,
                 scrollSpeedX: speed,
                 tileRepeatX: true
-            )
-            nodes.append(bgNode)
+            ))
         }
 
-        // 2. Add every brick from dataMap at its exact coordinate!
         var firstSpawnX = Double(newScene.worldWidth) * 0.28
         var firstSpawnY = Double(newScene.worldHeight) * 0.45
         var foundSpawn = false
 
         for (idx, br) in map.bricks.enumerated() {
             let key = assets.brickAssetKey(id: br.id)
-            let sz: CGSize
-            if let k = key {
-                sz = assets.logicalSize(forKey: k)
-            } else {
-                sz = CGSize(width: 96, height: 28)
-            }
+            let sz: CGSize = key != nil ? assets.logicalSize(forKey: key!) : CGSize(width: 96, height: 28)
             let centerX = Double(br.x) + Double(sz.width) * 0.5
             let centerY = Double(br.y) + Double(sz.height) * 0.5
 
@@ -373,7 +555,7 @@ final class StudioController: ObservableObject {
                 foundSpawn = true
             }
 
-            let brickNode = SceneNode(
+            nodes.append(SceneNode(
                 name: "Brick_\(br.id)_\(idx)",
                 kind: .brick,
                 behavior: .solidGround,
@@ -385,11 +567,9 @@ final class StudioController: ObservableObject {
                 height: Double(sz.height),
                 scale: 1.0,
                 zIndex: 0
-            )
-            nodes.append(brickNode)
+            ))
         }
 
-        // 3. Place a playable character right on top of the terrain!
         let hero = SceneNode(
             name: "SWAT_Player",
             kind: .character,
@@ -420,8 +600,8 @@ final class StudioController: ObservableObject {
         return (v / g).rounded() * g
     }
 
-    func updateSelectedNode(_ mutate: (inout SceneNode) -> Void) {
-        guard let idx = selectedNodeIndex else { return }
+    func updateNode(id: UUID, _ mutate: (inout SceneNode) -> Void) {
+        guard let idx = scene.nodes.firstIndex(where: { $0.id == id }) else { return }
         mutate(&scene.nodes[idx])
     }
 
@@ -445,11 +625,6 @@ final class StudioController: ObservableObject {
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
     }
 
-    func deleteNode(id: UUID) {
-        scene.nodes.removeAll { $0.id == id }
-        if selectedNodeId == id { selectedNodeId = nil }
-    }
-
     func toggleVisibility(id: UUID) {
         guard let idx = scene.nodes.firstIndex(where: { $0.id == id }) else { return }
         scene.nodes[idx].visible.toggle()
@@ -458,11 +633,6 @@ final class StudioController: ObservableObject {
     func toggleLock(id: UUID) {
         guard let idx = scene.nodes.firstIndex(where: { $0.id == id }) else { return }
         scene.nodes[idx].locked.toggle()
-    }
-
-    func shiftZIndex(id: UUID, delta: Int) {
-        guard let idx = scene.nodes.firstIndex(where: { $0.id == id }) else { return }
-        scene.nodes[idx].zIndex += delta
     }
 
     func resetCamera() {
@@ -476,7 +646,7 @@ final class StudioController: ObservableObject {
         camZoom = 1.0
     }
 
-    // MARK: - Real-Time Play Mode Simulation
+    // MARK: - Real-Time Play Mode Simulation (supports moving platforms!)
     func togglePlayMode() {
         if isPlaying {
             stopPlayMode()
@@ -490,6 +660,11 @@ final class StudioController: ObservableObject {
         projectiles.removeAll()
         particles.removeAll()
         runtimeChars = []
+        prevPlatformPositions = [:]
+
+        for node in scene.nodes where node.visible && node.behavior == .solidGround {
+            prevPlatformPositions[node.id] = CGPoint(x: node.x, y: node.y)
+        }
 
         for node in scene.nodes where node.visible && (node.kind == .character || node.behavior == .playableCharacter) {
             let rig = node.characterRig ?? CharacterRigConfig()
@@ -528,6 +703,7 @@ final class StudioController: ObservableObject {
         projectiles.removeAll()
         particles.removeAll()
         runtimeChars.removeAll()
+        prevPlatformPositions.removeAll()
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
     }
 
@@ -536,6 +712,7 @@ final class StudioController: ObservableObject {
         guard runtimeChars[activePlayCharIndex].grounded else { return }
         runtimeChars[activePlayCharIndex].vy = -285.0
         runtimeChars[activePlayCharIndex].grounded = false
+        runtimeChars[activePlayCharIndex].standingPlatformId = nil
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
     }
 
@@ -549,12 +726,7 @@ final class StudioController: ObservableObject {
         let my = ch.y - 18.0 * ch.scale + dy * 26.0 * ch.scale
 
         runtimeChars[activePlayCharIndex].recoil = 1.0
-        projectiles.append(PlayProjectile(
-            x: mx,
-            y: my,
-            vx: dx * 430.0,
-            vy: dy * 430.0
-        ))
+        projectiles.append(PlayProjectile(x: mx, y: my, vx: dx * 430.0, vy: dy * 430.0))
         spawnParticles(x: mx, y: my, count: 8, hex: 0xF8C040, speed: 110)
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
     }
@@ -569,19 +741,38 @@ final class StudioController: ObservableObject {
         let dt = min(0.05, max(0.0, rawDt))
         playTime += dt
 
-        let solidRects: [CGRect] = scene.nodes.compactMap { n in
-            guard n.visible && n.behavior == .solidGround else { return nil }
-            let w = n.effectiveWidth
-            let h = n.effectiveHeight
-            return CGRect(x: n.x - w * 0.5, y: n.y - h * 0.5, width: w, height: h)
-        }
+        // Compute live moving platform bounds & frame deltas
+        var solidPlatforms: [(id: UUID, rect: CGRect, dx: Double, dy: Double)] = []
+        var nextPlatformPositions: [UUID: CGPoint] = [:]
 
-        // 1. Update playable characters (gravity, walking, slope/platform landing)
+        for n in scene.nodes where n.visible && n.behavior == .solidGround {
+            let mot = MotionEvaluator.evaluate(tween: n.tween, time: playTime, allowPreview: true)
+            let curX = n.x + mot.offsetX
+            let curY = n.y + mot.offsetY
+            let prev = prevPlatformPositions[n.id] ?? CGPoint(x: curX, y: curY)
+            let pdx = curX - Double(prev.x)
+            let pdy = curY - Double(prev.y)
+            nextPlatformPositions[n.id] = CGPoint(x: curX, y: curY)
+
+            let w = n.effectiveWidth * mot.scaleMultiplier
+            let h = n.effectiveHeight * mot.scaleMultiplier
+            let rect = CGRect(x: curX - w * 0.5, y: curY - h * 0.5, width: w, height: h)
+            solidPlatforms.append((id: n.id, rect: rect, dx: pdx, dy: pdy))
+        }
+        prevPlatformPositions = nextPlatformPositions
+
         for i in runtimeChars.indices {
             var ch = runtimeChars[i]
             if ch.recoil > 0 { ch.recoil = max(0, ch.recoil - dt * 4.5) }
-            var moved = false
 
+            // Carry character smoothly with moving platform they're standing on!
+            if ch.grounded, let pid = ch.standingPlatformId,
+               let plat = solidPlatforms.first(where: { $0.id == pid }) {
+                ch.x += plat.dx
+                ch.y += plat.dy
+            }
+
+            var moved = false
             if i == activePlayCharIndex {
                 let speed = 96.0
                 if moveLeftHeld {
@@ -611,15 +802,17 @@ final class StudioController: ObservableObject {
             ch.vy += 640.0 * dt
             let nextY = ch.y + ch.vy * dt
             var landed = false
+            var landedPlatId: UUID? = nil
 
             if ch.vy >= 0 {
-                for rect in solidRects {
-                    if ch.x >= Double(rect.minX) - 6 && ch.x <= Double(rect.maxX) + 6 {
-                        let top = Double(rect.minY)
-                        if prevY <= top + 12 && nextY >= top {
+                for plat in solidPlatforms {
+                    if ch.x >= Double(plat.rect.minX) - 6 && ch.x <= Double(plat.rect.maxX) + 6 {
+                        let top = Double(plat.rect.minY)
+                        if prevY <= top + 14 && nextY >= top - 2 {
                             ch.y = top
                             ch.vy = 0
                             landed = true
+                            landedPlatId = plat.id
                             break
                         }
                     }
@@ -629,19 +822,19 @@ final class StudioController: ObservableObject {
                 ch.y = nextY
             }
             ch.grounded = landed
+            ch.standingPlatformId = landedPlatId
 
-            // Respawn if falling out of world bottom
             if ch.y > Double(scene.worldHeight) + 120 {
                 if let orig = scene.nodes.first(where: { $0.id == ch.nodeId }) {
                     ch.x = orig.x
                     ch.y = orig.y
                     ch.vy = 0
+                    ch.standingPlatformId = nil
                 }
             }
             runtimeChars[i] = ch
         }
 
-        // Smooth camera follow active character in Play Mode
         if activePlayCharIndex < runtimeChars.count {
             let active = runtimeChars[activePlayCharIndex]
             let lerp = min(1.0, dt * 6.0)
@@ -649,7 +842,6 @@ final class StudioController: ObservableObject {
             camY += ((active.y - 26.0) - camY) * lerp
         }
 
-        // 2. Update projectiles & collisions
         var aliveProj: [PlayProjectile] = []
         for var p in projectiles {
             p.age += dt
@@ -662,8 +854,8 @@ final class StudioController: ObservableObject {
                 hit = true
             } else {
                 let pt = CGPoint(x: p.x, y: p.y)
-                for rect in solidRects {
-                    if rect.contains(pt) {
+                for plat in solidPlatforms {
+                    if plat.rect.contains(pt) {
                         spawnParticles(x: p.x, y: p.y, count: 22, hex: 0xF8C040, speed: 170)
                         spawnParticles(x: p.x, y: p.y, count: 12, hex: 0xF8525E, speed: 110)
                         hit = true
@@ -671,7 +863,6 @@ final class StudioController: ObservableObject {
                     }
                 }
             }
-
             if !hit {
                 p.trail.append(CGPoint(x: p.x, y: p.y))
                 if p.trail.count > 16 { p.trail.removeFirst() }
@@ -680,7 +871,6 @@ final class StudioController: ObservableObject {
         }
         projectiles = aliveProj
 
-        // 3. Particles
         particles = particles.compactMap { pt in
             var copy = pt
             copy.life -= dt

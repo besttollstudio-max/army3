@@ -55,11 +55,38 @@ enum AssetCategory: String, CaseIterable, Identifiable, Sendable {
 }
 
 struct AssetEntry: Identifiable, Hashable, Sendable {
-    let id: String          // relative path key (e.g. "hot_decrypted/x4/brick/215.png")
-    let name: String        // display stem (e.g. "215")
+    let id: String              // relative path key (e.g. "x4/brick/215.png" or "hot_decrypted/x4/brick/215.png")
+    let name: String            // display stem (e.g. "215")
     let category: AssetCategory
     let url: URL
     let fileSize: Int
+    let encryptedPath: String?  // non-nil when file is AES-256-CBC encrypted in hot/res/files/ (e.g. "x4/bg/b310")
+
+    init(
+        id: String,
+        name: String,
+        category: AssetCategory,
+        url: URL,
+        fileSize: Int,
+        encryptedPath: String? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.category = category
+        self.url = url
+        self.fileSize = fileSize
+        self.encryptedPath = encryptedPath
+    }
+}
+
+struct AssetSequenceGroup: Identifiable, Hashable, Sendable {
+    let id: String              // folder + "|" + lowercased prefix
+    let displayName: String     // e.g. "car31f"
+    let category: AssetCategory
+    let entries: [AssetEntry]   // sorted strictly by trailing numeric index
+
+    var frameKeys: [String] { entries.map { $0.id } }
+    var frameCount: Int { entries.count }
 }
 
 // MARK: - Original Army 3 Starter Presets (from GameLogic.dll $kfj)
@@ -105,7 +132,7 @@ struct StarterGunPreset: Identifiable, Equatable {
     ]
 }
 
-// MARK: - Scene Editor Document & Objects (Unity/Godot-style Scene Graph)
+// MARK: - Scene Editor Document & Animation/Tween Configs
 enum NodeKind: String, Codable, CaseIterable {
     case sprite
     case character
@@ -151,6 +178,72 @@ struct CharacterRigConfig: Codable, Equatable {
     var autoAnimateInEditor: Bool = true
 }
 
+struct SpriteSheetConfig: Codable, Equatable {
+    var enabled: Bool = false
+    var columns: Int = 1
+    var rows: Int = 1
+    var frameCount: Int = 1
+    var fps: Double = 8.0
+    var loop: Bool = true
+    var pingPong: Bool = false
+    var previewFrame: Int = 0
+    var animateInEditor: Bool = true
+
+    var maxGridCells: Int { max(1, columns) * max(1, rows) }
+    var activeFrameCount: Int { max(1, min(frameCount, maxGridCells)) }
+}
+
+struct FrameSequenceConfig: Codable, Equatable {
+    var enabled: Bool = false
+    var frameKeys: [String] = []
+    var fps: Double = 8.0
+    var loop: Bool = true
+    var pingPong: Bool = false
+    var previewFrame: Int = 0
+    var animateInEditor: Bool = true
+}
+
+enum TweenPreset: String, CaseIterable, Identifiable {
+    case none = "Tắt"
+    case float = "Bồng bềnh"
+    case patrol = "Qua lại"
+    case spin = "Xoay"
+    case glow = "Nhấp nháy"
+
+    var id: String { rawValue }
+}
+
+struct TweenConfig: Codable, Equatable {
+    var previewInEditor: Bool = true
+
+    // Bồng bềnh (vertical bobbing)
+    var bobEnabled: Bool = false
+    var bobAmplitude: Double = 10.0
+    var bobSpeed: Double = 2.2
+
+    // Qua lại A <-> B (ping-pong motion)
+    var pingPongEnabled: Bool = false
+    var moveDX: Double = 120.0
+    var moveDY: Double = 0.0
+    var moveDuration: Double = 2.6
+    var easeSmooth: Bool = true
+    var autoFlipOnReturn: Bool = true
+
+    // Xoay đều (continuous spin)
+    var spinEnabled: Bool = false
+    var spinSpeedDeg: Double = 90.0
+
+    // Nhấp nháy / Thở (opacity + optional scale pulse)
+    var pulseEnabled: Bool = false
+    var pulseMinOpacity: Double = 0.35
+    var pulseSpeed: Double = 3.2
+    var pulseScaleAmount: Double = 0.06
+
+    var hasAnyMotion: Bool {
+        bobEnabled || pingPongEnabled || spinEnabled || pulseEnabled
+    }
+}
+
 struct SceneNode: Codable, Identifiable, Equatable {
     var id: UUID = UUID()
     var name: String
@@ -165,8 +258,8 @@ struct SceneNode: Codable, Identifiable, Equatable {
     // 2D Transform (in world logical pixels, Y-down like Army 3)
     var x: Double
     var y: Double
-    var width: Double                 // logical width (usually png.width / 4)
-    var height: Double                // logical height (usually png.height / 4)
+    var width: Double                 // full logical width (usually png.width / 4)
+    var height: Double                // full logical height (usually png.height / 4)
     var scale: Double = 1.0
     var rotationDeg: Double = 0.0
     var flipX: Bool = false
@@ -180,8 +273,45 @@ struct SceneNode: Codable, Identifiable, Equatable {
     var tileRepeatX: Bool = false
     var characterRig: CharacterRigConfig? = nil
 
-    var effectiveWidth: Double { max(12.0, width * abs(scale)) }
-    var effectiveHeight: Double { max(12.0, height * abs(scale)) }
+    // v1.1 Optional animation & 60 FPS motion extensions (100% backward compatible with v1 .json!)
+    var spriteSheet: SpriteSheetConfig? = nil
+    var frameSequence: FrameSequenceConfig? = nil
+    var tween: TweenConfig? = nil
+
+    var hasActiveSequence: Bool {
+        if let seq = frameSequence, seq.enabled && seq.frameKeys.count >= 2 {
+            return true
+        }
+        return false
+    }
+
+    var hasActiveSpriteSheet: Bool {
+        if hasActiveSequence { return false }
+        if let sheet = spriteSheet, sheet.enabled && (sheet.columns > 1 || sheet.rows > 1) {
+            return true
+        }
+        return false
+    }
+
+    var effectiveWidth: Double {
+        let baseW: Double
+        if let sheet = spriteSheet, sheet.enabled && !hasActiveSequence {
+            baseW = width / Double(max(1, sheet.columns))
+        } else {
+            baseW = width
+        }
+        return max(12.0, baseW * abs(scale))
+    }
+
+    var effectiveHeight: Double {
+        let baseH: Double
+        if let sheet = spriteSheet, sheet.enabled && !hasActiveSequence {
+            baseH = height / Double(max(1, sheet.rows))
+        } else {
+            baseH = height
+        }
+        return max(12.0, baseH * abs(scale))
+    }
 }
 
 struct StudioScene: Codable, Identifiable, Equatable {
@@ -195,7 +325,7 @@ struct StudioScene: Codable, Identifiable, Equatable {
     var updatedAt: Date = Date()
 }
 
-// MARK: - Play Mode Runtime State (non-destructive overlay on top of SceneNodes)
+// MARK: - Play Mode Runtime State
 struct PlayProjectile {
     var x: Double
     var y: Double
@@ -230,4 +360,5 @@ struct PlayRuntimeCharacter {
     var recoil: Double = 0
     var rig: CharacterRigConfig
     var scale: Double
+    var standingPlatformId: UUID? = nil
 }

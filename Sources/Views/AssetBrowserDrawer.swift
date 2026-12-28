@@ -2,6 +2,7 @@ import SwiftUI
 
 private enum BrowserTab: String, CaseIterable, Identifiable {
     case images = "ẢNH PNG"
+    case sequences = "CHUỖI"
     case maps = "MAP GỐC"
     case parts = "PART GỐC"
     var id: String { rawValue }
@@ -36,6 +37,38 @@ private struct AsyncAssetThumb: View {
     }
 }
 
+private struct AnimatedGroupThumb: View {
+    let group: AssetSequenceGroup
+    let store: ExternalAssetStore
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.22)) { context in
+            let tick = Int(context.date.timeIntervalSinceReferenceDate / 0.22)
+            let idx = group.entries.isEmpty ? 0 : (abs(tick) % group.entries.count)
+            ZStack(alignment: .topTrailing) {
+                RoundedRectangle(cornerRadius: 4)
+                    .fill(StudioTheme.bg)
+                if idx < group.entries.count,
+                   let img = store.thumbnail(for: group.entries[idx], maxSide: 72) {
+                    Image(uiImage: img)
+                        .resizable()
+                        .interpolation(.none)
+                        .aspectRatio(contentMode: .fit)
+                        .padding(3)
+                }
+                Text("\(group.frameCount)F")
+                    .font(.system(size: 7.5, weight: .black, design: .monospaced))
+                    .foregroundColor(StudioTheme.bg)
+                    .padding(.horizontal, 3)
+                    .padding(.vertical, 1)
+                    .background(RoundedRectangle(cornerRadius: 2).fill(StudioTheme.green))
+                    .padding(2)
+            }
+            .frame(width: 54, height: 42)
+        }
+    }
+}
+
 struct AssetBrowserDrawer: View {
     @ObservedObject var controller: StudioController
     @ObservedObject var store: ExternalAssetStore
@@ -49,7 +82,7 @@ struct AssetBrowserDrawer: View {
         VStack(spacing: 0) {
             Rectangle().fill(StudioTheme.border).frame(height: 1)
 
-            // Header bar: Browser tabs + Category filter pills + Search
+            // Header bar: Tabs + Category filters + Search
             HStack(spacing: 6) {
                 ForEach(BrowserTab.allCases) { tab in
                     let active = activeTab == tab
@@ -61,7 +94,7 @@ struct AssetBrowserDrawer: View {
                             .foregroundColor(active ? StudioTheme.bg : StudioTheme.textMuted)
                             .padding(.horizontal, 7)
                             .padding(.vertical, 4)
-                            .background(RoundedRectangle(cornerRadius: 4).fill(active ? StudioTheme.cyan : StudioTheme.bg))
+                            .background(RoundedRectangle(cornerRadius: 4).fill(active ? tabAccent(tab) : StudioTheme.bg))
                     }
                     .buttonStyle(.plain)
                 }
@@ -88,7 +121,11 @@ struct AssetBrowserDrawer: View {
                             }
                         }
                     }
+                } else {
+                    Spacer()
+                }
 
+                if activeTab == .images || activeTab == .sequences {
                     HStack(spacing: 4) {
                         Image(systemName: "magnifyingglass")
                             .font(.system(size: 9.5))
@@ -109,10 +146,8 @@ struct AssetBrowserDrawer: View {
                     }
                     .padding(.horizontal, 6)
                     .padding(.vertical, 3)
-                    .frame(width: 118)
+                    .frame(width: 112)
                     .studioCard(border: StudioTheme.border, fill: StudioTheme.bg, radius: 4)
-                } else {
-                    Spacer()
                 }
             }
             .padding(.horizontal, 8)
@@ -121,14 +156,13 @@ struct AssetBrowserDrawer: View {
 
             Rectangle().fill(StudioTheme.border).frame(height: 1)
 
-            // Content Strip
             if !store.isConnected {
                 HStack(spacing: 10) {
                     Text(store.statusLine)
                         .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
                         .foregroundColor(StudioTheme.amber)
                     Button(action: onTapImportFolder) {
-                        Text("CHỌN THƯ MỤC out_army")
+                        Text("CHỌN Mobi Army 3 / out_army")
                             .font(.system(size: 10.5, weight: .black, design: .monospaced))
                             .foregroundColor(StudioTheme.bg)
                             .padding(.horizontal, 12)
@@ -141,6 +175,8 @@ struct AssetBrowserDrawer: View {
                 .background(StudioTheme.card)
             } else if activeTab == .images {
                 imagesStrip
+            } else if activeTab == .sequences {
+                sequencesStrip
             } else if activeTab == .maps {
                 mapsStrip
             } else {
@@ -153,8 +189,17 @@ struct AssetBrowserDrawer: View {
     private func tabTitle(_ tab: BrowserTab) -> String {
         switch tab {
         case .images: return "ẢNH (\(store.allAssets.count))"
+        case .sequences: return "CHUỖI (\(store.sequenceGroups.count))"
         case .maps: return "MAP (\(store.maps.count))"
         case .parts: return "PART (\(store.parts.count))"
+        }
+    }
+
+    private func tabAccent(_ tab: BrowserTab) -> Color {
+        switch tab {
+        case .sequences: return StudioTheme.green
+        case .maps: return StudioTheme.amber
+        default: return StudioTheme.cyan
         }
     }
 
@@ -184,6 +229,45 @@ struct AssetBrowserDrawer: View {
             .padding(.vertical, 5)
         }
         .frame(height: 76)
+    }
+
+    private var sequencesStrip: some View {
+        let groups = store.filteredSequenceGroups(search: searchText)
+        return Group {
+            if groups.isEmpty {
+                HStack {
+                    Text("Chưa có chuỗi ảnh cùng tên đánh số (ví dụ car31f0..4, busy0..4) trong thư mục hiện tại.")
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundColor(StudioTheme.textMuted)
+                }
+                .frame(maxWidth: .infinity, height: 76)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(spacing: 6) {
+                        ForEach(groups) { group in
+                            Button {
+                                controller.spawnSequenceGroup(group)
+                            } label: {
+                                VStack(spacing: 2) {
+                                    AnimatedGroupThumb(group: group, store: store)
+                                    Text(group.displayName)
+                                        .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                                        .foregroundColor(StudioTheme.green)
+                                        .lineLimit(1)
+                                        .frame(width: 62)
+                                }
+                                .padding(4)
+                                .studioCard(border: StudioTheme.green.opacity(0.45), fill: StudioTheme.cardElevated, radius: 5)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                }
+                .frame(height: 76)
+            }
+        }
     }
 
     private var mapsStrip: some View {

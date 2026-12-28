@@ -86,33 +86,48 @@ final class StudioCanvasUIView: UIView {
         return CGPoint(x: wx, y: wy)
     }
 
+    private func currentTimeForPreview(c: StudioController) -> Double {
+        return c.isPlaying ? c.playTime : elapsed
+    }
+
+    private func evaluatedMotion(for node: SceneNode, c: StudioController) -> EvaluatedMotion {
+        if node.id == draggingNodeId { return .identity }
+        if c.isPlaying {
+            return MotionEvaluator.evaluate(tween: node.tween, time: c.playTime, allowPreview: true)
+        }
+        let allow = c.previewMotionInEditor && (node.tween?.previewInEditor ?? false)
+        return MotionEvaluator.evaluate(tween: node.tween, time: elapsed, allowPreview: allow)
+    }
+
+    private func nodeWorldBounds(_ node: SceneNode, motion: EvaluatedMotion = .identity) -> CGRect {
+        let w = CGFloat(node.effectiveWidth * motion.scaleMultiplier)
+        let h = CGFloat(node.effectiveHeight * motion.scaleMultiplier)
+        let cx = CGFloat(node.x + motion.offsetX)
+        let cy = CGFloat(node.y + motion.offsetY)
+        if node.kind == .character {
+            return CGRect(x: cx - w * 0.5, y: cy - h, width: w, height: h)
+        }
+        return CGRect(x: cx - w * 0.5, y: cy - h * 0.5, width: w, height: h)
+    }
+
     private func hitTestNode(at worldPt: CGPoint) -> SceneNode? {
         guard let c = controller else { return nil }
-        // Top-down by Z-index; ignore locked or hidden nodes
         let sorted = c.scene.nodes
             .filter { $0.visible && !$0.locked }
             .sorted { $0.zIndex > $1.zIndex }
 
         for node in sorted {
-            let rect = nodeWorldBounds(node).insetBy(dx: -8, dy: -8)
-            if rect.contains(worldPt) {
+            let mot = evaluatedMotion(for: node, c: c)
+            let liveBox = nodeWorldBounds(node, motion: mot).insetBy(dx: -8, dy: -8)
+            let baseBox = nodeWorldBounds(node).insetBy(dx: -8, dy: -8)
+            if liveBox.contains(worldPt) || baseBox.contains(worldPt) {
                 return node
             }
         }
         return nil
     }
 
-    private func nodeWorldBounds(_ node: SceneNode) -> CGRect {
-        let w = CGFloat(node.effectiveWidth)
-        let h = CGFloat(node.effectiveHeight)
-        if node.kind == .character {
-            // Character anchor (x, y) is at bottom feet center!
-            return CGRect(x: CGFloat(node.x) - w * 0.5, y: CGFloat(node.y) - h, width: w, height: h)
-        }
-        return CGRect(x: CGFloat(node.x) - w * 0.5, y: CGFloat(node.y) - h * 0.5, width: w, height: h)
-    }
-
-    // MARK: - Touch Gestures (Select, Drag Object, Pan Camera, Pinch Zoom)
+    // MARK: - Touch Gestures
     @objc private func handleTap(_ gr: UITapGestureRecognizer) {
         guard let c = controller, !c.isPlaying else { return }
         let worldPt = screenToWorld(gr.location(in: self))
@@ -131,14 +146,18 @@ final class StudioCanvasUIView: UIView {
             lastPanScreen = loc
             if !c.isPlaying {
                 let worldPt = screenToWorld(loc)
-                // Prefer dragging currently selected node if finger touches it, else pick node under finger
-                if let sel = c.selectedNode, !sel.locked, nodeWorldBounds(sel).insetBy(dx: -14, dy: -14).contains(worldPt) {
-                    draggingNodeId = sel.id
-                    dragStartNodePos = CGPoint(x: sel.x, y: sel.y)
-                    dragStartTouchWorld = worldPt
-                    isPanningCamera = false
-                    return
-                } else if let hit = hitTestNode(at: worldPt) {
+                if let sel = c.selectedNode, !sel.locked {
+                    let selMot = evaluatedMotion(for: sel, c: c)
+                    if nodeWorldBounds(sel, motion: selMot).insetBy(dx: -14, dy: -14).contains(worldPt)
+                        || nodeWorldBounds(sel).insetBy(dx: -14, dy: -14).contains(worldPt) {
+                        draggingNodeId = sel.id
+                        dragStartNodePos = CGPoint(x: sel.x, y: sel.y)
+                        dragStartTouchWorld = worldPt
+                        isPanningCamera = false
+                        return
+                    }
+                }
+                if let hit = hitTestNode(at: worldPt) {
                     c.selectedNodeId = hit.id
                     draggingNodeId = hit.id
                     dragStartNodePos = CGPoint(x: hit.x, y: hit.y)
@@ -192,7 +211,6 @@ final class StudioCanvasUIView: UIView {
         let vw = bounds.width
         let vh = bounds.height
 
-        // 1. Sky / Editor Canvas Backdrop
         let cs = CGColorSpaceCreateDeviceRGB()
         if let grad = CGGradient(
             colorsSpace: cs,
@@ -205,7 +223,6 @@ final class StudioCanvasUIView: UIView {
             ctx.drawLinearGradient(grad, start: .zero, end: CGPoint(x: 0, y: vh), options: [])
         }
 
-        // 2. Apply Camera Transform
         let zoom = CGFloat(c.camZoom)
         ctx.saveGState()
         ctx.translateBy(x: vw * 0.5, y: vh * 0.5)
@@ -216,12 +233,10 @@ final class StudioCanvasUIView: UIView {
         let worldW = CGFloat(c.scene.worldWidth)
         let worldH = CGFloat(c.scene.worldHeight)
 
-        // 3. Editor Grid & World Frame (Edit Mode only)
         if !c.isPlaying {
             drawEditorGrid(ctx: ctx, worldW: worldW, worldH: worldH, step: CGFloat(max(8.0, c.gridSize * 4.0)), showLines: c.showGrid)
         }
 
-        // 4. Draw Scene Nodes sorted back-to-front by Z-Index
         let renderList = c.scene.nodes
             .filter { $0.visible }
             .sorted { $0.zIndex < $1.zIndex }
@@ -238,12 +253,12 @@ final class StudioCanvasUIView: UIView {
             }
         }
 
-        // 5. Play Mode Projectiles, Aim Sight & Particles
         if c.isPlaying {
             drawPlayModeFX(ctx: ctx, c: c)
         } else if let sel = c.selectedNode, sel.visible {
-            // 6. Edit Mode Selection Gizmo
-            drawSelectionGizmo(ctx: ctx, node: sel, zoom: zoom)
+            let mot = evaluatedMotion(for: sel, c: c)
+            drawMotionPathGuide(ctx: ctx, node: sel, zoom: zoom)
+            drawSelectionGizmo(ctx: ctx, node: sel, motion: mot, zoom: zoom)
         }
 
         ctx.restoreGState()
@@ -269,7 +284,6 @@ final class StudioCanvasUIView: UIView {
             ctx.strokePath()
         }
 
-        // World Bounds Frame
         ctx.saveGState()
         ctx.setStrokeColor(UIColor.fromHex(0x56D6F8, alpha: 0.45).cgColor)
         ctx.setLineWidth(1.5)
@@ -278,40 +292,86 @@ final class StudioCanvasUIView: UIView {
         ctx.restoreGState()
     }
 
-    private func drawSpriteOrBrickNode(ctx: CGContext, c: StudioController, node: SceneNode, worldW: CGFloat) {
-        let w = CGFloat(node.effectiveWidth)
-        let h = CGFloat(node.effectiveHeight)
-        let cg: CGImage?
-        if let key = node.assetKey {
-            cg = c.assets.cgImage(forKey: key)
-        } else if let brId = node.brickId {
-            cg = c.assets.brickCGImage(id: brId)
-        } else if let spId = node.spriteId {
-            cg = c.assets.spriteImage(id: spId)
-        } else {
-            cg = nil
+    private func resolveSpriteFrameImage(node: SceneNode, c: StudioController) -> CGImage? {
+        let t = currentTimeForPreview(c: c)
+        let allowAnim = c.isPlaying || c.previewMotionInEditor
+
+        // Priority 1: Multi-file same-name Frame Sequence
+        if let seq = node.frameSequence, seq.enabled && seq.frameKeys.count >= 2 {
+            let fIdx: Int
+            if allowAnim && (c.isPlaying || seq.animateInEditor) {
+                fIdx = MotionEvaluator.frameIndex(
+                    count: seq.frameKeys.count,
+                    fps: seq.fps,
+                    loop: seq.loop,
+                    pingPong: seq.pingPong,
+                    time: t
+                )
+            } else {
+                fIdx = max(0, min(seq.frameKeys.count - 1, seq.previewFrame))
+            }
+            let key = seq.frameKeys[fIdx]
+            let img = c.assets.cgImage(forKey: key)
+            return img
         }
 
+        // Priority 2: Sliced Sprite Sheet grid
+        if let sheet = node.spriteSheet, sheet.enabled && (sheet.columns > 1 || sheet.rows > 1) {
+            let count = sheet.activeFrameCount
+            let fIdx: Int
+            if allowAnim && (c.isPlaying || sheet.animateInEditor) {
+                fIdx = MotionEvaluator.frameIndex(
+                    count: count,
+                    fps: sheet.fps,
+                    loop: sheet.loop,
+                    pingPong: sheet.pingPong,
+                    time: t
+                )
+            } else {
+                fIdx = max(0, min(count - 1, sheet.previewFrame))
+            }
+            let sliced = c.assets.spriteSheetSlice(
+                for: node,
+                cols: sheet.columns,
+                rows: sheet.rows,
+                frameIndex: fIdx
+            )
+            return sliced
+        }
+
+        // Default: Single image
+        return c.assets.resolveNodeBaseCGImage(node: node)
+    }
+
+    private func drawSpriteOrBrickNode(ctx: CGContext, c: StudioController, node: SceneNode, worldW: CGFloat) {
+        let mot = evaluatedMotion(for: node, c: c)
+        let w = CGFloat(node.effectiveWidth * mot.scaleMultiplier)
+        let h = CGFloat(node.effectiveHeight * mot.scaleMultiplier)
+        let cg = resolveSpriteFrameImage(node: node, c: c)
+        let finalOpacity = CGFloat(max(0.05, min(1.0, node.opacity * mot.opacityMultiplier)))
+        let finalFlip = node.flipX != mot.autoFlipX
+
         ctx.saveGState()
-        ctx.setAlpha(CGFloat(max(0.05, min(1.0, node.opacity))))
+        ctx.setAlpha(finalOpacity)
 
         if node.behavior == .parallaxScroll && node.tileRepeatX, let img = cg {
             let drift = c.isPlaying ? CGFloat((c.playTime * node.scrollSpeedX).truncatingRemainder(dividingBy: Double(max(1, w)))) : 0
-            let yTop = CGFloat(node.y) - h * 0.5
+            let yTop = CGFloat(node.y + mot.offsetY) - h * 0.5
             var tx = drift - w
             while tx < worldW + w {
-                blitImage(ctx: ctx, img: img, rect: CGRect(x: tx, y: yTop, width: w, height: h), flipX: node.flipX)
+                blitImage(ctx: ctx, img: img, rect: CGRect(x: tx, y: yTop, width: w, height: h), flipX: finalFlip)
                 tx += w
             }
             ctx.restoreGState()
             return
         }
 
-        ctx.translateBy(x: CGFloat(node.x), y: CGFloat(node.y))
-        if abs(node.rotationDeg) > 0.1 {
-            ctx.rotate(by: CGFloat(node.rotationDeg * .pi / 180.0))
+        ctx.translateBy(x: CGFloat(node.x + mot.offsetX), y: CGFloat(node.y + mot.offsetY))
+        let totalRot = node.rotationDeg + mot.extraRotationDeg
+        if abs(totalRot) > 0.1 {
+            ctx.rotate(by: CGFloat(totalRot * .pi / 180.0))
         }
-        if node.flipX {
+        if finalFlip {
             ctx.scaleBy(x: -1, y: 1)
         }
 
@@ -322,7 +382,6 @@ final class StudioCanvasUIView: UIView {
             ctx.draw(img, in: CGRect(x: 0, y: 0, width: w, height: h))
             ctx.restoreGState()
         } else {
-            // Styled block fallback for starter ground or missing brick PNG
             let fillHex: UInt32 = (node.behavior == .solidGround) ? 0x263448 : 0x1E2534
             let topHex: UInt32 = (node.behavior == .solidGround) ? 0x40E894 : 0x56D6F8
             ctx.setFillColor(UIColor.fromHex(fillHex).cgColor)
@@ -337,6 +396,7 @@ final class StudioCanvasUIView: UIView {
         ctx.restoreGState()
     }
 
+
     private func drawCharacterNode(
         ctx: CGContext,
         c: StudioController,
@@ -344,10 +404,12 @@ final class StudioCanvasUIView: UIView {
         runtime: PlayRuntimeCharacter?
     ) {
         let rig = runtime?.rig ?? node.characterRig ?? CharacterRigConfig()
-        let x = CGFloat(runtime?.x ?? node.x)
-        let y = CGFloat(runtime?.y ?? node.y)
-        let sc = CGFloat(runtime?.scale ?? node.scale)
-        let flip = runtime != nil ? (runtime!.facing < 0) : node.flipX
+        let mot: EvaluatedMotion = (runtime == nil) ? evaluatedMotion(for: node, c: c) : .identity
+        let x = CGFloat((runtime?.x ?? node.x) + mot.offsetX)
+        let y = CGFloat((runtime?.y ?? node.y) + mot.offsetY)
+        let sc = CGFloat((runtime?.scale ?? node.scale) * mot.scaleMultiplier)
+        let flip = runtime != nil ? (runtime!.facing < 0) : (node.flipX != mot.autoFlipX)
+        let op = CGFloat(max(0.05, min(1.0, node.opacity * mot.opacityMultiplier)))
 
         let cf: Int
         if let rt = runtime {
@@ -358,7 +420,7 @@ final class StudioCanvasUIView: UIView {
             } else {
                 cf = CharacterComposer.aimFrameIndex(angleDeg: rt.aimAngleDeg, recoil: rt.recoil)
             }
-        } else if rig.autoAnimateInEditor && rig.previewFrame == 0 {
+        } else if rig.autoAnimateInEditor && rig.previewFrame == 0 && c.previewMotionInEditor {
             cf = (Int(elapsed / 0.34) % 2 == 0) ? 0 : 1
         } else {
             cf = rig.previewFrame
@@ -373,12 +435,11 @@ final class StudioCanvasUIView: UIView {
             scale: sc,
             flipX: flip,
             frameIndex: cf,
-            opacity: CGFloat(node.opacity)
+            opacity: op
         )
     }
 
     private func drawPlayModeFX(ctx: CGContext, c: StudioController) {
-        // Active character aim sightline
         if c.activePlayCharIndex < c.runtimeChars.count {
             let ch = c.runtimeChars[c.activePlayCharIndex]
             let rad = ch.aimAngleDeg * .pi / 180.0
@@ -395,7 +456,6 @@ final class StudioCanvasUIView: UIView {
             }
         }
 
-        // Projectiles + trails
         for p in c.projectiles {
             for (idx, pt) in p.trail.enumerated() {
                 let frac = CGFloat(idx + 1) / CGFloat(max(1, p.trail.count))
@@ -409,7 +469,6 @@ final class StudioCanvasUIView: UIView {
             ctx.fillEllipse(in: CGRect(x: CGFloat(p.x) - 2, y: CGFloat(p.y) - 2, width: 4, height: 4))
         }
 
-        // Explosion particles
         for pt in c.particles {
             let a = CGFloat(max(0.0, pt.life / pt.maxLife))
             let s = CGFloat(pt.size) * (0.4 + 0.6 * a)
@@ -418,8 +477,31 @@ final class StudioCanvasUIView: UIView {
         }
     }
 
-    private func drawSelectionGizmo(ctx: CGContext, node: SceneNode, zoom: CGFloat) {
-        let box = nodeWorldBounds(node)
+    private func drawMotionPathGuide(ctx: CGContext, node: SceneNode, zoom: CGFloat) {
+        guard let tw = node.tween, tw.pingPongEnabled else { return }
+        let inv = 1.0 / max(0.4, zoom)
+        let ax = CGFloat(node.x)
+        let ay = CGFloat(node.y)
+        let bx = CGFloat(node.x + tw.moveDX)
+        let by = CGFloat(node.y + tw.moveDY)
+
+        ctx.saveGState()
+        ctx.setStrokeColor(UIColor.fromHex(0xF8C040, alpha: 0.78).cgColor)
+        ctx.setLineWidth(1.5 * inv)
+        ctx.setLineDash(phase: 0, lengths: [5 * inv, 4 * inv])
+        ctx.beginPath()
+        ctx.move(to: CGPoint(x: ax, y: ay))
+        ctx.addLine(to: CGPoint(x: bx, y: by))
+        ctx.strokePath()
+
+        ctx.setLineDash(phase: 0, lengths: [])
+        ctx.setFillColor(UIColor.fromHex(0xF8C040).cgColor)
+        ctx.fillEllipse(in: CGRect(x: bx - 4 * inv, y: by - 4 * inv, width: 8 * inv, height: 8 * inv))
+        ctx.restoreGState()
+    }
+
+    private func drawSelectionGizmo(ctx: CGContext, node: SceneNode, motion: EvaluatedMotion, zoom: CGFloat) {
+        let box = nodeWorldBounds(node, motion: motion)
         let inv = 1.0 / max(0.4, zoom)
 
         ctx.saveGState()
@@ -427,7 +509,6 @@ final class StudioCanvasUIView: UIView {
         ctx.setLineWidth(1.5 * inv)
         ctx.stroke(box)
 
-        // 4 amber corner handles
         let hs = 5.0 * inv
         ctx.setFillColor(UIColor.fromHex(0xF8C040).cgColor)
         for corner in [
@@ -439,7 +520,6 @@ final class StudioCanvasUIView: UIView {
             ctx.fill(CGRect(x: corner.x - hs * 0.5, y: corner.y - hs * 0.5, width: hs, height: hs))
         }
 
-        // Pivot crosshair at (node.x, node.y)
         let px = CGFloat(node.x)
         let py = CGFloat(node.y)
         let arm = 7.0 * inv
@@ -452,8 +532,17 @@ final class StudioCanvasUIView: UIView {
         ctx.addLine(to: CGPoint(x: px, y: py + arm))
         ctx.strokePath()
 
-        // Compact world coordinate label above box
-        let label = "\(node.name)  (\(Int(node.x)), \(Int(node.y))) Z:\(node.zIndex)" as NSString
+        var extra = ""
+        if node.hasActiveSequence, let seq = node.frameSequence {
+            extra += " · \(seq.frameKeys.count)F@\(Int(seq.fps))"
+        } else if node.hasActiveSpriteSheet, let sh = node.spriteSheet {
+            extra += " · \(sh.columns)x\(sh.rows)@\(Int(sh.fps))"
+        }
+        if node.tween?.hasAnyMotion == true {
+            extra += " · FX"
+        }
+
+        let label = "\(node.name)  (\(Int(node.x)), \(Int(node.y))) Z:\(node.zIndex)\(extra)" as NSString
         let fontSize = max(8.0, 10.5 * inv)
         let attrs: [NSAttributedString.Key: Any] = [
             .font: UIFont.monospacedSystemFont(ofSize: fontSize, weight: .bold),
