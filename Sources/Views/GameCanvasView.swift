@@ -238,8 +238,8 @@ final class CyberpunkBackdropUIView: UIView {
             let ay = h * 0.39 + CGFloat(sin(elapsed * 1.4) * 3.5)
             drawBlit(ctx, img: air, rect: CGRect(x: ax, y: ay, width: aw, height: ah))
             let beaconAlpha = CGFloat(0.55 + 0.45 * sin(elapsed * 4.2))
-            drawGlowDot(ctx, x: ax + aw * 0.12, y: ay + ah * 0.52, radius: 5.5, hex: 0x5AFF8C, alpha: beaconAlpha)
-            drawGlowDot(ctx, x: ax + aw * 0.88, y: ay + ah * 0.45, radius: 4.5, hex: 0x8CE6FF, alpha: beaconAlpha * 0.8)
+            drawGlowDot(ctx: ctx, x: ax + aw * 0.12, y: ay + ah * 0.52, radius: 5.5, hex: 0x5AFF8C, alpha: beaconAlpha)
+            drawGlowDot(ctx: ctx, x: ax + aw * 0.88, y: ay + ah * 0.45, radius: 4.5, hex: 0x8CE6FF, alpha: beaconAlpha * 0.8)
         }
 
         // 6. Layer 1: Near neon skyscrapers (b311.png) + 6 pulsing tower lights + 4 holograms!
@@ -253,7 +253,7 @@ final class CyberpunkBackdropUIView: UIView {
                     let by = info1.topY + pt.1 * logicalScale
                     if bx > -20 && bx < w + 20 {
                         let a = CGFloat(0.4 + 0.6 * max(0.0, sin(elapsed * 2.6 + Double(idx) * 1.1)))
-                        drawGlowDot(ctx, x: bx, y: by, radius: 4.5 * logicalScale * 0.45, hex: 0x8CE6FF, alpha: a)
+                        drawGlowDot(ctx: ctx, x: bx, y: by, radius: 4.5 * logicalScale * 0.45, hex: 0x8CE6FF, alpha: a)
                     }
                 }
                 // Floating glowing holograms (holo31tank / planet / robot / trophy)
@@ -300,7 +300,7 @@ final class CyberpunkBackdropUIView: UIView {
                     let ly = info0.topY + lp.1 * logicalScale
                     if lx > -30 && lx < w + 30 {
                         let a = CGFloat(0.35 + 0.18 * sin(elapsed * 2.2 + Double(li) * 0.9))
-                        drawGlowDot(ctx, x: lx, y: ly, radius: 9.0 * logicalScale * 0.45, hex: 0x8CE6FF, alpha: a)
+                        drawGlowDot(ctx: ctx, x: lx, y: ly, radius: 9.0 * logicalScale * 0.45, hex: 0x8CE6FF, alpha: a)
                     }
                 }
                 tx += info0.tileW
@@ -318,7 +318,7 @@ final class CyberpunkBackdropUIView: UIView {
                 let cy = h - car.yFromBottom * logicalScale - ch
                 drawBlit(ctx, img: cimg, rect: CGRect(x: cx, y: cy, width: cw, height: ch), flipX: car.dir < 0)
                 let headX = car.dir > 0 ? cx + cw : cx
-                drawGlowDot(ctx, x: headX, y: cy + ch * 0.55, radius: 6.0, hex: 0x8CE6FF, alpha: 0.65)
+                drawGlowDot(ctx: ctx, x: headX, y: cy + ch * 0.55, radius: 6.0, hex: 0x8CE6FF, alpha: 0.65)
             }
         }
     }
