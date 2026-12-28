@@ -1,4 +1,4 @@
-name: Build Unsigned IPA (ArmyStudio)
+name: Build Unsigned iOS IPA
 
 on:
   push:
@@ -10,27 +10,23 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-ios:
+  build-ipa:
     runs-on: macos-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Install XcodeGen
-        run: |
-          if ! command -v xcodegen >/dev/null 2>&1; then
-            brew install xcodegen
-          fi
-          xcodegen --version
+        run: command -v xcodegen >/dev/null 2>&1 || HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install xcodegen
 
-      - name: Generate Xcode project
+      - name: Generate Xcode Project
         run: xcodegen generate
 
-      - name: Build unsigned ARM64 .app
+      - name: Build Unsigned ARM64 App
         run: |
           xcodebuild \
-            -project ArmyStudio.xcodeproj \
-            -scheme ArmyStudio \
+            -project MobiArmy3.xcodeproj \
+            -scheme MobiArmy3 \
             -configuration Release \
             -sdk iphoneos \
             -arch arm64 \
@@ -39,24 +35,18 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             DEVELOPMENT_TEAM="" \
-            -jobs "$(sysctl -n hw.ncpu)" \
-            SWIFT_COMPILATION_MODE=singlefile \
-            SWIFT_OPTIMIZATION_LEVEL=-Onone \
-            GCC_OPTIMIZATION_LEVEL=0 \
-            DEBUG_INFORMATION_FORMAT=dwarf \
-            build
+            ENABLE_BITCODE=NO \
+            clean build
 
-      - name: Package ArmyStudio.ipa
+      - name: Package Unsigned IPA
         run: |
-          rm -rf Payload ArmyStudio.ipa
           mkdir -p Payload
-          cp -r build/Build/Products/Release-iphoneos/ArmyStudio.app Payload/ArmyStudio.app
-          zip -qry ArmyStudio.ipa Payload
-          ls -lh ArmyStudio.ipa
+          cp -r build/Build/Products/Release-iphoneos/MobiArmy3.app Payload/
+          zip -r -y MobiArmy3.ipa Payload
+          ls -lh MobiArmy3.ipa
 
-      - name: Upload ArmyStudio.ipa Artifact
+      - name: Upload IPA Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ArmyStudio-ipa
-          path: ArmyStudio.ipa
-          retention-days: 14
+          name: MobiArmy3-IPA
+          path: MobiArmy3.ipa

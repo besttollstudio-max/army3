@@ -1,60 +1,50 @@
-name: ArmyStudio
+name: MobiArmy3
 options:
-  bundleIdPrefix: com.zerodeploy
+  bundleIdPrefix: com.besttollstudio
   deploymentTarget:
     iOS: "16.0"
   xcodeVersion: "15.0"
-  generateEmptyDirectories: true
 
 settings:
   base:
     SWIFT_COMPILATION_MODE: singlefile
+    SWIFT_OPTIMIZATION_LEVEL: "-Onone"
     GCC_OPTIMIZATION_LEVEL: "0"
     DEBUG_INFORMATION_FORMAT: dwarf
     SWIFT_VERSION: "5.0"
-    IPHONEOS_DEPLOYMENT_TARGET: "16.0"
     TARGETED_DEVICE_FAMILY: "1"
     CODE_SIGNING_ALLOWED: "NO"
     CODE_SIGNING_REQUIRED: "NO"
     CODE_SIGN_IDENTITY: ""
     DEVELOPMENT_TEAM: ""
     ENABLE_BITCODE: "NO"
-    SUPPORTS_MACCATALYST: "NO"
+    IPHONEOS_DEPLOYMENT_TARGET: "16.0"
 
 targets:
-  ArmyStudio:
+  MobiArmy3:
     type: application
     platform: iOS
     deploymentTarget: "16.0"
     sources:
-      - path: Sources
-      - path: Resources/Assets.xcassets
-      - path: Resources/hot_paths.txt
+      - path: MobiArmy3/Sources
+      - path: MobiArmy3/Resources/Assets.xcassets
+      - path: MobiArmy3/Resources/game_assets.json
         buildPhase: resources
     info:
-      path: Resources/Info.plist
+      path: MobiArmy3/Resources/Info.plist
     settings:
       base:
-        PRODUCT_NAME: ArmyStudio
-        PRODUCT_BUNDLE_IDENTIFIER: com.zerodeploy.armystudio
+        PRODUCT_BUNDLE_IDENTIFIER: com.besttollstudio.mobiarmy3.offline
+        PRODUCT_NAME: MobiArmy3
+        MARKETING_VERSION: "2.0.0"
+        CURRENT_PROJECT_VERSION: "2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
-        INFOPLIST_FILE: Resources/Info.plist
         GENERATE_INFOPLIST_FILE: "NO"
-        MARKETING_VERSION: "1.2.0"
-        CURRENT_PROJECT_VERSION: "3"
-        SWIFT_OPTIMIZATION_LEVEL: "-O"
-        DEAD_CODE_STRIPPING: "YES"
+        INFOPLIST_FILE: MobiArmy3/Resources/Info.plist
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
         CODE_SIGNING_ALLOWED: "NO"
         CODE_SIGNING_REQUIRED: "NO"
+        CODE_SIGN_IDENTITY: ""
         DEVELOPMENT_TEAM: ""
-
-schemes:
-  ArmyStudio:
-    build:
-      targets:
-        ArmyStudio: all
-    run:
-      config: Release
-    archive:
-      config: Release
+        ENABLE_BITCODE: "NO"
