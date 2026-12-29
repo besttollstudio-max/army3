@@ -54,6 +54,433 @@ struct RetroBackArrowIcon: View {
     let scale: CGFloat
 
     var body: some View {
+        HStack(spacing: 1.8 * scale) {
+            Canvas { context, size in
+                let w = size.width
+                let h = size.height
+                var arrow = Path()
+                arrow.move(to: CGPoint(x: 0.0, y: h * 0.5))
+                arrow.addLine(to: CGPoint(x: w * 0.48, y: 0.0))
+                arrow.addLine(to: CGPoint(x: w * 0.48, y: h * 0.28))
+                arrow.addLine(to: CGPoint(x: w, y: h * 0.28))
+                arrow.addLine(to: CGPoint(x: w, y: h * 0.72))
+                arrow.addLine(to: CGPoint(x: w * 0.48, y: h * 0.72))
+                arrow.addLine(to: CGPoint(x: w * 0.48, y: h))
+                arrow.closeSubpath()
+                context.fill(arrow, with: .color(Color(red: 24.0 / 255.0, green: 12.0 / 255.0, blue: 4.0 / 255.0)))
+            }
+            .frame(width: 15.0 * scale, height: 11.0 * scale)
+
+            ForEach(0..<3, id: \.self) { idx in
+                RoundedRectangle(cornerRadius: 0.7 * scale)
+                    .fill(Color(red: 24.0 / 255.0, green: 12.0 / 255.0, blue: 4.0 / 255.0))
+                    .frame(width: (idx == 2 ? 1.5 : 1.9) * scale, height: 6.5 * scale)
+            }
+        }
+    }
+}
+
+// MARK: - Compact Rich Gold Back Button
+struct ArmyBackButtonStyle: ButtonStyle {
+    let scale: CGFloat
+
+    func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed
+        let corner = 7.0 * scale
+
+        ZStack {
+            RoundedRectangle(cornerRadius: corner, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: pressed
+                            ? [ArmyUIPalette.orangePressedTop, ArmyUIPalette.orangePressedMid, ArmyUIPalette.orangePressedBottom]
+                            : [ArmyUIPalette.goldBtnTop, ArmyUIPalette.goldBtnMid, ArmyUIPalette.goldBtnBottom],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+
+            if !pressed {
+                VStack {
+                    Spacer(minLength: 0.0)
+                    RoundedRectangle(cornerRadius: corner, style: .continuous)
+                        .fill(ArmyUIPalette.goldBtnBottomLip.opacity(0.65))
+                        .frame(height: 3.0 * scale)
+                        .padding(.horizontal, 2.0 * scale)
+                        .padding(.bottom, 1.2 * scale)
+                }
+            }
+
+            RoundedRectangle(cornerRadius: corner - 1.2 * scale, style: .continuous)
+                .stroke(
+                    pressed ? ArmyUIPalette.startTopRim.opacity(0.45) : ArmyUIPalette.goldBtnTopRim.opacity(0.85),
+                    lineWidth: 1.2 * scale
+                )
+                .padding(1.5 * scale)
+
+            RoundedRectangle(cornerRadius: corner, style: .continuous)
+                .stroke(pressed ? ArmyUIPalette.orangeBtnBorder : ArmyUIPalette.panelOuterBorder, lineWidth: 1.8 * scale)
+
+            configuration.label
+        }
+        .frame(width: 42.0 * scale, height: 26.5 * scale)
+        .shadow(color: Color.black.opacity(0.40), radius: 3.0 * scale, x: 0.0, y: 2.0 * scale)
+        .scaleEffect(pressed ? 0.93 : 1.0)
+        .animation(.easeOut(duration: 0.12), value: pressed)
+    }
+}
+
+// MARK: - Interactive Rich Gold Selector Button
+struct ArmyOptionSelectorButton: View {
+    let title: String
+    let badgeText: String
+    let isActive: Bool
+    let scale: CGFloat
+    let onStep: (Int) -> Void
+
+    @State private var isTouching: Bool = false
+
+    private var isOrangeLit: Bool {
+        isTouching || isActive
+    }
+
+    var body: some View {
+        let corner = 8.5 * scale
+        let h = 23.5 * scale
+
+        GeometryReader { geo in
+            ZStack {
+                RoundedRectangle(cornerRadius: corner, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: isOrangeLit
+                                ? [ArmyUIPalette.orangePressedTop, ArmyUIPalette.orangePressedMid, ArmyUIPalette.orangePressedBottom]
+                                : [ArmyUIPalette.goldBtnTop, ArmyUIPalette.goldBtnMid, ArmyUIPalette.goldBtnBottom],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+
+                if !isOrangeLit {
+                    VStack(spacing: 0.0) {
+                        Spacer(minLength: 0.0)
+                        RoundedRectangle(cornerRadius: corner, style: .continuous)
+                            .fill(ArmyUIPalette.goldBtnBottomLip.opacity(0.55))
+                            .frame(height: 2.6 * scale)
+                            .padding(.horizontal, 2.0 * scale)
+                            .padding(.bottom, 1.0 * scale)
+                    }
+                }
+
+                RoundedRectangle(cornerRadius: corner - 1.2 * scale, style: .continuous)
+                    .stroke(
+                        isOrangeLit
+                            ? Color(red: 255.0 / 255.0, green: 186.0 / 255.0, blue: 62.0 / 255.0).opacity(0.65)
+                            : ArmyUIPalette.goldBtnTopRim.opacity(0.80),
+                        lineWidth: 1.1 * scale
+                    )
+                    .padding(1.4 * scale)
+
+                HStack(spacing: 2.0 * scale) {
+                    Text("‹")
+                        .font(.system(size: 11.5 * scale, weight: .black, design: .rounded))
+                        .foregroundColor(ArmyUIPalette.darkText.opacity(0.8))
+                        .frame(width: 12.0 * scale)
+
+                    HStack(spacing: 3.0 * scale) {
+                        Text(title)
+                            .font(.system(size: 9.8 * scale, weight: .bold, design: .rounded))
+                            .foregroundColor(ArmyUIPalette.darkText)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.72)
+
+                        Text(badgeText)
+                            .font(.system(size: 7.8 * scale, weight: .heavy, design: .monospaced))
+                            .foregroundColor(ArmyUIPalette.darkText.opacity(0.75))
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity)
+
+                    Text("›")
+                        .font(.system(size: 11.5 * scale, weight: .black, design: .rounded))
+                        .foregroundColor(ArmyUIPalette.darkText.opacity(0.8))
+                        .frame(width: 12.0 * scale)
+                }
+                .padding(.horizontal, 4.0 * scale)
+
+                RoundedRectangle(cornerRadius: corner, style: .continuous)
+                    .stroke(isOrangeLit ? ArmyUIPalette.orangeBtnBorder : ArmyUIPalette.panelOuterBorder, lineWidth: 1.55 * scale)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
+            .scaleEffect(isTouching ? 0.96 : 1.0)
+            .animation(.easeOut(duration: 0.10), value: isTouching)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0.0)
+                    .onChanged { _ in
+                        if !isTouching { isTouching = true }
+                    }
+                    .onEnded { value in
+                        isTouching = false
+                        if abs(value.translation.width) < 38.0 && abs(value.translation.height) < 38.0 {
+                            let impact = UIImpactFeedbackGenerator(style: .light)
+                            impact.impactOccurred()
+                            let step = value.location.x < geo.size.width * 0.32 ? -1 : 1
+                            onStep(step)
+                        }
+                    }
+            )
+        }
+        .frame(height: h)
+    }
+}
+
+// MARK: - Mini Toggle Pill
+struct ArmyMiniPillButton: View {
+    let title: String
+    let isLit: Bool
+    let scale: CGFloat
+    let onTap: () -> Void
+
+    var body: some View {
+        let corner = 6.5 * scale
+        Button(action: {
+            let impact = UIImpactFeedbackGenerator(style: .light)
+            impact.impactOccurred()
+            onTap()
+        }) {
+            ZStack {
+                RoundedRectangle(cornerRadius: corner, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: isLit
+                                ? [ArmyUIPalette.orangePressedTop, ArmyUIPalette.orangePressedMid, ArmyUIPalette.orangePressedBottom]
+                                : [ArmyUIPalette.goldBtnTop, ArmyUIPalette.goldBtnMid, ArmyUIPalette.goldBtnBottom],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                RoundedRectangle(cornerRadius: corner, style: .continuous)
+                    .stroke(isLit ? ArmyUIPalette.orangeBtnBorder : ArmyUIPalette.panelOuterBorder, lineWidth: 1.3 * scale)
+                Text(title)
+                    .font(.system(size: 8.5 * scale, weight: .heavy, design: .rounded))
+                    .foregroundColor(ArmyUIPalette.darkText)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.70)
+                    .padding(.horizontal, 4.0 * scale)
+            }
+            .frame(height: 18.5 * scale)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+// MARK: - Rich Tangerine-Orange "Bắt đầu" Button Style
+struct ArmyStartButtonStyle: ButtonStyle {
+    let scale: CGFloat
+
+    func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed
+        let corner = 9.5 * scale
+        let h = 26.5 * scale
+
+        ZStack {
+            RoundedRectangle(cornerRadius: corner, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: pressed
+                            ? [ArmyUIPalette.orangePressedTop, ArmyUIPalette.orangePressedMid, ArmyUIPalette.orangePressedBottom]
+                            : [ArmyUIPalette.startTop, ArmyUIPalette.startMid, ArmyUIPalette.startBottom],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+
+            if !pressed {
+                VStack(spacing: 0.0) {
+                    Spacer(minLength: 0.0)
+                    RoundedRectangle(cornerRadius: corner, style: .continuous)
+                        .fill(Color(red: 184.0 / 255.0, green: 52.0 / 255.0, blue: 8.0 / 255.0).opacity(0.60))
+                        .frame(height: 3.2 * scale)
+                        .padding(.horizontal, 2.0 * scale)
+                        .padding(.bottom, 1.0 * scale)
+                }
+            }
+
+            RoundedRectangle(cornerRadius: corner - 1.2 * scale, style: .continuous)
+                .stroke(ArmyUIPalette.startTopRim.opacity(pressed ? 0.35 : 0.72), lineWidth: 1.15 * scale)
+                .padding(1.5 * scale)
+
+            configuration.label
+                .font(.system(size: 11.5 * scale, weight: .heavy, design: .rounded))
+                .foregroundColor(ArmyUIPalette.darkText)
+
+            RoundedRectangle(cornerRadius: corner, style: .continuous)
+                .stroke(ArmyUIPalette.orangeBtnBorder, lineWidth: 1.8 * scale)
+        }
+        .frame(width: 98.0 * scale, height: h)
+        .shadow(color: Color.black.opacity(0.42), radius: 3.5 * scale, x: 0.0, y: 2.2 * scale)
+        .scaleEffect(pressed ? 0.95 : 1.0)
+        .animation(.easeOut(duration: 0.11), value: pressed)
+    }
+}
+
+// MARK: - Compact Single Stat Tile
+struct ArmyStatItemView: View {
+    let iconName: String
+    let valueText: String
+    let scale: CGFloat
+
+    var body: some View {
+        HStack(spacing: 3.5 * scale) {
+            Image(iconName)
+                .resizable()
+                .scaledToFit()
+                .frame(width: 20.0 * scale, height: 20.0 * scale)
+
+            Text(valueText)
+                .font(.system(size: 10.0 * scale, weight: .bold, design: .rounded))
+                .foregroundColor(ArmyUIPalette.darkText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+
+            Spacer(minLength: 0.0)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+// MARK: - Main Character Selection Overlay (19 Súng + 7 Tóc/Đầu + 25 Bộ Giáp + Mix Đồ Rời + Kho Đồ Trực Quan)
+struct CharacterSelectOverlay: View {
+    var onStart: (String, ArmyCharacterLoadout) -> Void = { _, _ in }
+
+    @State private var characterName: String = ""
+    @State private var activeRow: Int = 2
+    @State private var loadout: ArmyCharacterLoadout = .defaultStarter
+    @State private var facingRight: Bool = true
+    @State private var poseMode: ArmyPreviewPoseMode = .auto
+    @State private var showWardrobeDrawer: Bool = false
+    @State private var wardrobeTab: ArmySelectWardrobeTab = .weapon
+    @FocusState private var isNameFocused: Bool
+
+    private var store: ArmyCharacterAssetStore { ArmyCharacterAssetStore.shared }
+    private var rig: ArmyOriginalRigData? { store.rig }
+
+    private var currentHairIndex: Int {
+        guard let r = rig else { return 0 }
+        return loadout.matchedHairIndex(in: r)
+    }
+
+    private var currentArmorIndex: Int {
+        guard let r = rig else { return 0 }
+        return loadout.matchedArmorSetIndex(in: r)
+    }
+
+    private var currentWeaponIndex: Int {
+        guard let r = rig else { return 0 }
+        return loadout.matchedWeaponIndex(in: r)
+    }
+
+    private var currentHairLabel: String {
+        guard let r = rig, !r.hairs.isEmpty else { return "Tóc lá cây" }
+        return r.hairs[currentHairIndex].short
+    }
+
+    private var currentArmorLabel: String {
+        guard let r = rig, !r.armorSets.isEmpty else { return "SWAT I" }
+        return r.armorSets[currentArmorIndex].name
+    }
+
+    private var currentWeaponLabel: String {
+        guard let r = rig, !r.weapons.isEmpty else { return "AT4" }
+        return r.weapons[currentWeaponIndex].name
+    }
+
+    private var currentStats: ArmyCharacterStats {
+        guard let r = rig else {
+            return ArmyCharacterStats(hp: 400, def: 0, atk: 280, luck: 0, team: 0, reload: 280, bullets: 1)
+        }
+        return loadout.computedStats(using: r)
+    }
+
+    private func stepHair(_ delta: Int) {
+        guard let r = rig, !r.hairs.isEmpty else { return }
+        let next = (currentHairIndex + delta + r.hairs.count) % r.hairs.count
+        loadout.hairPartId = r.hairs[next].partId
+        if next >= 5 { loadout.hatPartId = -1 }
+        activeRow = 0
+    }
+
+    private func stepArmorLine(_ delta: Int) {
+        guard let r = rig, !r.armorSets.isEmpty else { return }
+        let cur = currentArmorIndex
+        let lineIdx = cur / 5
+        let tierOff = cur % 5
+        let lineCount = max(1, r.armorSets.count / 5)
+        let nextLine = (lineIdx + delta + lineCount) % lineCount
+        let target = min(r.armorSets.count - 1, nextLine * 5 + tierOff)
+        loadout.applyArmorSet(r.armorSets[target])
+        activeRow = 1
+    }
+
+    private func stepArmorTier() {
+        guard let r = rig, !r.armorSets.isEmpty else { return }
+        let cur = currentArmorIndex
+        let lineIdx = cur / 5
+        let nextTier = (cur % 5 + 1) % 5
+        let target = min(r.armorSets.count - 1, lineIdx * 5 + nextTier)
+        loadout.applyArmorSet(r.armorSets[target])
+        activeRow = 1
+    }
+
+    private func stepWeapon(_ delta: Int) {
+        guard let r = rig, !r.weapons.isEmpty else { return }
+        let next = (currentWeaponIndex + delta + r.weapons.count) % r.weapons.count
+        loadout.weaponPartId = r.weapons[next].partId
+        activeRow = 2
+    }
+
+    private func toggleHat() {
+        guard let r = rig, !r.armorSets.isEmpty else { return }
+        if loadout.hatPartId >= 0 {
+            loadout.hatPartId = -1
+        } else {
+            loadout.hatPartId = r.armorSets[currentArmorIndex].hat
+        }
+    }
+
+    private func toggleBag() {
+        guard let r = rig, !r.armorSets.isEmpty else { return }
+        if loadout.bagPartId >= 0 {
+            loadout.bagPartId = -1
+        } else {
+            loadout.bagPartId = r.armorSets[currentArmorIndex].bag
+        }
+    }
+
+    private func randomizeLoadout() {
+        guard let r = rig, !r.hairs.isEmpty, !r.armorSets.isEmpty, !r.weapons.isEmpty else { return }
+        let randHair = r.hairs[Int.random(in: 0..<r.hairs.count)]
+        let randSet = r.armorSets[Int.random(in: 0..<r.armorSets.count)]
+        let randWeapon = r.weapons[Int.random(in: 0..<r.weapons.count)]
+        let useHat = randHair.partId < 100 && Bool.random()
+        loadout = ArmyCharacterLoadout(
+            hairPartId: randHair.partId,
+            bodyPartId: randSet.body,
+            legPartId: randSet.leg,
+            hatPartId: useHat ? randSet.hat : -1,
+            bagPartId: Bool.random() ? randSet.bag : -1,
+            weaponPartId: randWeapon.partId
+        )
+    }
+
+    private func cyclePoseMode() {
+        let all = ArmyPreviewPoseMode.allCases
+        let idx = all.firstIndex(of: poseMode) ?? 0
+        poseMode = all[(idx + 1) % all.count]
+    }
+
+    var body: some View {
         GeometryReader { proxy in
             let s = min(max(proxy.size.height / 390.0, 0.78), 1.30)
             let panelWidth: CGFloat = 256.0 * s
@@ -69,7 +496,7 @@ struct RetroBackArrowIcon: View {
                 selectTopBar(scale: s, topLead: topLead, topTrail: topTrail)
 
                 VStack {
-                    Text("60 FPS · ARMY 3 GỐC v3.1")
+                    Text("60 FPS · ARMY 3 GỐC v3.2")
                         .font(.system(size: 8.8 * s, weight: .bold, design: .monospaced))
                         .foregroundColor(Color.white.opacity(0.92))
                         .shadow(color: Color.black.opacity(0.75), radius: 2.0, x: 0.0, y: 1.0)
@@ -408,7 +835,6 @@ private struct CharacterWardrobeDrawerView: View {
                 .padding(1.8 * scale)
 
             VStack(spacing: 5.5 * scale) {
-                // 6 Tabs
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 3.5 * scale) {
                         ForEach(ArmySelectWardrobeTab.allCases) { tab in
@@ -423,7 +849,6 @@ private struct CharacterWardrobeDrawerView: View {
                     }
                 }
 
-                // Grid of real sprite items
                 ScrollView(.vertical, showsIndicators: true) {
                     LazyVGrid(
                         columns: [
