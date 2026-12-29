@@ -251,6 +251,7 @@ final class LiveAssetManager: ObservableObject {
 
         // 2. Nạp lại rig & cache nhân vật
         ArmyCharacterAssetStore.shared.reloadFromDisk()
+        ArmyOriginalAssetStore.shared.reload()
 
         // 3. Đếm số file ghi đè đang có (không tính file README)
         let count = countOverrideFiles()

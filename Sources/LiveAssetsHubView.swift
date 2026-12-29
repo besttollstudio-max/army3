@@ -49,7 +49,7 @@ struct LiveHubCornerButton: View {
 
 /// Bảng Cập Nhật Động (Dark Mode ZERO DEPLOY) — Nạp ảnh từ Tệp, Đổi 6 khe đồ, Kéo OTA từ URL, Chỉnh nhanh thông số
 struct LiveAssetsHubView: View {
-    @Binding var activeLoadout: ArmyCharacterLoadout
+    @Binding var activeLoadout: ArmyOriginalLoadout
     let onClose: () -> Void
 
     @ObservedObject private var manager = LiveAssetManager.shared
@@ -211,7 +211,7 @@ struct LiveAssetsHubView: View {
                 }
                 actionButton("RESET GỐC", color: LiveHubPalette.red) {
                     manager.resetAllOverrides()
-                    activeLoadout = .defaultGreenBandana
+                    activeLoadout = .defaultStarter
                 }
             }
 
@@ -268,29 +268,54 @@ struct LiveAssetsHubView: View {
             .background(RoundedRectangle(cornerRadius: 8).fill(LiveHubPalette.card))
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(LiveHubPalette.border, lineWidth: 1))
 
-            // Bộ test 6 khe đồ động (tự nhận mọi bộ mới thả vào LiveAssets!)
-            VStack(alignment: .leading, spacing: 6) {
-                Text("TEST NHANH 6 KHE TRANG BỊ (TỰ QUÉT THƯ MỤC MỚI)")
-                    .font(.system(size: 10.5, weight: .bold, design: .monospaced))
-                    .foregroundColor(LiveHubPalette.amber)
+            // Tủ đồ gốc 125 món tự hút khít khung xương CF[30][7][3] + dataPart (dx, dy)
+            VStack(alignment: .leading, spacing: 7) {
+                HStack {
+                    Text("TỦ ĐỒ GỐC TỰ KHỚP KHUNG XƯƠNG (125 MÓN)")
+                        .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                        .foregroundColor(LiveHubPalette.amber)
+                    Spacer()
+                    Button(action: {
+                        activeLoadout = .presetSWAT
+                    }) {
+                        Text("SWAT")
+                            .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                            .foregroundColor(LiveHubPalette.bg)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3)
+                            .background(RoundedRectangle(cornerRadius: 4).fill(LiveHubPalette.cyan))
+                    }
+                    .buttonStyle(.plain)
+                    Button(action: {
+                        activeLoadout = .presetAT
+                    }) {
+                        Text("SAS+AT4")
+                            .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                            .foregroundColor(LiveHubPalette.bg)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3)
+                            .background(RoundedRectangle(cornerRadius: 4).fill(LiveHubPalette.green))
+                    }
+                    .buttonStyle(.plain)
+                }
 
-                slotPickerRow(label: "Tóc (hair)", slot: "hair", current: activeLoadout.hairId, allowNil: true) {
-                    activeLoadout.hairId = $0
+                originalSlotRow(label: "Tóc (10)", slot: "hair", currentId: activeLoadout.hairPartId, allowNil: false) {
+                    if let v = $0 { activeLoadout.hairPartId = v }
                 }
-                slotPickerRow(label: "Nón (hat)", slot: "hat", current: activeLoadout.hatId, allowNil: true) {
-                    activeLoadout.hatId = $0
+                originalSlotRow(label: "Nón (25)", slot: "hat", currentId: activeLoadout.hatPartId, allowNil: true) {
+                    activeLoadout.hatPartId = $0
                 }
-                slotPickerRow(label: "Thân (torso)", slot: "torso", current: activeLoadout.torsoId, allowNil: false) {
-                    if let v = $0 { activeLoadout.torsoId = v }
+                originalSlotRow(label: "Áo giáp (22)", slot: "torso", currentId: activeLoadout.torsoPartId, allowNil: false) {
+                    if let v = $0 { activeLoadout.torsoPartId = v }
                 }
-                slotPickerRow(label: "Chân (legs)", slot: "legs", current: activeLoadout.legsId, allowNil: false) {
-                    if let v = $0 { activeLoadout.legsId = v }
+                originalSlotRow(label: "Quần (24)", slot: "legs", currentId: activeLoadout.legsPartId, allowNil: false) {
+                    if let v = $0 { activeLoadout.legsPartId = v }
                 }
-                slotPickerRow(label: "Balo (backpack)", slot: "backpack", current: activeLoadout.backpackId, allowNil: true) {
-                    activeLoadout.backpackId = $0
+                originalSlotRow(label: "Balo (25)", slot: "backpack", currentId: activeLoadout.backpackPartId, allowNil: true) {
+                    activeLoadout.backpackPartId = $0
                 }
-                slotPickerRow(label: "Súng (weapon)", slot: "weapon", current: activeLoadout.weaponId, allowNil: true) {
-                    activeLoadout.weaponId = $0
+                originalSlotRow(label: "Súng (19)", slot: "weapon", currentId: activeLoadout.weaponPartId, allowNil: true) {
+                    activeLoadout.weaponPartId = $0
                 }
             }
             .padding(10)
@@ -299,28 +324,28 @@ struct LiveAssetsHubView: View {
         }
     }
 
-    private func slotPickerRow(
+    private func originalSlotRow(
         label: String,
         slot: String,
-        current: String?,
+        currentId: Int?,
         allowNil: Bool,
-        onPick: @escaping (String?) -> Void
+        onPick: @escaping (Int?) -> Void
     ) -> some View {
-        let sets = manager.availableSets(forSlot: slot)
+        let items = ArmyOriginalAssetStore.shared.items(forSlot: slot)
         return HStack(spacing: 8) {
             Text(label)
-                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
-                .foregroundColor(Color.white.opacity(0.75))
-                .frame(width: 112, alignment: .leading)
+                .font(.system(size: 10.2, weight: .semibold, design: .monospaced))
+                .foregroundColor(Color.white.opacity(0.78))
+                .frame(width: 92, alignment: .leading)
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     if allowNil {
-                        let isNone = (current == nil)
+                        let isNone = (currentId == nil)
                         Button(action: { onPick(nil) }) {
-                            Text("Trống")
+                            Text("Tháo")
                                 .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                .foregroundColor(isNone ? LiveHubPalette.bg : Color.white.opacity(0.8))
+                                .foregroundColor(isNone ? LiveHubPalette.bg : Color.white.opacity(0.85))
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 3.5)
                                 .background(RoundedRectangle(cornerRadius: 5).fill(isNone ? LiveHubPalette.amber : LiveHubPalette.bg))
@@ -329,10 +354,10 @@ struct LiveAssetsHubView: View {
                         .buttonStyle(.plain)
                     }
 
-                    ForEach(sets, id: \.self) { id in
-                        let isSel = (current == id)
-                        Button(action: { onPick(id) }) {
-                            Text(id)
+                    ForEach(items) { item in
+                        let isSel = (currentId == item.partId)
+                        Button(action: { onPick(item.partId) }) {
+                            Text(item.name)
                                 .font(.system(size: 10, weight: .bold, design: .monospaced))
                                 .foregroundColor(isSel ? LiveHubPalette.bg : .white)
                                 .padding(.horizontal, 8)

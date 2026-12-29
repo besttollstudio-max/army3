@@ -6,7 +6,7 @@ import UIKit
 /// - Đã tăng tốc độ cất/rút súng và phóng to, nắn sắc nét 2 nút chạy Trái/Phải
 struct BrickLobbyView: View {
     let playerName: String
-    let loadout: ArmyCharacterLoadout
+    let loadout: ArmyOriginalLoadout
     let onExitToSelect: () -> Void
     let onOpenLiveHub: () -> Void
 
@@ -15,7 +15,7 @@ struct BrickLobbyView: View {
 
     init(
         playerName: String,
-        loadout: ArmyCharacterLoadout,
+        loadout: ArmyOriginalLoadout,
         onExitToSelect: @escaping () -> Void,
         onOpenLiveHub: @escaping () -> Void
     ) {
@@ -257,10 +257,10 @@ private struct BrickFloorAndPlayerCanvas: View {
                         )
                     }
 
-                    // Nhân vật chính
-                    ArmyCharacterRenderer.draw(
+                    // Nhân vật chính (khung xương gốc CF[30][7][3] + tự hút khít 6 khe đồ)
+                    ArmyOriginalRenderer.draw(
                         in: &scene,
-                        poseId: engine.currentPoseId,
+                        frameIndex: engine.currentFrameIndex,
                         loadout: engine.loadout,
                         footX: engine.playerX,
                         footY: footY,

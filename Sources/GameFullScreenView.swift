@@ -9,7 +9,7 @@ enum ArmyScreenRoute: Equatable {
 struct GameFullScreenView: View {
     @ObservedObject private var liveManager = LiveAssetManager.shared
     @State private var route: ArmyScreenRoute = .characterSelect
-    @State private var activeLoadout: ArmyCharacterLoadout = .defaultGreenBandana
+    @State private var activeLoadout: ArmyOriginalLoadout = .defaultStarter
     @State private var showLiveHub: Bool = false
 
     var body: some View {

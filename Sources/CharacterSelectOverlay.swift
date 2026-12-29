@@ -331,9 +331,9 @@ struct ArmyStatItemView: View {
 
 // MARK: - Main Character Selection Overlay (Compact Scale + Rich Colors + Keyboard-Safe)
 struct CharacterSelectOverlay: View {
-    @Binding var loadout: ArmyCharacterLoadout
+    @Binding var loadout: ArmyOriginalLoadout
     var onOpenLiveHub: () -> Void = {}
-    var onStart: (String, ArmyCharacterLoadout) -> Void = { _, _ in }
+    var onStart: (String, ArmyOriginalLoadout) -> Void = { _, _ in }
 
     @ObservedObject private var liveManager = LiveAssetManager.shared
     @State private var characterName: String = ""
@@ -527,17 +527,11 @@ struct CharacterSelectOverlay: View {
                                         ) {
                                             isNameFocused = false
                                             selectedOptionIndex = index
-                                            if let presets = liveManager.config.presets, presets.indices.contains(index) {
-                                                let p = presets[index]
-                                                loadout = ArmyCharacterLoadout(
-                                                    hairId: p.hairId,
-                                                    hatId: p.hatId,
-                                                    headBaseId: p.headBaseId,
-                                                    torsoId: p.torsoId,
-                                                    legsId: p.legsId,
-                                                    backpackId: p.backpackId,
-                                                    weaponId: p.weaponId
-                                                )
+                                            switch index {
+                                            case 0: loadout = .presetTocCam
+                                            case 1: loadout = .presetSWAT
+                                            case 2: loadout = .presetAT
+                                            default: break
                                             }
                                         }
                                     }
