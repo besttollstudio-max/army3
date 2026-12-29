@@ -69,8 +69,8 @@ enum TwilightPalette {
     static let amber = Color(red: 248.0 / 255.0, green: 192.0 / 255.0, blue: 64.0 / 255.0)
     static let mint = Color(red: 130.0 / 255.0, green: 235.0 / 255.0, blue: 222.0 / 255.0)
     static let red = Color(red: 248.0 / 255.0, green: 82.0 / 255.0, blue: 94.0 / 255.0)
-    static let cloudPink = Color(red: 174.0 / 255.0, green: 132.0 / 255.0, blue: 168.0 / 255.0)
-    static let cloudLavender = Color(red: 132.0 / 255.0, green: 112.0 / 255.0, blue: 158.0 / 255.0)
+    static let cloudPink = Color(red: 148.0 / 255.0, green: 92.0 / 255.0, blue: 134.0 / 255.0)
+    static let cloudLavender = Color(red: 102.0 / 255.0, green: 76.0 / 255.0, blue: 128.0 / 255.0)
 }
 
 enum TwilightCityLayout {

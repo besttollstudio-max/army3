@@ -3,11 +3,9 @@ import SwiftUI
 struct GameFullScreenView: View {
     var body: some View {
         ZStack {
-            // Nen du phong
             TwilightPalette.bg
                 .ignoresSafeArea(.all)
 
-            // Lop nen thanh pho hoang hon + hieu ung 60 FPS (khong bi co khi mo ban phim)
             ZStack {
                 GeometryReader { proxy in
                     Image("TwilightCityBase")
@@ -22,11 +20,11 @@ struct GameFullScreenView: View {
             }
             .ignoresSafeArea(.all)
 
-            // Lop giao dien khung chon nhan vat (o vuong xanh trong + nut bam doi mau cam)
             CharacterSelectOverlay()
+                .ignoresSafeArea(.all)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .ignoresSafeArea(.container, edges: .all)
+        .ignoresSafeArea(.all)
         .statusBarHidden(true)
         .persistentSystemOverlays(.hidden)
         .defersSystemGestures(on: .all)
