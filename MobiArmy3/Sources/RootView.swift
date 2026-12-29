@@ -7,12 +7,7 @@ struct RootView: View {
         ZStack {
             ArmyTheme.bgOuter.ignoresSafeArea(.all)
 
-            switch state.screen {
-            case .charSelect:
-                CharSelectView()
-            case .offlineArena:
-                OfflineArenaView()
-            }
+            CharSelectView()
 
             if state.showModPanel {
                 ModPanelView()

@@ -43,7 +43,7 @@ struct ModPanelView: View {
                                 .font(.system(size: 11, weight: .bold, design: .monospaced))
                                 .foregroundColor(ArmyTheme.amber)
                         }
-                        Slider(value: $state.spriteScale, in: 1.4...3.2, step: 0.2)
+                        Slider(value: $state.spriteScale, in: 0.6...1.8, step: 0.1)
                             .tint(ArmyTheme.cyan)
                     }
 
@@ -53,6 +53,13 @@ struct ModPanelView: View {
                             .foregroundColor(.white)
                     }
                     .tint(ArmyTheme.green)
+
+                    Toggle(isOn: $state.useHDCharacter) {
+                        Text("Nhân vật HD (Đủ 17 frame chuẩn gốc)")
+                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                            .foregroundColor(.white)
+                    }
+                    .tint(ArmyTheme.amber)
 
                     Toggle(isOn: $state.snowEnabled) {
                         Text("Hiệu ứng tuyết rơi")

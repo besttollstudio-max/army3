@@ -1,16 +1,12 @@
 import SwiftUI
 import Combine
 
-enum ScreenMode {
-    case charSelect
-    case offlineArena
-}
-
 enum CharAnimMode: String {
     case idle = "Đứng thở"
+    case holstering = "Cất súng"
     case run = "Chạy bộ"
+    case drawing = "Rút súng"
     case aim = "Ngắm góc"
-    case recoil = "Giật nòng"
 }
 
 struct ArmyTheme {
@@ -35,13 +31,12 @@ extension Color {
 }
 
 final class OfflineGameState: ObservableObject {
-    @Published var screen: ScreenMode = .charSelect
     @Published var playerName: String = ""
     @Published var headIdx: Int = 0
-    @Published var bodyIdx: Int = 3 // CYBER default like picture
+    @Published var bodyIdx: Int = 3 // CYBER
     @Published var legIdx: Int = 3
-    @Published var weaponIdx: Int = 0 // MG42 default like picture
-    @Published var bgIndex: Int = 0 // bg_tech_city_hd default!
+    @Published var weaponIdx: Int = 0 // MG42
+    @Published var bgIndex: Int = 0 // bg_tech_city_hd
 
     @Published var animMode: CharAnimMode = .idle
     @Published var facingRight: Bool = true
@@ -49,16 +44,19 @@ final class OfflineGameState: ObservableObject {
     @Published var aimStep: Int = 2 // 0°
     @Published var isHoldingLeft: Bool = false
     @Published var isHoldingRight: Bool = false
+    @Published var holsterStep: Int = 0 // 0..3 for 4-frame holster / unholster
     @Published var recoilTicks: Int = 0
-    @Published var spriteScale: Double = 2.0
+    @Published var spriteScale: Double = 1.0 // 1.0x = exact ~46pt body height on iPhone 14 Pro Max
     @Published var showModPanel: Bool = false
     @Published var unlockAllParts: Bool = false
     @Published var snowEnabled: Bool = true
+    @Published var useHDCharacter: Bool = true
+    @Published var lobbyToastMessage: String? = nil
 
     let bgNames = ["bg_tech_city_hd", "b110", "b00", "b01", "b170"]
     let bgTitles = ["Khu công nghệ", "Thành phố đêm (Gốc)", "Rừng đá", "Vùng tuyết", "Căn cứ đêm"]
 
-    static let aimAnglesDeg: [Int] = [-45, -15, 0, 22, 45, 67, 90]
+    static let aimAnglesDeg: [Int] = [-45, -22, 0, 22, 45, 68, 90]
     static let aimFrames: [Int] = [17, 16, 11, 12, 13, 14, 15]
     static let recoilFrames: [Int] = [29, 28, 23, 24, 25, 26, 27]
     static let runFrames: [Int] = [2, 3, 4, 5, 6]
@@ -127,29 +125,69 @@ final class OfflineGameState: ObservableObject {
         }
     }
 
+    // Legacy 30-frame CharInfo index when switching to original Big0..4 in MOD panel
     var currentPreviewFrameIndex: Int {
-        if isHoldingLeft || isHoldingRight {
-            return Self.runFrames[animTick % Self.runFrames.count]
-        }
-        if recoilTicks > 0 {
-            return Self.recoilFrames[max(0, min(6, aimStep))]
-        }
-        if animMode == .aim {
+        switch animMode {
+        case .holstering: return 7
+        case .run: return Self.runFrames[animTick % Self.runFrames.count]
+        case .drawing: return 10
+        case .aim:
+            if recoilTicks > 0 { return Self.recoilFrames[max(0, min(6, aimStep))] }
             return Self.aimFrames[max(0, min(6, aimStep))]
+        case .idle:
+            return (animTick % 5 < 2) ? 0 : 1
         }
-        return (animTick % 6 < 3) ? 0 : 1
     }
 
     init() {
-        timer = Timer.publish(every: 0.10, on: .main, in: .common)
+        // ~60ms per tick matching the 17-frame analysis sheet (~60ms/frame run & holster)
+        timer = Timer.publish(every: 0.06, on: .main, in: .common)
             .autoconnect()
             .sink { [weak self] _ in
                 guard let self = self else { return }
-                self.animTick = (self.animTick + 1) % 10000
+                self.animTick = (self.animTick + 1) % 100000
                 if self.recoilTicks > 0 {
                     self.recoilTicks -= 1
                 }
+                switch self.animMode {
+                case .holstering:
+                    if self.holsterStep < 3 {
+                        self.holsterStep += 1
+                    } else {
+                        self.animMode = (self.isHoldingLeft || self.isHoldingRight) ? .run : .drawing
+                    }
+                case .drawing:
+                    if self.holsterStep > 0 {
+                        self.holsterStep -= 1
+                    } else {
+                        self.animMode = .idle
+                    }
+                default:
+                    break
+                }
             }
+    }
+
+    func beginRun(facingRight right: Bool) {
+        let wasActive = isHoldingLeft || isHoldingRight
+        facingRight = right
+        isHoldingLeft = !right
+        isHoldingRight = right
+        if !wasActive {
+            if animMode != .holstering && animMode != .run {
+                holsterStep = 0
+                animMode = .holstering
+            }
+        }
+    }
+
+    func endRun() {
+        if isHoldingLeft || isHoldingRight {
+            isHoldingLeft = false
+            isHoldingRight = false
+            holsterStep = 3
+            animMode = .drawing
+        }
     }
 
     func cycleHead(_ d: Int = 1) {
@@ -171,12 +209,27 @@ final class OfflineGameState: ObservableObject {
     }
 
     func stepAimAngle(_ d: Int) {
+        isHoldingLeft = false
+        isHoldingRight = false
         animMode = .aim
         aimStep = (aimStep + d + 7) % 7
     }
 
     func triggerPreviewFire() {
+        isHoldingLeft = false
+        isHoldingRight = false
         animMode = .aim
-        recoilTicks = 3
+        recoilTicks = 4
+    }
+
+    func notifyLobbyLocked() {
+        withAnimation(.easeOut(duration: 0.2)) {
+            lobbyToastMessage = "Sảnh chờ đang được thiết kế — chỉ test màn Chọn nhân vật"
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) { [weak self] in
+            withAnimation(.easeIn(duration: 0.25)) {
+                self?.lobbyToastMessage = nil
+            }
+        }
     }
 }
