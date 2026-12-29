@@ -322,6 +322,7 @@ struct ArmyStatItemView: View {
 struct CharacterSelectOverlay: View {
     @State private var characterName: String = ""
     @State private var selectedOptionIndex: Int? = nil
+    @State private var loadout: ArmyCharacterLoadout = .defaultGreenBandana
     @FocusState private var isNameFocused: Bool
 
     private let optionTitles: [String] = ["Tóc cam", "SWAT", "AT"]
@@ -452,7 +453,7 @@ struct CharacterSelectOverlay: View {
                                             .fill(ArmyUIPalette.tealInnerRim)
                                             .padding(1.5 * s)
 
-                                        // Deep, calm ocean-teal interior
+                                        // Deep, calm ocean-teal interior (empty for now)
                                         RoundedRectangle(cornerRadius: 6.0 * s, style: .continuous)
                                             .fill(
                                                 RadialGradient(
@@ -464,15 +465,10 @@ struct CharacterSelectOverlay: View {
                                             )
                                             .padding(3.0 * s)
 
-                                        // Modular Army 3 soldier preview (5 separate equipment slots)
-                                        ArmyCharacterSpriteView(
-                                            loadout: .defaultGreenSoldier,
-                                            viewportMode: .previewCentered,
-                                            facingRight: true,
-                                            showShadow: true
-                                        )
-                                        .padding(4.5 * s)
-                                        .clipShape(RoundedRectangle(cornerRadius: 6.0 * s, style: .continuous))
+                                        // Modular 6-slot Army 3 animated character (100% pure pixel sprites)
+                                        ArmyCharacterPreviewView(loadout: loadout)
+                                            .padding(3.5 * s)
+                                            .clipShape(RoundedRectangle(cornerRadius: 6.0 * s, style: .continuous))
 
                                         // Soft inner recessed depth shadow around edges
                                         RoundedRectangle(cornerRadius: 6.0 * s, style: .continuous)
