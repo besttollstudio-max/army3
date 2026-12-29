@@ -7,18 +7,23 @@ private func wrapUnit(_ value: Double) -> Double {
 }
 
 struct TwilightCityEffectsCanvas: View {
+    var overrideRect: CGRect? = nil
+    var showHighwayCars: Bool = true
+
     var body: some View {
         TimelineView(.animation) { timeline in
             let t = timeline.date.timeIntervalSinceReferenceDate
             Canvas { context, size in
-                let rect = TwilightCityLayout.imageDrawRect(for: size)
+                let rect = overrideRect ?? TwilightCityLayout.imageDrawRect(for: size)
                 drawTwinklingStars(in: &context, rect: rect, time: t)
                 drawDriftingClouds(in: &context, rect: rect, time: t)
                 drawSpireBeacons(in: &context, rect: rect, time: t)
                 drawBlimps(in: &context, rect: rect, time: t)
                 drawHoverPods(in: &context, rect: rect, time: t)
                 drawStreetLampGlows(in: &context, rect: rect, time: t)
-                drawHighwayCars(in: &context, rect: rect, time: t)
+                if showHighwayCars {
+                    drawHighwayCars(in: &context, rect: rect, time: t)
+                }
             }
         }
         .allowsHitTesting(false)

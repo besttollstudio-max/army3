@@ -320,6 +320,8 @@ struct ArmyStatItemView: View {
 
 // MARK: - Main Character Selection Overlay (Compact Scale + Rich Colors + Keyboard-Safe)
 struct CharacterSelectOverlay: View {
+    var onStart: (String, ArmyCharacterLoadout) -> Void = { _, _ in }
+
     @State private var characterName: String = ""
     @State private var selectedOptionIndex: Int? = nil
     @State private var loadout: ArmyCharacterLoadout = .defaultGreenBandana
@@ -528,6 +530,7 @@ struct CharacterSelectOverlay: View {
                         isNameFocused = false
                         let impact = UIImpactFeedbackGenerator(style: .medium)
                         impact.impactOccurred()
+                        onStart(characterName, loadout)
                     }) {
                         Text("Bắt đầu")
                     }
