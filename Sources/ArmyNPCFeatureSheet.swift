@@ -810,7 +810,8 @@ struct ArmyNPCFeatureSheet: View {
             .buttonStyle(.plain)
         }
         .padding(7.5 * scale)
-        .frame(maxWidth: .infinity, height: 112.0 * scale)
+        .frame(maxWidth: .infinity)
+        .frame(height: 112.0 * scale)
         .background(RoundedRectangle(cornerRadius: 8.5 * scale).fill(ArmyUIPalette.goldBtnTop.opacity(0.90)))
         .overlay(RoundedRectangle(cornerRadius: 8.5 * scale).stroke(ArmyUIPalette.panelOuterBorder, lineWidth: 1.4 * scale))
     }

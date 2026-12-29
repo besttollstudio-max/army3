@@ -496,7 +496,7 @@ struct CharacterSelectOverlay: View {
                 selectTopBar(scale: s, topLead: topLead, topTrail: topTrail)
 
                 VStack {
-                    Text("60 FPS · ARMY 3 GỐC v3.2")
+                    Text("60 FPS · ARMY 3 GỐC v3.3")
                         .font(.system(size: 8.8 * s, weight: .bold, design: .monospaced))
                         .foregroundColor(Color.white.opacity(0.92))
                         .shadow(color: Color.black.opacity(0.75), radius: 2.0, x: 0.0, y: 1.0)
