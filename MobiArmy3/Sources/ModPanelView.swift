@@ -6,7 +6,7 @@ struct ModPanelView: View {
     var body: some View {
         ZStack {
             Color.black.opacity(0.55)
-                .ignoresSafeArea()
+                .ignoresSafeArea(.all)
                 .onTapGesture {
                     state.showModPanel = false
                 }
@@ -15,7 +15,7 @@ struct ModPanelView: View {
                 HStack {
                     HStack(spacing: 6) {
                         Circle().fill(ArmyTheme.green).frame(width: 8, height: 8)
-                        Text("ZERO MOD · CHARINFO 30F")
+                        Text("ZERO MOD · HD FULLSCREEN")
                             .font(.system(size: 12, weight: .bold, design: .monospaced))
                             .foregroundColor(ArmyTheme.cyan)
                     }
@@ -32,7 +32,7 @@ struct ModPanelView: View {
 
                 Divider().background(Color.white.opacity(0.12))
 
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 9) {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
                             Text("Tỉ lệ nhân vật")
@@ -53,6 +53,13 @@ struct ModPanelView: View {
                             .foregroundColor(.white)
                     }
                     .tint(ArmyTheme.green)
+
+                    Toggle(isOn: $state.snowEnabled) {
+                        Text("Hiệu ứng tuyết rơi")
+                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                            .foregroundColor(.white)
+                    }
+                    .tint(ArmyTheme.cyan)
 
                     HStack(spacing: 8) {
                         Text("F\(String(format: "%02d", state.currentPreviewFrameIndex))")
@@ -96,7 +103,7 @@ struct ModPanelView: View {
                 }
             }
             .padding(14)
-            .frame(width: 320)
+            .frame(width: 325)
             .background(ArmyTheme.bgCard)
             .cornerRadius(14)
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(ArmyTheme.cyan.opacity(0.35), lineWidth: 1))

@@ -7,8 +7,8 @@ struct PartEntry: Codable, Identifiable {
 }
 
 struct AssetManifest: Codable {
-    let sprites: [String: [Int]] // imgId -> [bigId, x, y, w, h]
-    let charInfo: [[[Int]]]      // 30 frames x 4 slots [head, leg, body, gun] x [piIdx, cdx, cdy]
+    let sprites: [String: [Int]]
+    let charInfo: [[[Int]]]
     let heads: [PartEntry]
     let bodies: [PartEntry]
     let legs: [PartEntry]

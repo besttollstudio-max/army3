@@ -23,6 +23,7 @@ struct MobiArmy3App: App {
                 .environmentObject(state)
                 .preferredColorScheme(.dark)
                 .statusBarHidden(true)
+                .persistentSystemOverlays(.hidden)
         }
     }
 }

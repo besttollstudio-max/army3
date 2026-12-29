@@ -21,7 +21,7 @@ struct ArmyTheme {
     static let green = Color(hex: 0x40E894)
     static let amber = Color(hex: 0xF8C040)
     static let red = Color(hex: 0xF8525E)
-    static let goldBorder = Color(hex: 0x6E3C0C)
+    static let goldBorder = Color(hex: 0x6B380A)
     static let goldText = Color(hex: 0x3D1E04)
 }
 
@@ -38,28 +38,26 @@ final class OfflineGameState: ObservableObject {
     @Published var screen: ScreenMode = .charSelect
     @Published var playerName: String = ""
     @Published var headIdx: Int = 0
-    @Published var bodyIdx: Int = 0
-    @Published var legIdx: Int = 0
-    @Published var weaponIdx: Int = 0
-    @Published var bgIndex: Int = 0
+    @Published var bodyIdx: Int = 3 // CYBER default like picture
+    @Published var legIdx: Int = 3
+    @Published var weaponIdx: Int = 0 // MG42 default like picture
+    @Published var bgIndex: Int = 0 // bg_tech_city_hd default!
 
-    // Live animation state for Character Select preview
     @Published var animMode: CharAnimMode = .idle
     @Published var facingRight: Bool = true
     @Published var animTick: Int = 0
-    @Published var aimStep: Int = 2 // 0..6 -> [-45°, -15°, 0°, +22°, +45°, +67°, +90°]
+    @Published var aimStep: Int = 2 // 0°
     @Published var isHoldingLeft: Bool = false
     @Published var isHoldingRight: Bool = false
     @Published var recoilTicks: Int = 0
     @Published var spriteScale: Double = 2.0
     @Published var showModPanel: Bool = false
     @Published var unlockAllParts: Bool = false
+    @Published var snowEnabled: Bool = true
 
-    let bgNames = ["b110", "b00", "b01", "b170"]
-    let bgTitles = ["Khu công nghệ", "Rừng đá", "Vùng tuyết", "Căn cứ đêm"]
+    let bgNames = ["bg_tech_city_hd", "b110", "b00", "b01", "b170"]
+    let bgTitles = ["Khu công nghệ", "Thành phố đêm (Gốc)", "Rừng đá", "Vùng tuyết", "Căn cứ đêm"]
 
-    // 7 exact angles mapped to CharInfo frames:
-    // index 0..6: -45°, -15°, 0°, +22°, +45°, +67°, +90°
     static let aimAnglesDeg: [Int] = [-45, -15, 0, 22, 45, 67, 90]
     static let aimFrames: [Int] = [17, 16, 11, 12, 13, 14, 15]
     static let recoilFrames: [Int] = [29, 28, 23, 24, 25, 26, 27]
@@ -100,7 +98,6 @@ final class OfflineGameState: ObservableObject {
         return "Súng #\(weaponIdx + 1)"
     }
 
-    // Authentic Mobi Army 3 starter stats
     var bonusHP: Int { (bodyIdx % 5 == 0) ? 400 : 0 }
     var bonusArmor: Int { (bodyIdx % 5 == 1) ? 20 : 0 }
     var bonusStar: Int { (bodyIdx % 5 == 2) ? 40 : 0 }
@@ -108,9 +105,9 @@ final class OfflineGameState: ObservableObject {
 
     var weaponBullets: Int {
         switch weaponIdx % 3 {
-        case 0: return 3 // MG42
-        case 1: return 1 // AT
-        default: return 2 // K98
+        case 0: return 3
+        case 1: return 1
+        default: return 2
         }
     }
 
@@ -144,7 +141,7 @@ final class OfflineGameState: ObservableObject {
     }
 
     init() {
-        timer = Timer.publish(every: 0.11, on: .main, in: .common)
+        timer = Timer.publish(every: 0.10, on: .main, in: .common)
             .autoconnect()
             .sink { [weak self] _ in
                 guard let self = self else { return }

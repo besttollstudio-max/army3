@@ -5,7 +5,7 @@ struct RootView: View {
 
     var body: some View {
         ZStack {
-            ArmyTheme.bgOuter.ignoresSafeArea()
+            ArmyTheme.bgOuter.ignoresSafeArea(.all)
 
             switch state.screen {
             case .charSelect:
@@ -20,5 +20,6 @@ struct RootView: View {
                     .zIndex(20)
             }
         }
+        .ignoresSafeArea(.all)
     }
 }

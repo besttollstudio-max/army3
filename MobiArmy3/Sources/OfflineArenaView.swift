@@ -60,13 +60,18 @@ struct OfflineArenaView: View {
             let bFrame: Int = botRecoil > 0 ? 25 : ((tick / 12) % 2)
 
             ZStack {
-                // Background
                 Image(state.bgNames[state.bgIndex])
                     .resizable()
-                    .interpolation(.none)
+                    .interpolation(state.bgIndex == 0 ? .high : .none)
                     .scaledToFill()
                     .frame(width: w, height: h)
                     .clipped()
+                    .ignoresSafeArea(.all)
+
+                if state.snowEnabled {
+                    SnowfallOverlayView()
+                        .ignoresSafeArea(.all)
+                }
 
                 // Destructible Terrain Canvas
                 Canvas { ctx, size in
@@ -80,7 +85,7 @@ struct OfflineArenaView: View {
                     groundPath.addLine(to: CGPoint(x: size.width, y: size.height))
                     groundPath.closeSubpath()
 
-                    ctx.fill(groundPath, with: .color(Color(hex: 0x263147)))
+                    ctx.fill(groundPath, with: .color(Color(hex: 0x263147).opacity(0.92)))
 
                     var topEdge = Path()
                     for xStep in stride(from: 0, through: Int(size.width), by: 6) {
@@ -92,10 +97,9 @@ struct OfflineArenaView: View {
                             topEdge.addLine(to: CGPoint(x: gx, y: gy))
                         }
                     }
-                    ctx.stroke(topEdge, with: .color(Color(hex: 0xCFE4FF)), lineWidth: 4)
+                    ctx.stroke(topEdge, with: .color(Color(hex: 0xE2F0FF)), lineWidth: 5)
                 }
 
-                // Aim guide arc for player
                 if isPlayerTurn && activeShell == nil && !isRunning {
                     let deg = CGFloat(OfflineGameState.aimAnglesDeg[state.aimStep])
                     let rad = deg * .pi / 180.0
@@ -111,7 +115,6 @@ struct OfflineArenaView: View {
                     .stroke(ArmyTheme.amber, style: StrokeStyle(lineWidth: 2, dash: [4, 4]))
                 }
 
-                // Player Sprite (Feet anchored right on pY!)
                 ZStack {
                     AssembledCharacterView(
                         head: state.currentHead,
@@ -135,7 +138,6 @@ struct OfflineArenaView: View {
                 }
                 .position(x: playerX, y: pY)
 
-                // Bot Sprite (assembled from real Big0..4 parts)
                 ZStack {
                     AssembledCharacterView(
                         head: state.heads.count > 1 ? state.heads[1] : state.currentHead,
@@ -159,7 +161,6 @@ struct OfflineArenaView: View {
                 }
                 .position(x: botX, y: bY)
 
-                // Active projectile
                 if let shell = activeShell {
                     Circle()
                         .fill(ArmyTheme.amber)
@@ -168,7 +169,6 @@ struct OfflineArenaView: View {
                         .position(x: shell.x, y: shell.y)
                 }
 
-                // Explosion flash
                 if let exp = explosionPos, explosionTicks > 0 {
                     Circle()
                         .fill(
@@ -183,10 +183,9 @@ struct OfflineArenaView: View {
                         .position(exp)
                 }
 
-                // Top HUD
                 VStack {
                     HStack {
-                        GoldSquareBtn(icon: "arrow.left") {
+                        GlossySquareBtn(isBackWithBars: true, width: 48, height: 36) {
                             withAnimation(.easeInOut(duration: 0.2)) {
                                 state.screen = .charSelect
                             }
@@ -206,32 +205,29 @@ struct OfflineArenaView: View {
                         .cornerRadius(9)
                         .overlay(RoundedRectangle(cornerRadius: 9).stroke(ArmyTheme.cyan.opacity(0.35), lineWidth: 1))
                         Spacer()
-                        GoldSquareBtn(icon: "arrow.clockwise") {
+                        GlossySquareBtn(icon: "arrow.clockwise", width: 42, height: 36) {
                             resetMatch(width: w)
                         }
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 10)
+                    .padding(.horizontal, 18)
+                    .padding(.top, 12)
 
                     Spacer()
 
-                    // Bottom D-Pad + Power Bar + Fire Button
                     HStack(alignment: .bottom, spacing: 14) {
-                        // D-Pad
                         VStack(spacing: 4) {
-                            GoldSquareBtn(icon: "arrowtriangle.up.fill", size: 36) {
+                            GlossySquareBtn(icon: "arrowtriangle.up.fill", width: 38, height: 32) {
                                 state.aimStep = min(6, state.aimStep + 1)
                             }
                             HStack(spacing: 24) {
                                 holdMoveBtn(icon: "arrowtriangle.left.fill", held: $isMovingLeft)
                                 holdMoveBtn(icon: "arrowtriangle.right.fill", held: $isMovingRight)
                             }
-                            GoldSquareBtn(icon: "arrowtriangle.down.fill", size: 36) {
+                            GlossySquareBtn(icon: "arrowtriangle.down.fill", width: 38, height: 32) {
                                 state.aimStep = max(0, state.aimStep - 1)
                             }
                         }
 
-                        // Power Bar
                         VStack(spacing: 4) {
                             ZStack(alignment: .leading) {
                                 RoundedRectangle(cornerRadius: 6)
@@ -259,16 +255,15 @@ struct OfflineArenaView: View {
 
                         Spacer()
 
-                        // Hold-to-Fire Button
                         ZStack {
                             Circle()
                                 .fill(
-                                    LinearGradient(
+                                    RadialGradient(
                                         colors: isCharging
                                             ? [ArmyTheme.red, Color(hex: 0xB31926)]
-                                            : [Color(hex: 0xFFE678), Color(hex: 0xEE7F1B)],
-                                        startPoint: .top,
-                                        endPoint: .bottom
+                                            : [Color(hex: 0xFFF7B2), Color(hex: 0xFFC738), Color(hex: 0xE58A14)],
+                                        center: .topLeading,
+                                        endRadius: 40
                                     )
                                 )
                             Circle().stroke(ArmyTheme.goldBorder, lineWidth: 3)
@@ -277,7 +272,7 @@ struct OfflineArenaView: View {
                                 .foregroundColor(isCharging ? .white : ArmyTheme.goldText)
                         }
                         .frame(width: 62, height: 62)
-                        .shadow(color: .black.opacity(0.4), radius: 4, y: 2)
+                        .shadow(color: .black.opacity(0.42), radius: 4, y: 2)
                         .gesture(
                             DragGesture(minimumDistance: 0)
                                 .onChanged { _ in
@@ -299,6 +294,7 @@ struct OfflineArenaView: View {
                     .padding(.bottom, 12)
                 }
             }
+            .frame(width: w, height: h)
             .onAppear {
                 playerMaxHP = 1000 + state.bonusHP
                 playerHP = playerMaxHP
@@ -308,11 +304,10 @@ struct OfflineArenaView: View {
                 stepPhysics(width: w, height: h, baseGroundY: baseGroundY)
             }
         }
-        .ignoresSafeArea()
+        .ignoresSafeArea(.all)
     }
 
     private func terrainY(at x: CGFloat, baseY: CGFloat) -> CGFloat {
-        // Gentle terrain hill + real crater depressions
         let hill = sin(x / 120.0) * 14.0
         var y = baseY + hill
         for c in craters {
