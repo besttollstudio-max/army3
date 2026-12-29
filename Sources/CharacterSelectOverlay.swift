@@ -452,7 +452,7 @@ struct CharacterSelectOverlay: View {
                                             .fill(ArmyUIPalette.tealInnerRim)
                                             .padding(1.5 * s)
 
-                                        // Deep, calm ocean-teal interior (empty for now)
+                                        // Deep, calm ocean-teal interior
                                         RoundedRectangle(cornerRadius: 6.0 * s, style: .continuous)
                                             .fill(
                                                 RadialGradient(
@@ -463,6 +463,16 @@ struct CharacterSelectOverlay: View {
                                                 )
                                             )
                                             .padding(3.0 * s)
+
+                                        // Modular Army 3 soldier preview (5 separate equipment slots)
+                                        ArmyCharacterSpriteView(
+                                            loadout: .defaultGreenSoldier,
+                                            viewportMode: .previewCentered,
+                                            facingRight: true,
+                                            showShadow: true
+                                        )
+                                        .padding(4.5 * s)
+                                        .clipShape(RoundedRectangle(cornerRadius: 6.0 * s, style: .continuous))
 
                                         // Soft inner recessed depth shadow around edges
                                         RoundedRectangle(cornerRadius: 6.0 * s, style: .continuous)
