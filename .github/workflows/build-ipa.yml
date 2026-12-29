@@ -1,4 +1,4 @@
-name: Build Unsigned ARM64 IPA
+name: Build ArmyReborn Unsigned IPA
 
 on:
   push:
@@ -11,7 +11,8 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: macos-latest
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -19,31 +20,33 @@ jobs:
       - name: Install XcodeGen
         run: command -v xcodegen >/dev/null 2>&1 || HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install xcodegen
 
-      - name: Generate Xcode Project
+      - name: Generate Xcode project
         run: xcodegen generate
 
-      - name: Build Unsigned ARM64 App
+      - name: Build unsigned ARM64 app
         run: |
-          xcodebuild -project BallisticArmy.xcodeproj \
-            -scheme BallisticArmy \
+          xcodebuild \
+            -project ArmyReborn.xcodeproj \
+            -scheme ArmyReborn \
             -configuration Release \
             -sdk iphoneos \
             -arch arm64 \
-            CODE_SIGN_IDENTITY="" \
-            CODE_SIGNING_REQUIRED=NO \
+            -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO \
-            AD_HOC_CODE_SIGNING_ALLOWED=NO \
-            build \
-            CONFIGURATION_BUILD_DIR="$PWD/build_out"
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            clean build
 
       - name: Package IPA
         run: |
           mkdir -p Payload
-          cp -r build_out/BallisticArmy.app Payload/
-          zip -r BallisticArmy.ipa Payload
+          cp -R build/Build/Products/Release-iphoneos/ArmyReborn.app Payload/ArmyReborn.app
+          zip -qry ArmyReborn.ipa Payload
 
-      - name: Upload IPA Artifact
+      - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: BallisticArmy-IPA
-          path: BallisticArmy.ipa
+          name: ArmyReborn-ipa
+          path: ArmyReborn.ipa
+          if-no-files-found: error
