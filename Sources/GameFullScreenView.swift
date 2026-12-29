@@ -3,11 +3,11 @@ import SwiftUI
 struct GameFullScreenView: View {
     var body: some View {
         ZStack {
-            CyberPalette.bg
+            TwilightPalette.bg
                 .ignoresSafeArea(.all)
 
             GeometryReader { proxy in
-                Image("CyberSkyFarCity")
+                Image("TwilightCityBase")
                     .resizable()
                     .scaledToFill()
                     .frame(width: proxy.size.width, height: proxy.size.height)
@@ -16,20 +16,7 @@ struct GameFullScreenView: View {
             }
             .ignoresSafeArea(.all)
 
-            CyberFarEffectsCanvas()
-                .ignoresSafeArea(.all)
-
-            GeometryReader { proxy in
-                Image("CyberMidForeCity")
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: proxy.size.width, height: proxy.size.height)
-                    .position(x: proxy.size.width * 0.5, y: proxy.size.height * 0.5)
-                    .clipped()
-            }
-            .ignoresSafeArea(.all)
-
-            CyberNearEffectsCanvas()
+            TwilightCityEffectsCanvas()
                 .ignoresSafeArea(.all)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
