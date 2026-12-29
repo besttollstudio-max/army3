@@ -1,12 +1,16 @@
 import SwiftUI
 import UIKit
 
-/// Bộ vẽ nhân vật Army 3 dùng chung cho màn chọn nhân vật và màn sảnh nền gạch.
-/// Vẽ đúng 18 tư thế từ 6 khe trang bị tách rời (Tóc, Nón, Thân, Chân, Balo, Vũ khí) theo tọa độ & Z-order trong army3_rig.json.
+/// Bộ vẽ nhân vật Mobi Army 3 chuẩn 100% công thức tọa độ gốc ($ias::$Tvd + dataPart + dataImage × 4).
 enum ArmyCharacterRenderer {
+    static let previewCanvasW: CGFloat = 212.0
+    static let previewCanvasH: CGFloat = 208.0
+    static let previewAnchorX: CGFloat = 86.0
+    static let previewAnchorY: CGFloat = 196.0
+
     static func draw(
         in context: inout GraphicsContext,
-        poseId: String,
+        cf: Int,
         loadout: ArmyCharacterLoadout,
         footX: CGFloat,
         footY: CGFloat,
@@ -16,19 +20,14 @@ enum ArmyCharacterRenderer {
         showGroundShadow: Bool = true
     ) {
         let store = ArmyCharacterAssetStore.shared
-        guard let rig = store.rig,
-              let pose = store.pose(for: poseId) ?? store.pose(for: "P08") else {
-            return
-        }
-
-        let anchorX = CGFloat(rig.anchorX)
-        let anchorY = CGFloat(rig.anchorY)
+        let layers = store.resolveLayers(cf: cf, loadout: loadout)
+        guard !layers.isEmpty else { return }
 
         if showGroundShadow {
-            let shadowRx: CGFloat = 44.0 * scale
-            let shadowRy: CGFloat = 11.5 * scale
+            let shadowRx: CGFloat = 42.0 * scale
+            let shadowRy: CGFloat = 10.5 * scale
             let shadowCx = footX
-            let shadowCy = groundY - 4.0 * scale
+            let shadowCy = groundY + 1.0 * scale
             let shadowRect = CGRect(
                 x: shadowCx - shadowRx,
                 y: shadowCy - shadowRy,
@@ -36,8 +35,8 @@ enum ArmyCharacterRenderer {
                 height: shadowRy * 2.0
             )
             let grad = Gradient(stops: [
-                .init(color: Color.black.opacity(0.40), location: 0.0),
-                .init(color: Color.black.opacity(0.24), location: 0.65),
+                .init(color: Color.black.opacity(0.42), location: 0.0),
+                .init(color: Color.black.opacity(0.24), location: 0.62),
                 .init(color: Color.clear, location: 1.0)
             ])
             context.fill(
@@ -51,40 +50,32 @@ enum ArmyCharacterRenderer {
             )
         }
 
-        let sheetScale = CGFloat(rig.scaleVsSheet)
+        // Phép biến đổi chuẩn gốc $ias::$MWa:
+        // - Quay phải (facingRight == true): x = footX + (c_dx + p_dx)*4, neo TOP|LEFT
+        // - Quay trái (facingRight == false): lật ngang quanh trục footX -> x_right = footX - (c_dx + p_dx)*4 (khớp hệt TRANS_MIRROR + TOP|RIGHT)
         context.drawLayer { layer in
             layer.translateBy(x: footX, y: footY)
             layer.scaleBy(x: (facingRight ? 1.0 : -1.0) * scale, y: scale)
-            layer.translateBy(x: -anchorX, y: -anchorY)
 
-            for item in pose.layers {
-                let sprites = store.resolveSprites(
-                    role: item.role,
-                    part: item.part,
-                    loadout: loadout
+            for item in layers {
+                let resolved = layer.resolve(Image(uiImage: item.image))
+                let drawRect = CGRect(
+                    x: item.dx,
+                    y: item.dy,
+                    width: item.image.size.width,
+                    height: item.image.size.height
                 )
-                for uiImg in sprites {
-                    let resolved = layer.resolve(Image(uiImage: uiImg))
-                    let drawW = uiImg.size.width * sheetScale
-                    let drawH = uiImg.size.height * sheetScale
-                    let drawRect = CGRect(
-                        x: CGFloat(item.dx),
-                        y: CGFloat(item.dy),
-                        width: drawW,
-                        height: drawH
-                    )
-                    layer.draw(resolved, in: drawRect)
-                }
+                layer.draw(resolved, in: drawRect)
             }
         }
     }
 }
 
-/// Khung xem trước nhân vật trong ô vuông xanh (giữ nguyên 100% hiển thị giống video gốc).
+/// Khung xem trước nhân vật 30-frame gốc trong ô xanh biển của màn Chọn Nhân Vật.
 struct ArmyCharacterPreviewView: View {
     let loadout: ArmyCharacterLoadout
     var facingRight: Bool = true
-    var sequencer: ArmyPreviewSequencer = .videoShowcase
+    var sequencer: ArmyPreviewSequencer = .original30FrameShowcase
     var showGroundShadow: Bool = true
 
     @State private var startTime: Double = Date().timeIntervalSinceReferenceDate
@@ -92,24 +83,21 @@ struct ArmyCharacterPreviewView: View {
     var body: some View {
         TimelineView(.animation) { timeline in
             let elapsed = max(0.0, timeline.date.timeIntervalSinceReferenceDate - startTime)
-            let poseId = sequencer.poseId(at: elapsed)
+            let cf = sequencer.cf(at: elapsed)
 
             Canvas { context, size in
-                let store = ArmyCharacterAssetStore.shared
-                guard let rig = store.rig else { return }
-
-                let rigW = CGFloat(rig.canvasWidth)
-                let rigH = CGFloat(rig.canvasHeight)
+                let rigW = ArmyCharacterRenderer.previewCanvasW
+                let rigH = ArmyCharacterRenderer.previewCanvasH
                 let fitScale = min(size.width / rigW, size.height / rigH) * 0.96
-                let originX = (size.width - rigW * fitScale) * 0.5 + 3.0 * fitScale
-                let originY = (size.height - rigH * fitScale) * 0.5 + 2.0 * fitScale
+                let originX = (size.width - rigW * fitScale) * 0.5
+                let originY = (size.height - rigH * fitScale) * 0.5
 
-                let footX = originX + CGFloat(rig.anchorX) * fitScale
-                let footY = originY + CGFloat(rig.anchorY) * fitScale
+                let footX = originX + ArmyCharacterRenderer.previewAnchorX * fitScale
+                let footY = originY + ArmyCharacterRenderer.previewAnchorY * fitScale
 
                 ArmyCharacterRenderer.draw(
                     in: &context,
-                    poseId: poseId,
+                    cf: cf,
                     loadout: loadout,
                     footX: footX,
                     footY: footY,

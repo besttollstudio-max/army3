@@ -78,13 +78,7 @@ private func drawDriftingClouds(in context: inout GraphicsContext, rect: CGRect,
 }
 
 private func drawBlimps(in context: inout GraphicsContext, rect: CGRect, time: Double) {
-    let blimpImage: Image = {
-        if let liveUI = LiveAssetManager.shared.loadImage(named: "BlimpSprite", category: "backgrounds", fallbackAsset: "BlimpSprite") {
-            return Image(uiImage: liveUI)
-        }
-        return Image("BlimpSprite")
-    }()
-    let resolvedBlimp = context.resolve(blimpImage)
+    let resolvedBlimp = context.resolve(Image("BlimpSprite"))
 
     for blimp in TwilightCityLayout.blimps {
         let w = rect.width * blimp.widthRatio
