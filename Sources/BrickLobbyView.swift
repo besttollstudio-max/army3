@@ -219,12 +219,13 @@ private struct BrickFloorAndPlayerCanvas: View {
                     for npc in liveManager.config.npcs {
                         let nx = CGFloat(npc.x)
                         if nx < viewMinX - 80 || nx > viewMinX + visibleW + 80 { continue }
+                        let fallbackNpc = ArmyCharacterLoadout.defaultGreenBandana
                         let npcLoadout = ArmyCharacterLoadout(
-                            hairId: npc.hairId ?? engine.loadout.hairId,
+                            hairId: npc.hairId ?? fallbackNpc.hairId,
                             hatId: npc.hatId,
                             headBaseId: npc.headBaseId,
-                            torsoId: npc.torsoId ?? engine.loadout.torsoId,
-                            legsId: npc.legsId ?? engine.loadout.legsId,
+                            torsoId: npc.torsoId ?? fallbackNpc.torsoId,
+                            legsId: npc.legsId ?? fallbackNpc.legsId,
                             backpackId: npc.backpackId,
                             weaponId: npc.weaponId
                         )
