@@ -299,12 +299,23 @@ struct ArmyStatItemView: View {
     let valueText: String
     let scale: CGFloat
 
+    @ObservedObject private var liveManager = LiveAssetManager.shared
+
     var body: some View {
+        let _ = liveManager.revision
         HStack(spacing: 4.0 * scale) {
-            Image(iconName)
-                .resizable()
-                .scaledToFit()
-                .frame(width: 23.0 * scale, height: 23.0 * scale)
+            Group {
+                if let liveUI = liveManager.loadImage(named: iconName, category: "ui", fallbackAsset: iconName) {
+                    Image(uiImage: liveUI)
+                        .resizable()
+                        .scaledToFit()
+                } else {
+                    Image(iconName)
+                        .resizable()
+                        .scaledToFit()
+                }
+            }
+            .frame(width: 23.0 * scale, height: 23.0 * scale)
 
             Text(valueText)
                 .font(.system(size: 10.8 * scale, weight: .bold, design: .rounded))
@@ -320,14 +331,28 @@ struct ArmyStatItemView: View {
 
 // MARK: - Main Character Selection Overlay (Compact Scale + Rich Colors + Keyboard-Safe)
 struct CharacterSelectOverlay: View {
+    @Binding var loadout: ArmyCharacterLoadout
+    var onOpenLiveHub: () -> Void = {}
     var onStart: (String, ArmyCharacterLoadout) -> Void = { _, _ in }
 
+    @ObservedObject private var liveManager = LiveAssetManager.shared
     @State private var characterName: String = ""
     @State private var selectedOptionIndex: Int? = nil
-    @State private var loadout: ArmyCharacterLoadout = .defaultGreenBandana
     @FocusState private var isNameFocused: Bool
 
-    private let optionTitles: [String] = ["Tóc cam", "SWAT", "AT"]
+    private var optionTitles: [String] {
+        if let presets = liveManager.config.presets, presets.count >= 3 {
+            return Array(presets.prefix(3).map { $0.title })
+        }
+        return ["Tóc cam", "SWAT", "AT"]
+    }
+
+    private var selectedPreset: LivePresetSpec? {
+        guard let idx = selectedOptionIndex,
+              let presets = liveManager.config.presets,
+              presets.indices.contains(idx) else { return nil }
+        return presets[idx]
+    }
 
     var body: some View {
         GeometryReader { proxy in
@@ -359,6 +384,17 @@ struct CharacterSelectOverlay: View {
                         .padding(.leading, max(proxy.safeAreaInsets.leading + 10.0, 44.0 * s))
 
                         Spacer()
+
+                        LiveHubCornerButton(
+                            scale: s,
+                            overrideCount: liveManager.overrideFileCount,
+                            onTap: {
+                                isNameFocused = false
+                                onOpenLiveHub()
+                            }
+                        )
+                        .padding(.top, 10.0 * s)
+                        .padding(.trailing, max(proxy.safeAreaInsets.trailing + 10.0, 22.0 * s))
                     }
                     Spacer()
                 }
@@ -441,7 +477,7 @@ struct CharacterSelectOverlay: View {
                             // 2. Middle Split: Empty Calm Teal Square (Left) + 3 Option Buttons (Right)
                             HStack(alignment: .bottom, spacing: 11.0 * s) {
                                 VStack(spacing: 3.5 * s) {
-                                    Text("Số đạn: 1")
+                                    Text("Số đạn: \(selectedPreset?.ammo ?? "1")")
                                         .font(.system(size: 10.5 * s, weight: .bold, design: .rounded))
                                         .foregroundColor(ArmyUIPalette.darkText)
 
@@ -491,6 +527,18 @@ struct CharacterSelectOverlay: View {
                                         ) {
                                             isNameFocused = false
                                             selectedOptionIndex = index
+                                            if let presets = liveManager.config.presets, presets.indices.contains(index) {
+                                                let p = presets[index]
+                                                loadout = ArmyCharacterLoadout(
+                                                    hairId: p.hairId,
+                                                    hatId: p.hatId,
+                                                    headBaseId: p.headBaseId,
+                                                    torsoId: p.torsoId,
+                                                    legsId: p.legsId,
+                                                    backpackId: p.backpackId,
+                                                    weaponId: p.weaponId
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -500,15 +548,15 @@ struct CharacterSelectOverlay: View {
                             // 3. Compact 2x3 Stat Icons Grid
                             VStack(spacing: 5.0 * s) {
                                 HStack(spacing: 6.0 * s) {
-                                    ArmyStatItemView(iconName: "StatIconHeart", valueText: "400", scale: s)
-                                    ArmyStatItemView(iconName: "StatIconShield", valueText: "0", scale: s)
-                                    ArmyStatItemView(iconName: "StatIconWeapon", valueText: "280", scale: s)
+                                    ArmyStatItemView(iconName: "StatIconHeart", valueText: selectedPreset?.hp ?? "400", scale: s)
+                                    ArmyStatItemView(iconName: "StatIconShield", valueText: selectedPreset?.shield ?? "0", scale: s)
+                                    ArmyStatItemView(iconName: "StatIconWeapon", valueText: selectedPreset?.weaponStat ?? "280", scale: s)
                                 }
 
                                 HStack(spacing: 6.0 * s) {
-                                    ArmyStatItemView(iconName: "StatIconStar", valueText: "0", scale: s)
-                                    ArmyStatItemView(iconName: "StatIconTeam", valueText: "0", scale: s)
-                                    ArmyStatItemView(iconName: "StatIconHourglass", valueText: "280", scale: s)
+                                    ArmyStatItemView(iconName: "StatIconStar", valueText: selectedPreset?.star ?? "0", scale: s)
+                                    ArmyStatItemView(iconName: "StatIconTeam", valueText: selectedPreset?.team ?? "0", scale: s)
+                                    ArmyStatItemView(iconName: "StatIconHourglass", valueText: selectedPreset?.speed ?? "280", scale: s)
                                 }
                             }
                             .padding(.top, 1.5 * s)

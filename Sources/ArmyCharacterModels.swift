@@ -6,13 +6,13 @@ import CoreGraphics
 /// Tách rời 6 khe trang bị độc lập: Tóc, Nón, Thân/Tay, Chân, Balo, Vũ khí.
 /// Dùng chung 1 bộ khung xương 18 tư thế nên đổi bất kỳ khe nào cũng khớp tọa độ ngay lập tức.
 struct ArmyCharacterLoadout: Equatable {
-    var hairId: String?        // Folder trong CharacterAssets/hair/<id>/ (4 mảnh H0..H3)
-    var hatId: String?         // Folder trong CharacterAssets/hat/<id>/ (4 mảnh H0..H3, nil = không đội nón)
-    var headBaseId: String?    // Folder đầu trọc CharacterAssets/head_base/<id>/ (dùng tự động khi đội nón)
-    var torsoId: String        // Folder trong CharacterAssets/torso/<id>/ (11 mảnh Arm01_Idle..Arm11_Run4)
-    var legsId: String         // Folder trong CharacterAssets/legs/<id>/ (7 mảnh Leg01_Stand..Leg07_Run4)
-    var backpackId: String?    // Folder trong CharacterAssets/backpack/<id>/ (1 mảnh BP, nil = tháo balo)
-    var weaponId: String?      // Folder trong CharacterAssets/weapon/<id>/ (7 mảnh G_m45..G_p90, nil = tay không)
+    var hairId: String?        // Folder trong hair/<id>/ (4 mảnh H0..H3)
+    var hatId: String?         // Folder trong hat/<id>/ (4 mảnh H0..H3, nil = không đội nón)
+    var headBaseId: String?    // Folder đầu trọc head_base/<id>/ (dùng tự động khi đội nón)
+    var torsoId: String        // Folder trong torso/<id>/ (11 mảnh Arm01_Idle..Arm11_Run4)
+    var legsId: String         // Folder trong legs/<id>/ (7 mảnh Leg01_Stand..Leg07_Run4)
+    var backpackId: String?    // Folder trong backpack/<id>/ (1 mảnh BP, nil = tháo balo)
+    var weaponId: String?      // Folder trong weapon/<id>/ (7 mảnh G_m45..G_p90, nil = tay không)
 
     static let defaultGreenBandana = ArmyCharacterLoadout(
         hairId: "green_bandana",
@@ -58,21 +58,37 @@ struct ArmyLayerSpec: Codable {
     let dy: Double
 }
 
-// MARK: - Cached Sprite & Rig Store
+// MARK: - Cached Sprite & Rig Store (2 Tầng: LiveAssets động ưu tiên -> Bundle IPA dự phòng)
 final class ArmyCharacterAssetStore {
     static let shared = ArmyCharacterAssetStore()
 
-    let rig: ArmyRigData?
-    private let poseById: [String: ArmyPoseSpec]
+    private(set) var rig: ArmyRigData?
+    private var poseById: [String: ArmyPoseSpec] = [:]
     private var imageCache: [String: UIImage] = [:]
     private let lock = NSLock()
 
     private init() {
-        var loadedRig: ArmyRigData? = nil
-        let directRigURL = Bundle.main.resourceURL?
+        reloadFromDisk()
+    }
+
+    func reloadFromDisk() {
+        lock.lock()
+        imageCache.removeAll()
+        lock.unlock()
+
+        // Tầng 1: ưu tiên Documents/LiveAssets/rig/army3_rig.json
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+        let liveRigURL = docs?
+            .appendingPathComponent("LiveAssets/rig/army3_rig.json")
+
+        let directBundleRigURL = Bundle.main.resourceURL?
             .appendingPathComponent("CharacterAssets/rig/army3_rig.json")
+
         let rigURL: URL? = {
-            if let u = directRigURL, FileManager.default.fileExists(atPath: u.path) {
+            if let u = liveRigURL, FileManager.default.fileExists(atPath: u.path) {
+                return u
+            }
+            if let u = directBundleRigURL, FileManager.default.fileExists(atPath: u.path) {
                 return u
             }
             return Bundle.main.url(
@@ -81,23 +97,30 @@ final class ArmyCharacterAssetStore {
                 subdirectory: "CharacterAssets/rig"
             ) ?? Bundle.main.url(forResource: "army3_rig", withExtension: "json")
         }()
-        if let url = rigURL {
-            if let data = try? Data(contentsOf: url) {
-                loadedRig = try? JSONDecoder().decode(ArmyRigData.self, from: data)
-            }
+
+        var loadedRig: ArmyRigData? = nil
+        if let url = rigURL, let data = try? Data(contentsOf: url) {
+            loadedRig = try? JSONDecoder().decode(ArmyRigData.self, from: data)
         }
-        self.rig = loadedRig
+
         var map: [String: ArmyPoseSpec] = [:]
         if let poses = loadedRig?.poses {
             for p in poses {
                 map[p.poseId] = p
             }
         }
+
+        lock.lock()
+        self.rig = loadedRig
         self.poseById = map
+        lock.unlock()
     }
 
     func pose(for id: String) -> ArmyPoseSpec? {
-        poseById[id]
+        lock.lock()
+        let p = poseById[id]
+        lock.unlock()
+        return p
     }
 
     /// Trả về danh sách ảnh theo thứ tự vẽ cho 1 role (hỗ trợ HEAD tự động ghép head_base + hat khi có nón).
@@ -163,11 +186,21 @@ final class ArmyCharacterAssetStore {
         }
         lock.unlock()
 
+        // Tầng 1: ưu tiên ảnh mới trong Documents/LiveAssets/<slot>/<setId>/<part>.png
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+        let liveURL = docs?
+            .appendingPathComponent("LiveAssets/\(slot)/\(setId)/\(part).png")
+
+        // Tầng 2: ảnh gốc trong Bundle CharacterAssets/<slot>/<setId>/<part>.png
         let subdir = "CharacterAssets/\(slot)/\(setId)"
-        let directURL = Bundle.main.resourceURL?
+        let directBundleURL = Bundle.main.resourceURL?
             .appendingPathComponent("\(subdir)/\(part).png")
+
         let resolvedURL: URL? = {
-            if let u = directURL, FileManager.default.fileExists(atPath: u.path) {
+            if let u = liveURL, FileManager.default.fileExists(atPath: u.path) {
+                return u
+            }
+            if let u = directBundleURL, FileManager.default.fileExists(atPath: u.path) {
                 return u
             }
             return Bundle.main.url(forResource: part, withExtension: "png", subdirectory: subdir)
@@ -195,7 +228,6 @@ struct ArmyPreviewSequencer {
     let frames: [ArmyTimedFrame]
     let totalDuration: Double
 
-    /// Chuỗi hoạt ảnh khớp chính xác nhịp mili giây của video gốc Mobi Army 3.
     static let videoShowcase: ArmyPreviewSequencer = {
         var seq: [ArmyTimedFrame] = []
 
@@ -220,26 +252,22 @@ struct ArmyPreviewSequencer {
         }
 
         func appendHolsterRunUnholster(runLoops: Int) {
-            // Cất súng ra sau lưng (P09 -> P12)
-            seq.append(ArmyTimedFrame(poseId: "P09", durationSec: 0.040))
-            seq.append(ArmyTimedFrame(poseId: "P10", durationSec: 0.045))
-            seq.append(ArmyTimedFrame(poseId: "P11", durationSec: 0.045))
-            seq.append(ArmyTimedFrame(poseId: "P12", durationSec: 0.050))
-            // Chu kỳ chạy 4 pha chuẩn (P13 -> P16)
+            seq.append(ArmyTimedFrame(poseId: "P09", durationSec: 0.036))
+            seq.append(ArmyTimedFrame(poseId: "P10", durationSec: 0.040))
+            seq.append(ArmyTimedFrame(poseId: "P11", durationSec: 0.040))
+            seq.append(ArmyTimedFrame(poseId: "P12", durationSec: 0.042))
             for _ in 0..<runLoops {
                 seq.append(ArmyTimedFrame(poseId: "P13", durationSec: 0.048))
                 seq.append(ArmyTimedFrame(poseId: "P14", durationSec: 0.036))
                 seq.append(ArmyTimedFrame(poseId: "P15", durationSec: 0.050))
                 seq.append(ArmyTimedFrame(poseId: "P16", durationSec: 0.045))
             }
-            // Rút súng trở lại (P12 -> P09)
-            seq.append(ArmyTimedFrame(poseId: "P12", durationSec: 0.045))
-            seq.append(ArmyTimedFrame(poseId: "P11", durationSec: 0.045))
-            seq.append(ArmyTimedFrame(poseId: "P10", durationSec: 0.045))
-            seq.append(ArmyTimedFrame(poseId: "P09", durationSec: 0.045))
+            seq.append(ArmyTimedFrame(poseId: "P12", durationSec: 0.040))
+            seq.append(ArmyTimedFrame(poseId: "P11", durationSec: 0.040))
+            seq.append(ArmyTimedFrame(poseId: "P10", durationSec: 0.040))
+            seq.append(ArmyTimedFrame(poseId: "P09", durationSec: 0.040))
         }
 
-        // Trình tự giống hệt video gốc: Thở -> Quét ngắm 2 đợt -> Cất súng chạy 5 vòng -> Rút súng -> Thở
         appendIdle(cycles: 3)
         appendAimSweep()
         appendIdle(cycles: 4)

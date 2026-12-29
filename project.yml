@@ -38,6 +38,8 @@ targets:
         UIRequiresFullScreen: true
         UIStatusBarHidden: true
         UIViewControllerBasedStatusBarAppearance: true
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
         UILaunchScreen: {}
         UIInterfaceOrientation: UIInterfaceOrientationLandscapeRight
         UISupportedInterfaceOrientations:
