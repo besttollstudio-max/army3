@@ -1,10 +1,10 @@
 import SwiftUI
 import UIKit
 
-/// Màn Sảnh Chính Mobi Army 3 hoàn chỉnh:
-/// - 7 NPC chuẩn hình gốc 4Small9661..4Small9667 (Quân nhu, Tình báo, Đội trưởng, Đại úy, Tiến sĩ, Thủ quỹ, Gián điệp) — mỗi NPC mở bảng tính năng thật!
-/// - Map Sảnh Gốc (parallax b180..b183 + mặt gạch t1.png + đạo cụ itemrpg2) kèm nút chuyển sang Đêm Thành Phố (TwilightCityBase).
-/// - Nhân vật 30-frame gốc + Tập bắn đạn parabol có hiệu ứng nổ ngay trên sảnh.
+/// Màn Sảnh Chính Mobi Army 3 Full Shop & Đồ Họa Chuẩn Gốc:
+/// - Đã sửa sàn gạch map_t1 (hàng 0 = tile 0 có viền sàn kim loại sẵn, hàng 1+ = tile 1 gạch nền phẳng).
+/// - Đã sửa nền parallax b180..b183 khớp sát chân trời (không còn dải lơ lửng).
+/// - Đã sửa hướng mặt gốc của cả 7 NPC + hiệu ứng nổ (eff_no 5F), khói (eff_smoke 4F), lóe đạn (eff_sao 3F), hào quang (setaura_*).
 struct BrickLobbyView: View {
     let playerName: String
     let loadout: ArmyCharacterLoadout
@@ -99,6 +99,7 @@ struct BrickLobbyView: View {
 
     @ViewBuilder
     private func lobbyTopHudLayer(uiScale: CGFloat, topLeadPad: CGFloat, topTrailPad: CGFloat) -> some View {
+        let store = ArmyCharacterAssetStore.shared
         VStack(spacing: 5.0 * uiScale) {
             HStack(spacing: 6.0 * uiScale) {
                 Button(action: {
@@ -110,34 +111,59 @@ struct BrickLobbyView: View {
                 }
                 .buttonStyle(ArmyBackButtonStyle(scale: uiScale))
 
+                // HUD Quân hàm + Xu + Ngọc dùng icon thật giải mã (ui_gold, ui_gem)
                 Button(action: {
                     if let major = engine.npcs.first(where: { $0.kind == .major }) {
                         engine.openNPCFeature(major)
                     }
                 }) {
-                    HStack(spacing: 6.0 * uiScale) {
+                    HStack(spacing: 5.0 * uiScale) {
                         Text(engine.currentRank.name)
-                            .font(.system(size: 8.8 * uiScale, weight: .heavy, design: .rounded))
+                            .font(.system(size: 8.6 * uiScale, weight: .heavy, design: .rounded))
                             .foregroundColor(Color(red: 92.0 / 255.0, green: 232.0 / 255.0, blue: 255.0 / 255.0))
                         Text("·")
-                            .foregroundColor(.white.opacity(0.6))
-                        Text("\(engine.gold) Xu")
-                            .font(.system(size: 8.6 * uiScale, weight: .bold, design: .monospaced))
+                            .foregroundColor(.white.opacity(0.5))
+                        if let gImg = store.effectImage(named: "ui_gold.png") {
+                            Image(uiImage: gImg).resizable().scaledToFit().frame(width: 11.0 * uiScale, height: 11.0 * uiScale)
+                        }
+                        Text("\(engine.gold)")
+                            .font(.system(size: 8.5 * uiScale, weight: .bold, design: .monospaced))
                             .foregroundColor(Color(red: 255.0 / 255.0, green: 220.0 / 255.0, blue: 92.0 / 255.0))
                         Text("·")
-                            .foregroundColor(.white.opacity(0.6))
-                        Text("\(engine.gems) Ngọc")
-                            .font(.system(size: 8.6 * uiScale, weight: .bold, design: .monospaced))
+                            .foregroundColor(.white.opacity(0.5))
+                        if let dImg = store.effectImage(named: "ui_gem.png") {
+                            Image(uiImage: dImg).resizable().scaledToFit().frame(width: 11.0 * uiScale, height: 11.0 * uiScale)
+                        }
+                        Text("\(engine.gems)")
+                            .font(.system(size: 8.5 * uiScale, weight: .bold, design: .monospaced))
                             .foregroundColor(Color(red: 130.0 / 255.0, green: 242.0 / 255.0, blue: 190.0 / 255.0))
                     }
                     .padding(.horizontal, 9.0 * uiScale)
                     .frame(height: 23.0 * uiScale)
-                    .background(Capsule().fill(Color.black.opacity(0.52)))
-                    .overlay(Capsule().stroke(Color.white.opacity(0.22), lineWidth: 1.0))
+                    .background(Capsule().fill(Color.black.opacity(0.54)))
+                    .overlay(Capsule().stroke(Color.white.opacity(0.24), lineWidth: 1.0))
                 }
                 .buttonStyle(.plain)
 
                 Spacer()
+
+                // Nút mở nhanh Full Shop (Quân nhu) từ bất kỳ vị trí nào trên sảnh
+                Button(action: {
+                    let impact = UIImpactFeedbackGenerator(style: .light)
+                    impact.impactOccurred()
+                    if let qm = engine.npcs.first(where: { $0.kind == .quartermaster }) {
+                        engine.openNPCFeature(qm)
+                    }
+                }) {
+                    Text("Full Shop")
+                        .font(.system(size: 9.0 * uiScale, weight: .heavy, design: .rounded))
+                        .foregroundColor(ArmyUIPalette.darkText)
+                        .padding(.horizontal, 9.0 * uiScale)
+                        .frame(height: 24.0 * uiScale)
+                        .background(RoundedRectangle(cornerRadius: 7.0 * uiScale, style: .continuous).fill(ArmyUIPalette.startTop))
+                        .overlay(RoundedRectangle(cornerRadius: 7.0 * uiScale, style: .continuous).stroke(ArmyUIPalette.orangeBtnBorder, lineWidth: 1.5 * uiScale))
+                }
+                .buttonStyle(.plain)
 
                 Button(action: {
                     let impact = UIImpactFeedbackGenerator(style: .light)
@@ -147,9 +173,9 @@ struct BrickLobbyView: View {
                     }
                 }) {
                     Text(showQuickNPCBar ? "Ẩn NPC" : "7 NPC ▾")
-                        .font(.system(size: 9.2 * uiScale, weight: .heavy, design: .rounded))
+                        .font(.system(size: 9.0 * uiScale, weight: .heavy, design: .rounded))
                         .foregroundColor(ArmyUIPalette.darkText)
-                        .padding(.horizontal, 9.0 * uiScale)
+                        .padding(.horizontal, 8.5 * uiScale)
                         .frame(height: 24.0 * uiScale)
                         .background(
                             RoundedRectangle(cornerRadius: 7.0 * uiScale, style: .continuous)
@@ -168,9 +194,9 @@ struct BrickLobbyView: View {
                     engine.useOriginalLobbyMap.toggle()
                 }) {
                     Text(engine.useOriginalLobbyMap ? "Sảnh Gốc" : "Đêm Phố")
-                        .font(.system(size: 9.2 * uiScale, weight: .heavy, design: .rounded))
+                        .font(.system(size: 9.0 * uiScale, weight: .heavy, design: .rounded))
                         .foregroundColor(ArmyUIPalette.darkText)
-                        .padding(.horizontal, 9.0 * uiScale)
+                        .padding(.horizontal, 8.5 * uiScale)
                         .frame(height: 24.0 * uiScale)
                         .background(
                             RoundedRectangle(cornerRadius: 7.0 * uiScale, style: .continuous)
@@ -210,11 +236,11 @@ struct BrickLobbyView: View {
 
             if let msg = engine.toastMessage {
                 Text(msg)
-                    .font(.system(size: 9.6 * uiScale, weight: .heavy, design: .rounded))
+                    .font(.system(size: 9.4 * uiScale, weight: .heavy, design: .rounded))
                     .foregroundColor(Color.white)
                     .padding(.horizontal, 12.0 * uiScale)
                     .padding(.vertical, 5.0 * uiScale)
-                    .background(Capsule().fill(Color.black.opacity(0.72)))
+                    .background(Capsule().fill(Color.black.opacity(0.74)))
                     .overlay(Capsule().stroke(ArmyUIPalette.goldBtnTop.opacity(0.85), lineWidth: 1.2))
                     .transition(.opacity)
                     .allowsHitTesting(false)
@@ -299,7 +325,7 @@ struct BrickLobbyView: View {
     }
 }
 
-// MARK: - Hậu cảnh Parallax 4 lớp gốc giải mã từ x4/bg/b180..b183
+// MARK: - Hậu cảnh Parallax 4 lớp gốc (đã căn sát chân trời, loại bỏ dải lơ lửng)
 private struct OriginalLobbyParallaxCanvas: View {
     let viewMinX: CGFloat
     let worldScale: CGFloat
@@ -310,27 +336,51 @@ private struct OriginalLobbyParallaxCanvas: View {
             let h = size.height
             let w = size.width
 
-            let skyGrad = Gradient(colors: [
-                Color(red: 36.0 / 255.0, green: 62.0 / 255.0, blue: 104.0 / 255.0),
-                Color(red: 78.0 / 255.0, green: 122.0 / 255.0, blue: 168.0 / 255.0),
-                Color(red: 132.0 / 255.0, green: 170.0 / 255.0, blue: 204.0 / 255.0)
-            ])
-            context.fill(
-                Path(CGRect(x: 0, y: 0, width: w, height: h)),
-                with: .linearGradient(skyGrad, startPoint: CGPoint(x: 0, y: 0), endPoint: CGPoint(x: 0, y: h))
-            )
-
+            // 1. Bầu trời gốc b183 phủ trọn chiều cao khung nền
             if let img = store.lobbyImage(named: "bg_183.png") {
-                drawTiledParallax(in: &context, image: img, canvasW: w, bottomY: h, targetH: h, scrollX: viewMinX * worldScale * 0.08)
+                drawTiledParallax(in: &context, image: img, canvasW: w, bottomY: h, targetH: h, scrollX: viewMinX * worldScale * 0.06)
+            } else {
+                let skyGrad = Gradient(colors: [
+                    Color(red: 116.0 / 255.0, green: 153.0 / 255.0, blue: 205.0 / 255.0),
+                    Color(red: 199.0 / 255.0, green: 224.0 / 255.0, blue: 244.0 / 255.0)
+                ])
+                context.fill(Path(CGRect(x: 0, y: 0, width: w, height: h)), with: .linearGradient(skyGrad, startPoint: .zero, endPoint: CGPoint(x: 0, y: h)))
             }
+
+            // 2. Đường chân trời xa b182 đặt bám sát mặt sàn (bottomY = h - 22*worldScale, không lơ lửng)
             if let img = store.lobbyImage(named: "bg_182.png") {
-                drawTiledParallax(in: &context, image: img, canvasW: w, bottomY: h - h * 0.14, targetH: img.size.height * worldScale * 0.36, scrollX: viewMinX * worldScale * 0.16)
+                drawTiledParallax(
+                    in: &context,
+                    image: img,
+                    canvasW: w,
+                    bottomY: h - 18.0 * worldScale,
+                    targetH: img.size.height * worldScale * 0.48,
+                    scrollX: viewMinX * worldScale * 0.14
+                )
             }
+
+            // 3. Căn cứ trung cảnh b181 bám sát mặt sàn
             if let img = store.lobbyImage(named: "bg_181.png") {
-                drawTiledParallax(in: &context, image: img, canvasW: w, bottomY: h, targetH: img.size.height * worldScale * 0.42, scrollX: viewMinX * worldScale * 0.28)
+                drawTiledParallax(
+                    in: &context,
+                    image: img,
+                    canvasW: w,
+                    bottomY: h + 1.0,
+                    targetH: img.size.height * worldScale * 0.46,
+                    scrollX: viewMinX * worldScale * 0.26
+                )
             }
+
+            // 4. Tường thành / căn cứ cận cảnh b180 bám sát mép sàn gạch
             if let img = store.lobbyImage(named: "bg_180.png") {
-                drawTiledParallax(in: &context, image: img, canvasW: w, bottomY: h + 2.0, targetH: img.size.height * worldScale * 0.44, scrollX: viewMinX * worldScale * 0.44)
+                drawTiledParallax(
+                    in: &context,
+                    image: img,
+                    canvasW: w,
+                    bottomY: h + 2.0,
+                    targetH: img.size.height * worldScale * 0.46,
+                    scrollX: viewMinX * worldScale * 0.42
+                )
             }
         }
     }
@@ -360,7 +410,7 @@ private struct OriginalLobbyParallaxCanvas: View {
     }
 }
 
-// MARK: - Canvas Mặt Gạch t1.png + Đạo Cụ itemrpg2 + 7 NPC GỐC + Đạn/Nổ + Nhân Vật 30-Frame
+// MARK: - Canvas Mặt Gạch t1.png Chuẩn Gốc + 7 NPC Chuẩn Hướng + Hiệu Ứng Khói/Nổ/Sao Thật
 private struct BrickFloorAndEntitiesCanvas: View {
     @ObservedObject var engine: BrickLobbyEngine
     let viewMinX: CGFloat
@@ -383,7 +433,7 @@ private struct BrickFloorAndEntitiesCanvas: View {
                     scene.translateBy(x: -viewMinX, y: 0.0)
                     let store = ArmyCharacterAssetStore.shared
 
-                    // 1. Đạo cụ Sảnh Gốc (itemrpg2/{7, 9, 10, 27})
+                    // 1. Đạo cụ Sảnh Chính gốc (itemrpg2/{7, 9, 10, 27})
                     if engine.useOriginalLobbyMap {
                         for prop in engine.lobbyProps {
                             guard let uiImg = store.lobbyImage(named: prop.imageName) else { continue }
@@ -405,7 +455,7 @@ private struct BrickFloorAndEntitiesCanvas: View {
 
                     let footY = floorY + 1.5
 
-                    // 2. 7 NPC Sảnh Chính chuẩn hình ảnh gốc (4Small9661..4Small9667 -> npc_0..npc_6.png)
+                    // 2. 7 NPC Sảnh Chính chuẩn hình & đúng hướng mặt gốc
                     for npc in engine.npcs {
                         if npc.x + 90.0 < viewMinX || npc.x - 90.0 > viewMinX + visibleW {
                             continue
@@ -418,7 +468,8 @@ private struct BrickFloorAndEntitiesCanvas: View {
                             footX: npc.x,
                             footY: footY,
                             scale: npc.scale,
-                            facingRight: engine.npcFacingRight(for: npc),
+                            nativeFacesRight: npc.nativeFacesRight,
+                            wantFaceRight: engine.npcWantFaceRight(for: npc),
                             isBreathingDown: engine.npcIsBreathingDown(for: npc),
                             isHighlighted: isNear
                         )
@@ -435,16 +486,24 @@ private struct BrickFloorAndEntitiesCanvas: View {
                         )
                     }
 
-                    // 3. Bụi bước chân
-                    for p in engine.dust {
-                        let r = p.radius
-                        scene.fill(
-                            Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: r * 2.0, height: r * 2.0)),
-                            with: .color(Color(red: 205.0 / 255.0, green: 215.0 / 255.0, blue: 230.0 / 255.0).opacity(p.opacity))
-                        )
+                    // 3. Khói bước chân & đuôi đạn dùng ảnh gốc eff_smoke.png (4 frame)
+                    let smokeFrames = store.effectFrames(named: "eff_smoke.png", frameCount: 4)
+                    if !smokeFrames.isEmpty {
+                        for p in engine.dust {
+                            let prog = max(0.0, min(0.99, p.age / max(p.lifetime, 0.01)))
+                            let fIdx = min(smokeFrames.count - 1, Int(prog * Double(smokeFrames.count)))
+                            let img = smokeFrames[fIdx]
+                            let w = img.size.width * p.scale
+                            let h = img.size.height * p.scale
+                            scene.drawLayer { sl in
+                                sl.opacity = (1.0 - prog) * 0.78
+                                let resolved = sl.resolve(Image(uiImage: img))
+                                sl.draw(resolved, in: CGRect(x: p.x - w * 0.5, y: p.y - h * 0.5, width: w, height: h))
+                            }
+                        }
                     }
 
-                    // 4. Nhân vật người chơi 30-frame gốc
+                    // 4. Nhân vật người chơi 30-frame + Hào quang thật 2 lớp
                     ArmyCharacterRenderer.draw(
                         in: &scene,
                         cf: engine.currentCf,
@@ -454,43 +513,58 @@ private struct BrickFloorAndEntitiesCanvas: View {
                         groundY: footY,
                         scale: BrickLobbyEngine.characterScale,
                         facingRight: engine.facingRight,
-                        showGroundShadow: true
+                        showGroundShadow: true,
+                        elapsedTime: engine.elapsedTime
                     )
 
                     drawNameplate(
                         in: &scene,
                         name: engine.playerName,
                         x: engine.playerX,
-                        y: footY - 54.0,
+                        y: footY - 56.0,
                         color: Color(red: 92.0 / 255.0, green: 232.0 / 255.0, blue: 255.0 / 255.0)
                     )
 
-                    // 5. Đạn tập bắn parabol & hiệu ứng nổ
-                    for sh in engine.shells {
-                        let r: CGFloat = 3.2
-                        scene.fill(
-                            Path(ellipseIn: CGRect(x: sh.x - r * 1.7, y: sh.y - r * 1.7, width: r * 3.4, height: r * 3.4)),
-                            with: .color(Color.orange.opacity(0.45))
-                        )
-                        scene.fill(
-                            Path(ellipseIn: CGRect(x: sh.x - r, y: sh.y - r, width: r * 2.0, height: r * 2.0)),
-                            with: .color(Color.yellow)
-                        )
+                    // 5. Tia lóe nòng súng & viên đạn dùng ảnh sao gốc eff_sao.png (3 frame)
+                    let saoFrames = store.effectFrames(named: "eff_sao.png", frameCount: 3)
+                    for fl in engine.muzzleFlashes {
+                        let prog = max(0.0, min(0.99, fl.age / max(fl.duration, 0.01)))
+                        if !saoFrames.isEmpty {
+                            let img = saoFrames[min(saoFrames.count - 1, Int(prog * Double(saoFrames.count)))]
+                            let d = 24.0 * CGFloat(1.0 - prog * 0.3)
+                            scene.drawLayer { ml in
+                                ml.blendMode = .plusLighter
+                                ml.opacity = 1.0 - prog
+                                let resolved = ml.resolve(Image(uiImage: img))
+                                ml.draw(resolved, in: CGRect(x: fl.x - d * 0.5, y: fl.y - d * 0.5, width: d, height: d))
+                            }
+                        }
                     }
 
+                    for sh in engine.shells {
+                        if !saoFrames.isEmpty {
+                            let img = saoFrames[Int(sh.age * 18.0) % saoFrames.count]
+                            let d: CGFloat = 15.0
+                            let resolved = scene.resolve(Image(uiImage: img))
+                            scene.draw(resolved, in: CGRect(x: sh.x - d * 0.5, y: sh.y - d * 0.5, width: d, height: d))
+                        } else {
+                            let r: CGFloat = 3.2
+                            scene.fill(Path(ellipseIn: CGRect(x: sh.x - r, y: sh.y - r, width: r * 2.0, height: r * 2.0)), with: .color(.yellow))
+                        }
+                    }
+
+                    // 6. Vụ nổ thật 5-frame giải mã từ x4/eff/no.png (128x128 mỗi frame!)
+                    let boomFrames = store.effectFrames(named: "eff_no.png", frameCount: 5)
                     for ex in engine.explosions {
-                        let p = CGFloat(min(1.0, ex.age / max(ex.duration, 0.01)))
-                        let rad = 6.0 + p * 24.0
-                        let alpha = Double(1.0 - p)
-                        scene.fill(
-                            Path(ellipseIn: CGRect(x: ex.x - rad, y: ex.y - rad, width: rad * 2.0, height: rad * 2.0)),
-                            with: .color(Color.orange.opacity(alpha * 0.55))
-                        )
-                        let core = rad * 0.55
-                        scene.fill(
-                            Path(ellipseIn: CGRect(x: ex.x - core, y: ex.y - core, width: core * 2.0, height: core * 2.0)),
-                            with: .color(Color.yellow.opacity(alpha * 0.85))
-                        )
+                        let prog = max(0.0, min(0.99, ex.age / max(ex.duration, 0.01)))
+                        if !boomFrames.isEmpty {
+                            let fIdx = min(boomFrames.count - 1, Int(prog * Double(boomFrames.count)))
+                            let img = boomFrames[fIdx]
+                            let w = img.size.width * ex.scale
+                            let h = img.size.height * ex.scale
+                            let resolved = scene.resolve(Image(uiImage: img))
+                            scene.draw(resolved, in: CGRect(x: ex.x - w * 0.5, y: ex.y - h * 0.72, width: w, height: h))
+                        }
                     }
                 }
             }
@@ -513,38 +587,35 @@ private struct BrickFloorAndEntitiesCanvas: View {
 
         context.fill(
             Path(CGRect(x: 0.0, y: floorY, width: visibleW, height: floorH)),
-            with: .color(Color(red: 18.0 / 255.0, green: 23.0 / 255.0, blue: 40.0 / 255.0))
+            with: .color(Color(red: 22.0 / 255.0, green: 28.0 / 255.0, blue: 42.0 / 255.0))
         )
 
-        if let tile0 = store.mapTile(index: 0),
-           let tile1 = store.mapTile(index: 1),
-           let topTile = store.mapTile(index: 2) {
-            let r0 = context.resolve(Image(uiImage: tile0))
-            let r1 = context.resolve(Image(uiImage: tile1))
-            let rTop = context.resolve(Image(uiImage: topTile))
+        // Chuẩn map_t1.png gốc:
+        // - Hàng 0 dùng tile 0 (có sẵn viền sàn mặt trên nguyên bản, không bị bóp méo)
+        // - Hàng 1..N dùng tile 1 (gạch thép xám xanh đồng nhất phía dưới, không bị caro loang lổ)
+        if let topSurfaceTile = store.mapTile(index: 0),
+           let bodyWallTile = store.mapTile(index: 1) {
+            let rTop = context.resolve(Image(uiImage: topSurfaceTile))
+            let rBody = context.resolve(Image(uiImage: bodyWallTile))
 
             for row in 0..<rowCount {
                 let ty = floorY + CGFloat(row) * tile
+                let chosen = (row == 0) ? rTop : rBody
                 for col in startCol...endCol {
                     let tx = CGFloat(col) * tile - viewMinX
-                    let rect = CGRect(x: tx, y: ty, width: tile + 0.4, height: tile + 0.4)
-                    if row == 0 {
-                        context.draw(rTop, in: CGRect(x: tx, y: ty, width: tile + 0.4, height: 6.5))
-                        context.draw(r0, in: CGRect(x: tx, y: ty + 5.5, width: tile + 0.4, height: tile - 5.0))
-                    } else {
-                        let pick = ((col + row) & 1) == 0 ? r0 : r1
-                        context.draw(pick, in: rect)
-                    }
+                    let rect = CGRect(x: tx, y: ty, width: tile + 0.5, height: tile + 0.5)
+                    context.draw(chosen, in: rect)
                 }
             }
 
+            // Phủ bóng dịu dần xuống đáy màn hình để nổi bật cụm nút điều khiển
             let shade = Gradient(colors: [
                 Color.clear,
-                Color(red: 10.0 / 255.0, green: 14.0 / 255.0, blue: 26.0 / 255.0).opacity(0.45)
+                Color(red: 8.0 / 255.0, green: 12.0 / 255.0, blue: 22.0 / 255.0).opacity(0.42)
             ])
             context.fill(
-                Path(CGRect(x: 0.0, y: floorY + tile * 1.2, width: visibleW, height: floorH)),
-                with: .linearGradient(shade, startPoint: CGPoint(x: 0, y: floorY + tile * 1.2), endPoint: CGPoint(x: 0, y: totalH))
+                Path(CGRect(x: 0.0, y: floorY + tile * 1.1, width: visibleW, height: floorH)),
+                with: .linearGradient(shade, startPoint: CGPoint(x: 0, y: floorY + tile * 1.1), endPoint: CGPoint(x: 0, y: totalH))
             )
             return
         }
@@ -671,7 +742,7 @@ private struct ArmyBrickDirectionButtons: View {
     }
 }
 
-// MARK: - Nút Tròn Vàng Cam Góc Dưới Phải (Ngắm & Bắn Tập Trên Sảnh)
+// MARK: - Nút Tròn Vàng Cam Góc Dưới Phải (Ngắm & Bắn Nổ Thật Trên Sảnh)
 private struct ArmyBrickRoundActionButton: View {
     let scale: CGFloat
     let onTap: () -> Void

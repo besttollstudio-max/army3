@@ -45,6 +45,7 @@ enum ArmySelectWardrobeTab: String, CaseIterable, Identifiable {
     case leg = "Quần"
     case hat = "Nón"
     case bag = "Balo"
+    case aura = "Hào quang"
 
     var id: String { rawValue }
 }
@@ -189,13 +190,13 @@ struct ArmyOptionSelectorButton: View {
 
                     HStack(spacing: 3.0 * scale) {
                         Text(title)
-                            .font(.system(size: 9.8 * scale, weight: .bold, design: .rounded))
+                            .font(.system(size: 9.6 * scale, weight: .bold, design: .rounded))
                             .foregroundColor(ArmyUIPalette.darkText)
                             .lineLimit(1)
-                            .minimumScaleFactor(0.72)
+                            .minimumScaleFactor(0.70)
 
                         Text(badgeText)
-                            .font(.system(size: 7.8 * scale, weight: .heavy, design: .monospaced))
+                            .font(.system(size: 7.5 * scale, weight: .heavy, design: .monospaced))
                             .foregroundColor(ArmyUIPalette.darkText.opacity(0.75))
                             .lineLimit(1)
                     }
@@ -263,11 +264,11 @@ struct ArmyMiniPillButton: View {
                 RoundedRectangle(cornerRadius: corner, style: .continuous)
                     .stroke(isLit ? ArmyUIPalette.orangeBtnBorder : ArmyUIPalette.panelOuterBorder, lineWidth: 1.3 * scale)
                 Text(title)
-                    .font(.system(size: 8.5 * scale, weight: .heavy, design: .rounded))
+                    .font(.system(size: 8.4 * scale, weight: .heavy, design: .rounded))
                     .foregroundColor(ArmyUIPalette.darkText)
                     .lineLimit(1)
                     .minimumScaleFactor(0.70)
-                    .padding(.horizontal, 4.0 * scale)
+                    .padding(.horizontal, 4.5 * scale)
             }
             .frame(height: 18.5 * scale)
         }
@@ -350,7 +351,7 @@ struct ArmyStatItemView: View {
     }
 }
 
-// MARK: - Main Character Selection Overlay (19 Súng + 7 Tóc/Đầu + 25 Bộ Giáp + Mix Đồ Rời + Kho Đồ Trực Quan)
+// MARK: - Main Character Selection Overlay (95 Súng + 70 Tóc/Đầu + 25 Bộ Giáp + Hào Quang Thật)
 struct CharacterSelectOverlay: View {
     var onStart: (String, ArmyCharacterLoadout) -> Void = { _, _ in }
 
@@ -406,8 +407,9 @@ struct CharacterSelectOverlay: View {
     private func stepHair(_ delta: Int) {
         guard let r = rig, !r.hairs.isEmpty else { return }
         let next = (currentHairIndex + delta + r.hairs.count) % r.hairs.count
-        loadout.hairPartId = r.hairs[next].partId
-        if next >= 5 { loadout.hatPartId = -1 }
+        let picked = r.hairs[next]
+        loadout.hairPartId = picked.partId
+        if picked.isFullHead || picked.partId >= 100 { loadout.hatPartId = -1 }
         activeRow = 0
     }
 
@@ -458,19 +460,27 @@ struct CharacterSelectOverlay: View {
         }
     }
 
+    private func cycleAura() {
+        let all = ArmyAuraKind.allCases
+        let idx = all.firstIndex(of: loadout.aura) ?? 0
+        loadout.aura = all[(idx + 1) % all.count]
+    }
+
     private func randomizeLoadout() {
         guard let r = rig, !r.hairs.isEmpty, !r.armorSets.isEmpty, !r.weapons.isEmpty else { return }
         let randHair = r.hairs[Int.random(in: 0..<r.hairs.count)]
         let randSet = r.armorSets[Int.random(in: 0..<r.armorSets.count)]
         let randWeapon = r.weapons[Int.random(in: 0..<r.weapons.count)]
-        let useHat = randHair.partId < 100 && Bool.random()
+        let useHat = !randHair.isFullHead && randHair.partId < 100 && Bool.random()
+        let randAura = ArmyAuraKind.allCases.randomElement() ?? .none
         loadout = ArmyCharacterLoadout(
             hairPartId: randHair.partId,
             bodyPartId: randSet.body,
             legPartId: randSet.leg,
             hatPartId: useHat ? randSet.hat : -1,
             bagPartId: Bool.random() ? randSet.bag : -1,
-            weaponPartId: randWeapon.partId
+            weaponPartId: randWeapon.partId,
+            aura: randAura
         )
     }
 
@@ -483,8 +493,8 @@ struct CharacterSelectOverlay: View {
     var body: some View {
         GeometryReader { proxy in
             let s = min(max(proxy.size.height / 390.0, 0.78), 1.30)
-            let panelWidth: CGFloat = 256.0 * s
-            let drawerWidth: CGFloat = 228.0 * s
+            let panelWidth: CGFloat = 258.0 * s
+            let drawerWidth: CGFloat = 248.0 * s
             let topLead = max(proxy.safeAreaInsets.leading + 10.0, 42.0 * s)
             let topTrail = max(proxy.safeAreaInsets.trailing + 10.0, 26.0 * s)
 
@@ -496,7 +506,7 @@ struct CharacterSelectOverlay: View {
                 selectTopBar(scale: s, topLead: topLead, topTrail: topTrail)
 
                 VStack {
-                    Text("60 FPS · ARMY 3 GỐC v3.3")
+                    Text("60 FPS · FULL SHOP v4.0")
                         .font(.system(size: 8.8 * s, weight: .bold, design: .monospaced))
                         .foregroundColor(Color.white.opacity(0.92))
                         .shadow(color: Color.black.opacity(0.75), radius: 2.0, x: 0.0, y: 1.0)
@@ -527,7 +537,7 @@ struct CharacterSelectOverlay: View {
                             selectedTab: $wardrobeTab,
                             scale: s
                         )
-                        .frame(width: drawerWidth, height: 245.0 * s)
+                        .frame(width: drawerWidth, height: 256.0 * s)
                         .transition(.move(edge: .trailing).combined(with: .opacity))
                     }
                 }
@@ -541,6 +551,8 @@ struct CharacterSelectOverlay: View {
 
     @ViewBuilder
     private func selectTopBar(scale s: CGFloat, topLead: CGFloat, topTrail: CGFloat) -> some View {
+        let gunCount = rig?.weapons.count ?? 95
+        let hairCount = rig?.hairs.count ?? 70
         VStack {
             HStack {
                 Button(action: {
@@ -563,8 +575,8 @@ struct CharacterSelectOverlay: View {
                         showWardrobeDrawer.toggle()
                     }
                 }) {
-                    Text(showWardrobeDrawer ? "Thu gọn kho" : "Kho đồ (19 súng+)")
-                        .font(.system(size: 9.5 * s, weight: .heavy, design: .rounded))
+                    Text(showWardrobeDrawer ? "Thu gọn kho" : "Full Kho (\(gunCount) súng · \(hairCount) tóc)")
+                        .font(.system(size: 9.2 * s, weight: .heavy, design: .rounded))
                         .foregroundColor(ArmyUIPalette.darkText)
                         .padding(.horizontal, 10.0 * s)
                         .frame(height: 25.0 * s)
@@ -677,7 +689,7 @@ struct CharacterSelectOverlay: View {
     private func selectPreviewColumn(scale s: CGFloat, bullets: Int) -> some View {
         VStack(spacing: 3.0 * s) {
             Text("Đạn: \(bullets) · \(poseMode.rawValue)")
-                .font(.system(size: 8.5 * s, weight: .heavy, design: .rounded))
+                .font(.system(size: 8.3 * s, weight: .heavy, design: .rounded))
                 .foregroundColor(ArmyUIPalette.darkText)
                 .lineLimit(1)
 
@@ -701,7 +713,7 @@ struct CharacterSelectOverlay: View {
                     .padding(3.0 * s)
 
                 ArmyCharacterPreviewView(loadout: loadout, facingRight: facingRight, poseMode: poseMode)
-                    .padding(3.0 * s)
+                    .padding(2.5 * s)
                     .clipShape(RoundedRectangle(cornerRadius: 6.0 * s, style: .continuous))
 
                 RoundedRectangle(cornerRadius: 6.0 * s, style: .continuous)
@@ -710,7 +722,7 @@ struct CharacterSelectOverlay: View {
                     .clipShape(RoundedRectangle(cornerRadius: 6.0 * s, style: .continuous))
                     .padding(3.0 * s)
             }
-            .frame(width: 74.0 * s, height: 74.0 * s)
+            .frame(width: 76.0 * s, height: 76.0 * s)
             .onTapGesture {
                 let impact = UIImpactFeedbackGenerator(style: .light)
                 impact.impactOccurred()
@@ -725,15 +737,15 @@ struct CharacterSelectOverlay: View {
                     randomizeLoadout()
                 }
             }
-            .frame(width: 74.0 * s)
+            .frame(width: 76.0 * s)
         }
     }
 
     @ViewBuilder
     private func selectButtonsColumn(scale s: CGFloat) -> some View {
-        let totalHairs = rig?.hairs.count ?? 7
+        let totalHairs = rig?.hairs.count ?? 70
         let totalArmors = rig?.armorSets.count ?? 25
-        let totalWeapons = rig?.weapons.count ?? 19
+        let totalWeapons = rig?.weapons.count ?? 95
 
         VStack(spacing: 4.5 * s) {
             ArmyOptionSelectorButton(
@@ -766,13 +778,13 @@ struct CharacterSelectOverlay: View {
                 stepWeapon(delta)
             }
 
-            HStack(spacing: 3.5 * s) {
-                ArmyMiniPillButton(title: "Cấp +", isLit: false, scale: s) {
+            HStack(spacing: 3.0 * s) {
+                ArmyMiniPillButton(title: "Cấp+", isLit: false, scale: s) {
                     isNameFocused = false
                     stepArmorTier()
                 }
                 ArmyMiniPillButton(
-                    title: loadout.hatPartId >= 0 ? "Nón ✓" : "Nón",
+                    title: loadout.hatPartId >= 0 ? "Nón✓" : "Nón",
                     isLit: loadout.hatPartId >= 0,
                     scale: s
                 ) {
@@ -780,12 +792,20 @@ struct CharacterSelectOverlay: View {
                     toggleHat()
                 }
                 ArmyMiniPillButton(
-                    title: loadout.bagPartId >= 0 ? "Balo ✓" : "Balo",
+                    title: loadout.bagPartId >= 0 ? "Balo✓" : "Balo",
                     isLit: loadout.bagPartId >= 0,
                     scale: s
                 ) {
                     isNameFocused = false
                     toggleBag()
+                }
+                ArmyMiniPillButton(
+                    title: "Aura:\(loadout.aura.shortLabel)",
+                    isLit: loadout.aura != .none,
+                    scale: s
+                ) {
+                    isNameFocused = false
+                    cycleAura()
                 }
             }
         }
@@ -809,14 +829,23 @@ struct CharacterSelectOverlay: View {
     }
 }
 
-// MARK: - Kho Đồ Mở Rộng Ngay Trên Màn Chọn Nhân Vật
+// MARK: - Kho Đồ Mở Rộng Ngay Trên Màn Chọn Nhân Vật (Có Lọc Danh Mục Súng & Tóc)
 private struct CharacterWardrobeDrawerView: View {
     @Binding var loadout: ArmyCharacterLoadout
     @Binding var selectedTab: ArmySelectWardrobeTab
     let scale: CGFloat
 
+    @State private var weaponFilter: String = "Tất cả"
+    @State private var hairFilter: String = "Tất cả"
+
     private var store: ArmyCharacterAssetStore { ArmyCharacterAssetStore.shared }
     private var rig: ArmyOriginalRigData? { store.rig }
+
+    private let weaponCategories: [String] = [
+        "Tất cả", "Chống tăng", "Súng trường", "Tiểu liên", "Súng chuối",
+        "Hoa cải", "Súng cối", "Súng gà", "Apache", "Boomerang", "Lazer"
+    ]
+    private let hairCategories: [String] = ["Tất cả", "Cơ bản", "Anime/Hero", "Thời trang"]
 
     var body: some View {
         let corner = 11.0 * scale
@@ -834,113 +863,193 @@ private struct CharacterWardrobeDrawerView: View {
                 .stroke(ArmyUIPalette.panelInnerBevel.opacity(0.88), lineWidth: 1.6 * scale)
                 .padding(1.8 * scale)
 
-            VStack(spacing: 5.5 * scale) {
+            VStack(spacing: 4.5 * scale) {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 3.5 * scale) {
                         ForEach(ArmySelectWardrobeTab.allCases) { tab in
-                            ArmyMiniPillButton(
-                                title: tab.rawValue,
-                                isLit: selectedTab == tab,
-                                scale: scale
-                            ) {
+                            ArmyMiniPillButton(title: tab.rawValue, isLit: selectedTab == tab, scale: scale) {
                                 selectedTab = tab
                             }
                         }
                     }
                 }
 
-                ScrollView(.vertical, showsIndicators: true) {
-                    LazyVGrid(
-                        columns: [
-                            GridItem(.flexible(), spacing: 4.5 * scale),
-                            GridItem(.flexible(), spacing: 4.5 * scale)
-                        ],
-                        spacing: 4.5 * scale
-                    ) {
-                        switch selectedTab {
-                        case .weapon:
-                            ForEach(rig?.weapons ?? []) { w in
-                                wardrobeCell(
-                                    title: w.name,
-                                    sub: "ATK \(w.dmg) · \(w.bullets)đ",
-                                    partId: w.partId,
-                                    isSelected: loadout.weaponPartId == w.partId
-                                ) {
-                                    loadout.weaponPartId = w.partId
-                                }
-                            }
-
-                        case .hair:
-                            ForEach(rig?.hairs ?? []) { h in
-                                wardrobeCell(
-                                    title: h.name,
-                                    sub: h.partId >= 100 ? "Đặc biệt" : "Cơ bản",
-                                    partId: h.partId,
-                                    isSelected: loadout.hairPartId == h.partId
-                                ) {
-                                    loadout.hairPartId = h.partId
-                                    if h.partId >= 100 { loadout.hatPartId = -1 }
-                                }
-                            }
-
-                        case .body:
-                            ForEach(rig?.armorSets ?? []) { a in
-                                wardrobeCell(
-                                    title: "Áo \(a.name)",
-                                    sub: "HP \(a.hp) · Giáp \(a.def)",
-                                    partId: a.body,
-                                    isSelected: loadout.bodyPartId == a.body
-                                ) {
-                                    loadout.bodyPartId = a.body
-                                }
-                            }
-
-                        case .leg:
-                            ForEach(rig?.armorSets ?? []) { a in
-                                wardrobeCell(
-                                    title: "Quần \(a.name)",
-                                    sub: "\(a.line) Cấp \(a.tier)",
-                                    partId: a.leg,
-                                    isSelected: loadout.legPartId == a.leg
-                                ) {
-                                    loadout.legPartId = a.leg
-                                }
-                            }
-
-                        case .hat:
-                            ForEach(store.allHatChoices()) { h in
-                                wardrobeCell(
-                                    title: h.name,
-                                    sub: h.partId < 0 ? "Lộ tóc" : "Nón giáp",
-                                    partId: h.partId,
-                                    isSelected: loadout.hatPartId == h.partId
-                                ) {
-                                    loadout.hatPartId = h.partId
-                                }
-                            }
-
-                        case .bag:
-                            ForEach(store.allBagChoices()) { b in
-                                wardrobeCell(
-                                    title: b.name,
-                                    sub: b.partId < 0 ? "Gọn nhẹ" : "Phụ kiện",
-                                    partId: b.partId,
-                                    isSelected: loadout.bagPartId == b.partId
-                                ) {
-                                    loadout.bagPartId = b.partId
+                if selectedTab == .weapon {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 3.0 * scale) {
+                            ForEach(weaponCategories, id: \.self) { cat in
+                                ArmyMiniPillButton(title: cat, isLit: weaponFilter == cat, scale: scale * 0.90) {
+                                    weaponFilter = cat
                                 }
                             }
                         }
                     }
-                    .padding(.vertical, 2.0 * scale)
+                } else if selectedTab == .hair {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 3.0 * scale) {
+                            ForEach(hairCategories, id: \.self) { cat in
+                                ArmyMiniPillButton(title: cat, isLit: hairFilter == cat, scale: scale * 0.90) {
+                                    hairFilter = cat
+                                }
+                            }
+                        }
+                    }
                 }
+
+                drawerItemGrid
             }
-            .padding(8.5 * scale)
+            .padding(8.0 * scale)
 
             RoundedRectangle(cornerRadius: corner, style: .continuous)
                 .stroke(ArmyUIPalette.panelOuterBorder, lineWidth: 2.0 * scale)
         }
         .shadow(color: Color.black.opacity(0.42), radius: 7.0 * scale, x: 0.0, y: 4.0 * scale)
+    }
+
+    @ViewBuilder
+    private var drawerItemGrid: some View {
+        ScrollView(.vertical, showsIndicators: true) {
+            LazyVGrid(
+                columns: [
+                    GridItem(.flexible(), spacing: 4.5 * scale),
+                    GridItem(.flexible(), spacing: 4.5 * scale)
+                ],
+                spacing: 4.5 * scale
+            ) {
+                switch selectedTab {
+                case .weapon:
+                    let list = (rig?.weapons ?? []).filter { weaponFilter == "Tất cả" || $0.category == weaponFilter }
+                    ForEach(list) { w in
+                        wardrobeCell(
+                            title: w.name,
+                            sub: "ATK \(w.dmg) · \(w.bullets)đ",
+                            partId: w.partId,
+                            isSelected: loadout.weaponPartId == w.partId
+                        ) {
+                            loadout.weaponPartId = w.partId
+                        }
+                    }
+
+                case .hair:
+                    let list = (rig?.hairs ?? []).filter { hairFilter == "Tất cả" || $0.category == hairFilter }
+                    ForEach(list) { h in
+                        wardrobeCell(
+                            title: h.name,
+                            sub: h.category,
+                            partId: h.partId,
+                            isSelected: loadout.hairPartId == h.partId
+                        ) {
+                            loadout.hairPartId = h.partId
+                            if h.isFullHead || h.partId >= 100 { loadout.hatPartId = -1 }
+                        }
+                    }
+
+                case .body:
+                    ForEach(rig?.armorSets ?? []) { a in
+                        wardrobeCell(
+                            title: "Áo \(a.name)",
+                            sub: "HP \(a.hp) · Giáp \(a.def)",
+                            partId: a.body,
+                            isSelected: loadout.bodyPartId == a.body
+                        ) {
+                            loadout.bodyPartId = a.body
+                        }
+                    }
+
+                case .leg:
+                    ForEach(rig?.armorSets ?? []) { a in
+                        wardrobeCell(
+                            title: "Quần \(a.name)",
+                            sub: "\(a.line) Cấp \(a.tier)",
+                            partId: a.leg,
+                            isSelected: loadout.legPartId == a.leg
+                        ) {
+                            loadout.legPartId = a.leg
+                        }
+                    }
+
+                case .hat:
+                    ForEach(store.allHatChoices()) { h in
+                        wardrobeCell(
+                            title: h.name,
+                            sub: h.partId < 0 ? "Lộ tóc" : "Nón giáp",
+                            partId: h.partId,
+                            isSelected: loadout.hatPartId == h.partId
+                        ) {
+                            loadout.hatPartId = h.partId
+                        }
+                    }
+
+                case .bag:
+                    ForEach(store.allBagChoices()) { b in
+                        wardrobeCell(
+                            title: b.name,
+                            sub: b.partId < 0 ? "Gọn nhẹ" : "Phụ kiện",
+                            partId: b.partId,
+                            isSelected: loadout.bagPartId == b.partId
+                        ) {
+                            loadout.bagPartId = b.partId
+                        }
+                    }
+
+                case .aura:
+                    ForEach(ArmyAuraKind.allCases) { aura in
+                        auraCell(aura: aura, isSelected: loadout.aura == aura) {
+                            loadout.aura = aura
+                        }
+                    }
+                }
+            }
+            .padding(.vertical, 2.0 * scale)
+        }
+    }
+
+    private func auraCell(aura: ArmyAuraKind, isSelected: Bool, onTap: @escaping () -> Void) -> some View {
+        Button(action: {
+            let impact = UIImpactFeedbackGenerator(style: .light)
+            impact.impactOccurred()
+            onTap()
+        }) {
+            HStack(spacing: 4.5 * scale) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 5.0 * scale, style: .continuous)
+                        .fill(ArmyUIPalette.tealEdge.opacity(0.90))
+                    if let sao = store.effectFrames(named: "eff_sao.png", frameCount: 3).first, aura != .none {
+                        Image(uiImage: sao)
+                            .resizable()
+                            .scaledToFit()
+                            .padding(2.0 * scale)
+                    } else {
+                        Text("—")
+                            .font(.system(size: 10.0 * scale, weight: .bold))
+                            .foregroundColor(.white.opacity(0.8))
+                    }
+                }
+                .frame(width: 24.0 * scale, height: 24.0 * scale)
+
+                VStack(alignment: .leading, spacing: 1.0 * scale) {
+                    Text(aura.rawValue)
+                        .font(.system(size: 8.2 * scale, weight: .heavy, design: .rounded))
+                        .foregroundColor(ArmyUIPalette.darkText)
+                        .lineLimit(1)
+                    Text(aura.bonusSummary)
+                        .font(.system(size: 6.8 * scale, weight: .semibold, design: .rounded))
+                        .foregroundColor(ArmyUIPalette.placeholderText)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0.0)
+            }
+            .padding(4.5 * scale)
+            .background(
+                RoundedRectangle(cornerRadius: 7.0 * scale, style: .continuous)
+                    .fill(isSelected ? ArmyUIPalette.orangePressedBottom.opacity(0.92) : ArmyUIPalette.goldBtnTop.opacity(0.85))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 7.0 * scale, style: .continuous)
+                    .stroke(isSelected ? ArmyUIPalette.orangeBtnBorder : ArmyUIPalette.panelOuterBorder.opacity(0.75), lineWidth: isSelected ? 1.6 * scale : 1.0 * scale)
+            )
+        }
+        .buttonStyle(.plain)
     }
 
     private func wardrobeCell(
@@ -987,11 +1096,7 @@ private struct CharacterWardrobeDrawerView: View {
             .padding(4.0 * scale)
             .background(
                 RoundedRectangle(cornerRadius: 7.0 * scale, style: .continuous)
-                    .fill(
-                        isSelected
-                            ? ArmyUIPalette.orangePressedBottom.opacity(0.92)
-                            : ArmyUIPalette.goldBtnTop.opacity(0.85)
-                    )
+                    .fill(isSelected ? ArmyUIPalette.orangePressedBottom.opacity(0.92) : ArmyUIPalette.goldBtnTop.opacity(0.85))
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 7.0 * scale, style: .continuous)

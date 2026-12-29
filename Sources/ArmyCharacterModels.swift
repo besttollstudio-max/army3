@@ -2,7 +2,7 @@ import Foundation
 import UIKit
 import CoreGraphics
 
-// MARK: - Original Mobi Army 3 JSON Data Models (GameLogic.dll + dataPart + dataImage + dataItem + dataMap + dataLevel)
+// MARK: - Original Mobi Army 3 Full-Shop JSON Models (Big0..Big7 + dataPart + dataImage + dataItem + dataMap + dataLevel)
 
 struct ArmyHairOption: Codable, Identifiable, Equatable {
     let id: Int
@@ -10,6 +10,8 @@ struct ArmyHairOption: Codable, Identifiable, Equatable {
     let short: String
     let partId: Int
     let price: Int
+    let isFullHead: Bool
+    let category: String
 }
 
 struct ArmyArmorSetOption: Codable, Identifiable, Equatable {
@@ -45,6 +47,17 @@ struct ArmyWeaponOption: Codable, Identifiable, Equatable {
     let reload: Int
     let bullets: Int
     let price: Int
+    let fullAngles: Bool
+}
+
+struct ArmyShopSupplyOption: Codable, Identifiable, Equatable {
+    let id: String
+    let name: String
+    let desc: String
+    let category: String
+    let iconId: Int
+    let priceGold: Int
+    let priceGems: Int
 }
 
 struct ArmyMapOption: Codable, Identifiable, Equatable {
@@ -62,30 +75,67 @@ struct ArmyRankOption: Codable, Identifiable, Equatable {
 
 struct ArmyPartDef: Codable {
     let type: Int
-    /// Mỗi phần tử: [iconId, p_dx_x1, p_dy_x1] từ dataPart gốc
+    /// [iconId (-1 nếu thiếu góc cần xoay từ pi[0]), p_dx_x1, p_dy_x1]
     let pi: [[Int]]
 }
 
 struct ArmyOriginalRigData: Codable {
     let version: String
     let zoom: Int
+    let sheetCount: Int
     let baldHeadPartId: Int
-    /// CharInfo[30][7][3] trích nguyên bản từ $ias::$Tvd: [piIdx, c_dx_x1, c_dy_x1]
     let charInfo: [[[Int]]]
-    /// dataImage[iconId] = [bigId, x1, y1, w1, h1] (Big0..Big5)
     let images: [String: [Int]]
-    /// dataPart[partId] = { type, pi }
     let parts: [String: ArmyPartDef]
     let hairs: [ArmyHairOption]
     let armorSets: [ArmyArmorSetOption]
     let specialHats: [ArmySpecialAccessoryOption]
     let specialBags: [ArmySpecialAccessoryOption]
     let weapons: [ArmyWeaponOption]
+    let shopSupplies: [ArmyShopSupplyOption]
     let maps: [ArmyMapOption]
     let ranks: [ArmyRankOption]
 }
 
-// MARK: - Modular 6-Slot Equipment Loadout (Hỗ trợ chọn bộ nhanh + phối rời từng khe độc lập)
+// MARK: - Character Aura Effects (100% Real Decrypted x4/eff/setaura_*)
+
+enum ArmyAuraKind: String, CaseIterable, Identifiable, Codable, Equatable {
+    case none = "Không"
+    case pad = "Bệ Năng Lượng"
+    case neon = "Hào Quang Neon"
+    case halo = "Hào Quang Halo"
+
+    var id: String { rawValue }
+
+    var shortLabel: String {
+        switch self {
+        case .none: return "Tắt"
+        case .pad: return "Pad"
+        case .neon: return "Neon"
+        case .halo: return "Halo"
+        }
+    }
+
+    var priceGems: Int {
+        switch self {
+        case .none: return 0
+        case .pad: return 40
+        case .neon: return 80
+        case .halo: return 120
+        }
+    }
+
+    var bonusSummary: String {
+        switch self {
+        case .none: return "Không có hào quang"
+        case .pad: return "+50 HP · Bệ sáng chân"
+        case .neon: return "+120 HP · +15 ATK"
+        case .halo: return "+200 HP · +25 ATK · +10 Giáp"
+        }
+    }
+}
+
+// MARK: - Modular Equipment Loadout (6 Khe Đồ + Hào Quang)
 
 struct ArmyCharacterLoadout: Equatable {
     var hairPartId: Int
@@ -94,14 +144,16 @@ struct ArmyCharacterLoadout: Equatable {
     var hatPartId: Int       // -1 = không đội nón
     var bagPartId: Int       // -1 = không đeo balo
     var weaponPartId: Int    // -1 = tay không
+    var aura: ArmyAuraKind = .none
 
     static let defaultStarter = ArmyCharacterLoadout(
         hairPartId: 16,      // Tóc lá cây
         bodyPartId: 8,       // Áo SWAT I
         legPartId: 7,        // Quần SWAT I
-        hatPartId: -1,       // Chưa đội nón
+        hatPartId: -1,
         bagPartId: 10,       // Balo SWAT I
-        weaponPartId: 57     // AT4
+        weaponPartId: 57,    // AT4
+        aura: .none
     )
 
     mutating func applyArmorSet(_ set: ArmyArmorSetOption, keepHatState: Bool = true, keepBagState: Bool = true) {
@@ -140,9 +192,19 @@ struct ArmyCharacterLoadout: Equatable {
         let bagBonus = bagPartId >= 0 ? 10 : 0
         let weapon = rig.weapons.first(where: { $0.partId == weaponPartId })
 
-        let baseHP = ((bodySet?.hp ?? 400) + (legSet?.hp ?? 400)) / 2 + hatBonus * 3
-        let baseDef = ((bodySet?.def ?? 0) + (legSet?.def ?? 0)) / 2 + (hatPartId >= 0 ? 8 : 0)
-        let baseAtk = (weapon?.dmg ?? 0) + ((bodySet?.atk ?? 0) + (legSet?.atk ?? 0)) / 2
+        let auraHP: Int
+        let auraAtk: Int
+        let auraDef: Int
+        switch aura {
+        case .none: auraHP = 0; auraAtk = 0; auraDef = 0
+        case .pad: auraHP = 50; auraAtk = 0; auraDef = 0
+        case .neon: auraHP = 120; auraAtk = 15; auraDef = 0
+        case .halo: auraHP = 200; auraAtk = 25; auraDef = 10
+        }
+
+        let baseHP = ((bodySet?.hp ?? 400) + (legSet?.hp ?? 400)) / 2 + hatBonus * 3 + auraHP
+        let baseDef = ((bodySet?.def ?? 0) + (legSet?.def ?? 0)) / 2 + (hatPartId >= 0 ? 8 : 0) + auraDef
+        let baseAtk = (weapon?.dmg ?? 0) + ((bodySet?.atk ?? 0) + (legSet?.atk ?? 0)) / 2 + auraAtk
         let baseLuck = ((bodySet?.luck ?? 0) + (legSet?.luck ?? 0)) / 2 + bagBonus
         let baseTeam = ((bodySet?.team ?? 0) + (legSet?.team ?? 0)) / 2
 
@@ -179,7 +241,7 @@ struct ArmyGemBonus: Equatable {
     static let zero = ArmyGemBonus()
 }
 
-// MARK: - Socket / Gem / Mission Models for Real Lobby NPC Features
+// MARK: - Socket / Gem / Mission / Chest Models
 
 enum ArmyEquipSlotKind: String, CaseIterable, Identifiable {
     case weapon = "Vũ khí"
@@ -222,7 +284,7 @@ enum ArmyGemType: String, CaseIterable, Identifiable {
 }
 
 struct ArmySlotSocketState: Equatable {
-    var unlockedSockets: Int = 0   // 0..4
+    var unlockedSockets: Int = 0
     var gems: [ArmyGemType] = []
 }
 
@@ -242,7 +304,6 @@ struct ArmyDailyMission: Identifiable, Equatable {
     }
 }
 
-
 struct ArmyChestReward: Equatable {
     let title: String
     let partId: Int
@@ -254,9 +315,12 @@ struct ArmyResolvedSpriteLayer {
     let image: UIImage
     let dx: CGFloat
     let dy: CGFloat
+    let rotationDeg: CGFloat
+    let pivotX: CGFloat
+    let pivotY: CGFloat
 }
 
-// MARK: - Unified Sheet Cropper (Big0..Big5) + Real NPCs (npc_0..npc_6) + Lobby Map Store
+// MARK: - Unified Sheet Cropper (Big0..Big7) + Real Effects + Lobby & NPC Store
 
 final class ArmyCharacterAssetStore {
     static let shared = ArmyCharacterAssetStore()
@@ -265,6 +329,8 @@ final class ArmyCharacterAssetStore {
     private let bigSheets: [CGImage?]
     private var iconCache: [Int: UIImage] = [:]
     private var lobbyCache: [String: UIImage] = [:]
+    private var effectSingleCache: [String: UIImage] = [:]
+    private var effectFramesCache: [String: [UIImage]] = [:]
     private var mapT1Tiles: [UIImage] = []
     private let lock = NSLock()
 
@@ -276,8 +342,9 @@ final class ArmyCharacterAssetStore {
         }
         self.rig = loadedRig
 
+        let count = loadedRig?.sheetCount ?? 8
         var sheets: [CGImage?] = []
-        for idx in 0..<6 {
+        for idx in 0..<count {
             if let url = Self.resourceURL(subpath: "GameData/sheets/Big\(idx).png"),
                let ui = UIImage(contentsOfFile: url.path),
                let cg = ui.cgImage {
@@ -292,9 +359,9 @@ final class ArmyCharacterAssetStore {
            let ui = UIImage(contentsOfFile: url.path),
            let cg = ui.cgImage {
             let tileSize = cg.width
-            let count = cg.height / max(1, tileSize)
+            let tCount = cg.height / max(1, tileSize)
             var tiles: [UIImage] = []
-            for i in 0..<count {
+            for i in 0..<tCount {
                 let rect = CGRect(x: 0, y: i * tileSize, width: tileSize, height: tileSize)
                 if let sub = cg.cropping(to: rect) {
                     tiles.append(UIImage(cgImage: sub, scale: 1.0, orientation: .up))
@@ -337,12 +404,67 @@ final class ArmyCharacterAssetStore {
         return img
     }
 
+    func effectImage(named filename: String) -> UIImage? {
+        lock.lock()
+        if let cached = effectSingleCache[filename] {
+            lock.unlock()
+            return cached
+        }
+        lock.unlock()
+
+        guard let url = Self.resourceURL(subpath: "GameData/effects/\(filename)"),
+              let img = UIImage(contentsOfFile: url.path) else {
+            return nil
+        }
+
+        lock.lock()
+        effectSingleCache[filename] = img
+        lock.unlock()
+        return img
+    }
+
+    /// Cắt chuỗi frame dọc từ ảnh hiệu ứng gốc (setaura_halo 16f, setaura_neon 16f, eff_no 5f, eff_smoke 4f, eff_sao 3f)
+    func effectFrames(named filename: String, frameCount: Int) -> [UIImage] {
+        let key = "\(filename)_\(frameCount)"
+        lock.lock()
+        if let cached = effectFramesCache[key] {
+            lock.unlock()
+            return cached
+        }
+        lock.unlock()
+
+        guard let img = effectImage(named: filename),
+              let cg = img.cgImage,
+              frameCount > 0 else {
+            return []
+        }
+
+        let fw = cg.width
+        let fh = cg.height / frameCount
+        guard fw > 0, fh > 0 else { return [] }
+
+        var frames: [UIImage] = []
+        frames.reserveCapacity(frameCount)
+        for i in 0..<frameCount {
+            let rect = CGRect(x: 0, y: i * fh, width: fw, height: fh)
+            if let sub = cg.cropping(to: rect) {
+                frames.append(UIImage(cgImage: sub, scale: 1.0, orientation: .up))
+            }
+        }
+
+        lock.lock()
+        effectFramesCache[key] = frames
+        lock.unlock()
+        return frames
+    }
+
     func mapTile(index: Int) -> UIImage? {
         guard index >= 0 && index < mapT1Tiles.count else { return nil }
         return mapT1Tiles[index]
     }
 
     func spriteImage(forIconId iconId: Int) -> UIImage? {
+        guard iconId >= 0 else { return nil }
         lock.lock()
         if let cached = iconCache[iconId] {
             lock.unlock()
@@ -380,19 +502,20 @@ final class ArmyCharacterAssetStore {
         return img
     }
 
-    /// Ảnh thu nhỏ (preview icon) cho 1 partId bất kỳ trong Big0..Big5 để hiển thị ở Kho đồ & Shop NPC.
     func thumbnailImage(forPartId partId: Int) -> UIImage? {
         guard partId >= 0,
               let rig = rig,
-              let part = rig.parts[String(partId)],
-              let first = part.pi.first,
-              !first.isEmpty else {
+              let part = rig.parts[String(partId)] else {
             return nil
         }
-        return spriteImage(forIconId: first[0])
+        for item in part.pi where item.count >= 1 && item[0] >= 0 {
+            if let img = spriteImage(forIconId: item[0]) {
+                return img
+            }
+        }
+        return nil
     }
 
-    /// Danh sách đầy đủ Nón (25 nón theo bộ + 2 nón đặc biệt = 27 nón + tùy chọn tháo nón).
     func allHatChoices() -> [ArmySpecialAccessoryOption] {
         guard let rig = rig else { return [] }
         var list: [ArmySpecialAccessoryOption] = [
@@ -407,7 +530,6 @@ final class ArmyCharacterAssetStore {
         return list
     }
 
-    /// Danh sách đầy đủ Balo (25 balo theo bộ + 5 balo đặc biệt = 30 balo + tùy chọn tháo balo).
     func allBagChoices() -> [ArmySpecialAccessoryOption] {
         guard let rig = rig else { return [] }
         var list: [ArmySpecialAccessoryOption] = [
@@ -422,7 +544,8 @@ final class ArmyCharacterAssetStore {
         return list
     }
 
-    /// Giải lớp vẽ chuẩn 100% theo Z-Order & tọa độ gốc Mobi Army 3 ($ias::$RLY + $ias::$MWa).
+    /// Giải lớp vẽ chuẩn công thức gốc Mobi Army 3 ($ias::$RLY + $ias::$MWa).
+    /// Tự động xoay mượt góc ngắm cho các Tóc sự kiện & Súng cấp cao chỉ có mảnh gốc pi[0] trong cache 4Small*.
     func resolveLayers(cf: Int, loadout: ArmyCharacterLoadout) -> [ArmyResolvedSpriteLayer] {
         guard let rig = rig, !rig.charInfo.isEmpty else { return [] }
         let safeCf = max(0, min(cf, rig.charInfo.count - 1))
@@ -469,12 +592,60 @@ final class ArmyCharacterAssetStore {
             let pDx = piItem[1]
             let pDy = piItem[2]
 
-            if let img = spriteImage(forIconId: iconId) {
+            // Trường hợp 1: Có đủ ảnh gốc cho đúng góc piIdx -> vẽ nguyên bản 100% không xoay
+            if iconId >= 0, let img = spriteImage(forIconId: iconId) {
                 result.append(
                     ArmyResolvedSpriteLayer(
                         image: img,
                         dx: CGFloat(cDx + pDx) * z,
-                        dy: CGFloat(cDy + pDy) * z
+                        dy: CGFloat(cDy + pDy) * z,
+                        rotationDeg: 0.0,
+                        pivotX: 0.5,
+                        pivotY: 0.5
+                    )
+                )
+                continue
+            }
+
+            // Trường hợp 2: Tóc sự kiện (slot 0) hoặc Súng cấp cao (slot 3) chỉ có pi[0] -> dùng chính ảnh gốc pi[0] + xoay đúng góc ngắm
+            guard let baseItem = part.pi.first,
+                  baseItem.count == 3,
+                  baseItem[0] >= 0,
+                  let baseImg = spriteImage(forIconId: baseItem[0]) else {
+                continue
+            }
+
+            if entry.slot == 0 {
+                let headTilt: [CGFloat] = [0.0, -12.0, -22.0, -30.0]
+                let deg = piIdx < headTilt.count ? headTilt[piIdx] : 0.0
+                result.append(
+                    ArmyResolvedSpriteLayer(
+                        image: baseImg,
+                        dx: CGFloat(cDx + baseItem[1]) * z,
+                        dy: CGFloat(cDy + baseItem[2]) * z,
+                        rotationDeg: deg,
+                        pivotX: 0.50,
+                        pivotY: 0.78
+                    )
+                )
+            } else if entry.slot == 3 {
+                // piIdx 0: 0°, 1: +22°, 2: +45°, 3: +68° (cũng là góc gác sau lưng khi chạy), 4: +90°, 5: -22°, 6: -45°
+                let gunAngles: [CGFloat] = [0.0, -22.0, -45.0, -68.0, -90.0, 22.0, 45.0]
+                let deg = piIdx < gunAngles.count ? gunAngles[piIdx] : 0.0
+                // Căn theo tâm cầm súng của frame 0° (cDx0 = -15, cDy0 = -19 -> tâm cầm ở gần (0, -15)*4)
+                let baseW = baseImg.size.width
+                let baseH = baseImg.size.height
+                let isHolstered = (safeCf >= 2 && safeCf <= 9)
+                let anchorX: CGFloat = isHolstered ? -22.0 : 8.0
+                let anchorY: CGFloat = isHolstered ? -84.0 : -56.0
+                result.append(
+                    ArmyResolvedSpriteLayer(
+                        image: baseImg,
+                        dx: anchorX - baseW * 0.42,
+                        dy: anchorY - baseH * 0.50,
+                        rotationDeg: deg,
+                        pivotX: 0.42,
+                        pivotY: 0.50
                     )
                 )
             }
@@ -483,7 +654,7 @@ final class ArmyCharacterAssetStore {
     }
 }
 
-// MARK: - Preview Animation Modes (Tự động / Đứng / Chạy 5F / Ngắm 7 góc / Bắn giật)
+// MARK: - Preview Animation Modes
 
 enum ArmyPreviewPoseMode: String, CaseIterable, Identifiable {
     case auto = "Tự động"
