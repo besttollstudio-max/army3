@@ -242,6 +242,14 @@ struct ArmyDailyMission: Identifiable, Equatable {
     }
 }
 
+
+struct ArmyChestReward: Equatable {
+    let title: String
+    let partId: Int
+    let slot: ArmyEquipSlotKind?
+    let isHair: Bool
+}
+
 struct ArmyResolvedSpriteLayer {
     let image: UIImage
     let dx: CGFloat
@@ -305,7 +313,8 @@ final class ArmyCharacterAssetStore {
         let ext = ns.pathExtension
         let name = (ns.lastPathComponent as NSString).deletingPathExtension
         let dir = ns.deletingLastPathComponent
-        return Bundle.main.url(forResource: name, withExtension: ext, subdirectory: dir.isEmpty ? nil : dir)
+        let subdir: String? = dir.isEmpty ? nil : dir
+        return Bundle.main.url(forResource: name, withExtension: ext, subdirectory: subdir)
             ?? Bundle.main.url(forResource: name, withExtension: ext)
     }
 

@@ -334,14 +334,14 @@ final class BrickLobbyEngine: ObservableObject {
 
     private func spawnTestShell() {
         let dir: CGFloat = facingRight ? 1.0 : -1.0
-        let angleDeg: CGFloat = 38.0
-        let rad = angleDeg * .pi / 180.0
+        let angleDeg: Double = 38.0
+        let rad: Double = angleDeg * Double.pi / 180.0
         let speed: CGFloat = 380.0
         let shell = LobbyTestShell(
             x: playerX + dir * 20.0,
             y: Self.floorTopY - 26.0,
-            vx: cos(rad) * speed * dir,
-            vy: -sin(rad) * speed,
+            vx: CGFloat(Foundation.cos(rad)) * speed * dir,
+            vy: -CGFloat(Foundation.sin(rad)) * speed,
             age: 0.0
         )
         shells.append(shell)
@@ -488,7 +488,7 @@ final class BrickLobbyEngine: ObservableObject {
         showToast("Hoàn thành tập kích \(map.name): +\(rewardGold) Xu · +\(rewardExp) EXP!")
     }
 
-    func openBlackMarketChest(tier: Int) -> (title: String, partId: Int, slot: ArmyEquipSlotKind?, isHair: Bool)? {
+    func openBlackMarketChest(tier: Int) -> ArmyChestReward? {
         guard let rig = ArmyCharacterAssetStore.shared.rig else { return nil }
         let cost = tier == 0 ? 50 : (tier == 1 ? 75 : 90)
         if gems < cost {
@@ -503,7 +503,7 @@ final class BrickLobbyEngine: ObservableObject {
             guard let picked = pool.randomElement() else { return nil }
             ownedPartIds.insert(picked.partId)
             showToast("Trúng súng hiếm: \(picked.name)!")
-            return (picked.name, picked.partId, .weapon, false)
+            return ArmyChestReward(title: picked.name, partId: picked.partId, slot: .weapon, isHair: false)
         } else if tier == 1 {
             let pool = rig.armorSets.filter { $0.tier >= 4 }
             guard let picked = pool.randomElement() else { return nil }
@@ -512,20 +512,20 @@ final class BrickLobbyEngine: ObservableObject {
             ownedPartIds.insert(picked.hat)
             ownedPartIds.insert(picked.bag)
             showToast("Trúng trọn bộ giáp \(picked.name)!")
-            return ("Áo \(picked.name)", picked.body, .body, false)
+            return ArmyChestReward(title: "Áo \(picked.name)", partId: picked.body, slot: .body, isHair: false)
         } else {
-            let specialPool: [(String, Int, ArmyEquipSlotKind?, Bool)] = [
-                ("Đầu Ultron", 199, nil, true),
-                ("Đầu Hawkeye", 202, nil, true),
-                ("Nón IS I", 159, .hat, false),
-                ("Nón Cảm Tử", 179, .hat, false),
-                ("Balo DELTA Công Nghệ", 382, .bag, false),
-                ("Balo SAS Công Nghệ", 390, .bag, false),
-                ("Balo Lính Tinh Nhuệ", 514, .bag, false)
+            let specialPool: [ArmyChestReward] = [
+                ArmyChestReward(title: "Đầu Ultron", partId: 199, slot: nil, isHair: true),
+                ArmyChestReward(title: "Đầu Hawkeye", partId: 202, slot: nil, isHair: true),
+                ArmyChestReward(title: "Nón IS I", partId: 159, slot: .hat, isHair: false),
+                ArmyChestReward(title: "Nón Cảm Tử", partId: 179, slot: .hat, isHair: false),
+                ArmyChestReward(title: "Balo DELTA Công Nghệ", partId: 382, slot: .bag, isHair: false),
+                ArmyChestReward(title: "Balo SAS Công Nghệ", partId: 390, slot: .bag, isHair: false),
+                ArmyChestReward(title: "Balo Lính Tinh Nhuệ", partId: 514, slot: .bag, isHair: false)
             ]
             guard let picked = specialPool.randomElement() else { return nil }
-            ownedPartIds.insert(picked.1)
-            showToast("Trúng vật phẩm đặc biệt: \(picked.0)!")
+            ownedPartIds.insert(picked.partId)
+            showToast("Trúng vật phẩm đặc biệt: \(picked.title)!")
             return picked
         }
     }

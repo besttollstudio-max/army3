@@ -12,7 +12,7 @@ struct ArmyNPCFeatureSheet: View {
     @State private var intelSubTab: Int = 0
     @State private var mapSubTab: Int = 0
     @State private var selectedSocketSlot: ArmyEquipSlotKind = .weapon
-    @State private var lastChestReward: (title: String, partId: Int, slot: ArmyEquipSlotKind?, isHair: Bool)? = nil
+    @State private var lastChestReward: ArmyChestReward? = nil
 
     private var store: ArmyCharacterAssetStore { ArmyCharacterAssetStore.shared }
     private var rig: ArmyOriginalRigData? { store.rig }
@@ -301,12 +301,15 @@ struct ArmyNPCFeatureSheet: View {
 
     // MARK: - 2. Tình báo: Nhiệm Vụ Ngày & 11 Boss gốc từ dataMap
     private var intelMissionsAndBossContent: some View {
-        VStack(spacing: 6.0 * scale) {
+        let bosses = (rig?.maps ?? []).filter { $0.isBoss }
+        let bossCount = bosses.count
+
+        return VStack(spacing: 6.0 * scale) {
             HStack(spacing: 6.0 * scale) {
                 ArmyMiniPillButton(title: "Nhiệm vụ ngày (\(engine.missions.count))", isLit: intelSubTab == 0, scale: scale) {
                     intelSubTab = 0
                 }
-                ArmyMiniPillButton(title: "Danh sách Boss gốc (\((rig?.maps.filter { $0.isBoss }.count) ?? 0))", isLit: intelSubTab == 1, scale: scale) {
+                ArmyMiniPillButton(title: "Danh sách Boss gốc (\(bossCount))", isLit: intelSubTab == 1, scale: scale) {
                     intelSubTab = 1
                 }
                 Spacer()
@@ -356,7 +359,6 @@ struct ArmyNPCFeatureSheet: View {
                     }
                 }
             } else {
-                let bosses = (rig?.maps ?? []).filter { $0.isBoss }
                 ScrollView(.vertical, showsIndicators: true) {
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 5.0 * scale), GridItem(.flexible(), spacing: 5.0 * scale)], spacing: 5.0 * scale) {
                         ForEach(bosses) { bossMap in
@@ -576,19 +578,21 @@ struct ArmyNPCFeatureSheet: View {
                     HStack(spacing: 6.0 * scale) {
                         ForEach(0..<4, id: \.self) { idx in
                             let isUnlocked = idx < state.unlockedSockets
-                            let gem = idx < state.gems.count ? state.gems[idx] : nil
+                            let gem: ArmyGemType? = idx < state.gems.count ? state.gems[idx] : nil
+                            let gemSymbol = gem != nil ? "◆" : (isUnlocked ? "○" : "🔒")
+                            let gemLabel = gem?.shortName ?? (isUnlocked ? "Lỗ \(idx + 1)" : "Khóa")
                             VStack(spacing: 2.0 * scale) {
                                 ZStack {
                                     RoundedRectangle(cornerRadius: 6.0 * scale)
                                         .fill(isUnlocked ? ArmyUIPalette.tealEdge : ArmyUIPalette.inputFillTop)
-                                    Text(gem != nil ? "◆" : (isUnlocked ? "○" : "🔒"))
+                                    Text(gemSymbol)
                                         .font(.system(size: 12.0 * scale, weight: .heavy))
                                         .foregroundColor(gem != nil ? Color.yellow : .white)
                                 }
                                 .frame(width: 34.0 * scale, height: 34.0 * scale)
                                 .overlay(RoundedRectangle(cornerRadius: 6.0 * scale).stroke(ArmyUIPalette.panelOuterBorder, lineWidth: 1.2 * scale))
 
-                                Text(gem?.shortName ?? (isUnlocked ? "Lỗ \(idx + 1)" : "Khóa"))
+                                Text(gemLabel)
                                     .font(.system(size: 6.8 * scale, weight: .bold, design: .rounded))
                                     .foregroundColor(ArmyUIPalette.darkText)
                                     .lineLimit(1)
@@ -596,9 +600,11 @@ struct ArmyNPCFeatureSheet: View {
                         }
                     }
 
+                    let unlockCost = state.unlockedSockets == 3 ? 60 : 25
+                    let unlockTitle = state.unlockedSockets < 4 ? "Đục lỗ (\(unlockCost) Ngọc)" : "Đủ 4 lỗ"
                     HStack(spacing: 5.0 * scale) {
                         ArmyMiniPillButton(
-                            title: state.unlockedSockets < 4 ? "Đục lỗ (\(state.unlockedSockets == 3 ? 60 : 25) Ngọc)" : "Đủ 4 lỗ",
+                            title: unlockTitle,
                             isLit: state.unlockedSockets < 4,
                             scale: scale
                         ) {

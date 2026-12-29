@@ -24,7 +24,9 @@ jobs:
         run: xcodegen generate
 
       - name: Build unsigned ARM64 app
+        shell: bash
         run: |
+          set -o pipefail
           xcodebuild \
             -project ArmyReborn.xcodeproj \
             -scheme ArmyReborn \
@@ -36,7 +38,11 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             DEVELOPMENT_TEAM="" \
-            clean build
+            clean build 2>&1 | tee build_xcode.log || {
+              echo "=== SWIFT COMPILER ERRORS ==="
+              grep -E "(error:|fatal error:|BUILD FAILED)" build_xcode.log | tail -n 80 || true
+              exit 65
+            }
 
       - name: Package IPA
         run: |
