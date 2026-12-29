@@ -2,13 +2,14 @@ import Foundation
 import UIKit
 import CoreGraphics
 
-// MARK: - Original Mobi Army 3 JSON Data Models (GameLogic.dll + dataPart + dataImage + dataItem)
+// MARK: - Original Mobi Army 3 JSON Data Models (GameLogic.dll + dataPart + dataImage + dataItem + dataMap + dataLevel)
 
 struct ArmyHairOption: Codable, Identifiable, Equatable {
     let id: Int
     let name: String
     let short: String
     let partId: Int
+    let price: Int
 }
 
 struct ArmyArmorSetOption: Codable, Identifiable, Equatable {
@@ -25,20 +26,43 @@ struct ArmyArmorSetOption: Codable, Identifiable, Equatable {
     let def: Int
     let luck: Int
     let team: Int
+    let price: Int
+}
+
+struct ArmySpecialAccessoryOption: Codable, Identifiable, Equatable {
+    let id: String
+    let name: String
+    let partId: Int
+    let price: Int
 }
 
 struct ArmyWeaponOption: Codable, Identifiable, Equatable {
     let id: String
     let name: String
+    let category: String
     let partId: Int
     let dmg: Int
     let reload: Int
     let bullets: Int
+    let price: Int
+}
+
+struct ArmyMapOption: Codable, Identifiable, Equatable {
+    let id: Int
+    let name: String
+    let isBoss: Bool
+}
+
+struct ArmyRankOption: Codable, Identifiable, Equatable {
+    let level: Int
+    let name: String
+    let exp: Int
+    var id: Int { level }
 }
 
 struct ArmyPartDef: Codable {
     let type: Int
-    /// Mỗi phần tử là [iconId, p_dx_x1, p_dy_x1] từ dataPart gốc
+    /// Mỗi phần tử: [iconId, p_dx_x1, p_dy_x1] từ dataPart gốc
     let pi: [[Int]]
 }
 
@@ -48,76 +72,88 @@ struct ArmyOriginalRigData: Codable {
     let baldHeadPartId: Int
     /// CharInfo[30][7][3] trích nguyên bản từ $ias::$Tvd: [piIdx, c_dx_x1, c_dy_x1]
     let charInfo: [[[Int]]]
-    /// dataImage[iconId] = [bigId, x1, y1, w1, h1]
+    /// dataImage[iconId] = [bigId, x1, y1, w1, h1] (Big0..Big5)
     let images: [String: [Int]]
     /// dataPart[partId] = { type, pi }
     let parts: [String: ArmyPartDef]
     let hairs: [ArmyHairOption]
     let armorSets: [ArmyArmorSetOption]
+    let specialHats: [ArmySpecialAccessoryOption]
+    let specialBags: [ArmySpecialAccessoryOption]
     let weapons: [ArmyWeaponOption]
+    let maps: [ArmyMapOption]
+    let ranks: [ArmyRankOption]
 }
 
-// MARK: - Modular 6-Slot Equipment Loadout (Chuẩn 6 khe gốc Army 3)
+// MARK: - Modular 6-Slot Equipment Loadout (Hỗ trợ chọn bộ nhanh + phối rời từng khe độc lập)
 
 struct ArmyCharacterLoadout: Equatable {
-    var hairIndex: Int
-    var armorIndex: Int
-    var weaponIndex: Int?
-    var wearHat: Bool
-    var wearBackpack: Bool
+    var hairPartId: Int
+    var bodyPartId: Int
+    var legPartId: Int
+    var hatPartId: Int       // -1 = không đội nón
+    var bagPartId: Int       // -1 = không đeo balo
+    var weaponPartId: Int    // -1 = tay không
 
     static let defaultStarter = ArmyCharacterLoadout(
-        hairIndex: 3,      // Tóc lá cây (partId 16)
-        armorIndex: 0,     // SWAT I (body 8, leg 7, hat 9, bag 10)
-        weaponIndex: 0,    // AT4 (partId 57)
-        wearHat: false,
-        wearBackpack: true
+        hairPartId: 16,      // Tóc lá cây
+        bodyPartId: 8,       // Áo SWAT I
+        legPartId: 7,        // Quần SWAT I
+        hatPartId: -1,       // Chưa đội nón
+        bagPartId: 10,       // Balo SWAT I
+        weaponPartId: 57     // AT4
     )
 
-    func resolvedPartIds(using rig: ArmyOriginalRigData) -> (hair: Int, body: Int, leg: Int, hat: Int, bag: Int, gun: Int) {
-        let hIdx = max(0, min(hairIndex, max(0, rig.hairs.count - 1)))
-        let aIdx = max(0, min(armorIndex, max(0, rig.armorSets.count - 1)))
-        let hairPid = rig.hairs.isEmpty ? 16 : rig.hairs[hIdx].partId
-        let armor = rig.armorSets.isEmpty ? nil : rig.armorSets[aIdx]
-
-        let bodyPid = armor?.body ?? 8
-        let legPid = armor?.leg ?? 7
-        let hatPid = wearHat ? (armor?.hat ?? -1) : -1
-        let bagPid = wearBackpack ? (armor?.bag ?? -1) : -1
-
-        let gunPid: Int
-        if let wIdx = weaponIndex, !rig.weapons.isEmpty {
-            let safeW = max(0, min(wIdx, rig.weapons.count - 1))
-            gunPid = rig.weapons[safeW].partId
-        } else {
-            gunPid = -1
+    mutating func applyArmorSet(_ set: ArmyArmorSetOption, keepHatState: Bool = true, keepBagState: Bool = true) {
+        bodyPartId = set.body
+        legPartId = set.leg
+        if !keepHatState || hatPartId >= 0 {
+            hatPartId = set.hat
         }
-        return (hairPid, bodyPid, legPid, hatPid, bagPid, gunPid)
+        if !keepBagState || bagPartId >= 0 {
+            bagPartId = set.bag
+        }
     }
 
-    func computedStats(using rig: ArmyOriginalRigData) -> ArmyCharacterStats {
-        let aIdx = max(0, min(armorIndex, max(0, rig.armorSets.count - 1)))
-        let armor = rig.armorSets.isEmpty ? nil : rig.armorSets[aIdx]
-        let weapon: ArmyWeaponOption? = {
-            guard let wIdx = weaponIndex, !rig.weapons.isEmpty else { return nil }
-            return rig.weapons[max(0, min(wIdx, rig.weapons.count - 1))]
-        }()
+    func matchedArmorSetIndex(in rig: ArmyOriginalRigData) -> Int {
+        if let idx = rig.armorSets.firstIndex(where: { $0.body == bodyPartId && $0.leg == legPartId }) {
+            return idx
+        }
+        if let idx = rig.armorSets.firstIndex(where: { $0.body == bodyPartId }) {
+            return idx
+        }
+        return 0
+    }
 
-        let hp = armor?.hp ?? 400
-        let def = armor?.def ?? 0
-        let atk = (weapon?.dmg ?? 0) + (armor?.atk ?? 0)
-        let luck = armor?.luck ?? 0
-        let team = armor?.team ?? 0
-        let reload = weapon?.reload ?? 280
-        let bullets = weapon?.bullets ?? 1
+    func matchedHairIndex(in rig: ArmyOriginalRigData) -> Int {
+        rig.hairs.firstIndex(where: { $0.partId == hairPartId }) ?? 0
+    }
+
+    func matchedWeaponIndex(in rig: ArmyOriginalRigData) -> Int {
+        rig.weapons.firstIndex(where: { $0.partId == weaponPartId }) ?? 0
+    }
+
+    func computedStats(using rig: ArmyOriginalRigData, gemBonus: ArmyGemBonus = .zero) -> ArmyCharacterStats {
+        let bodySet = rig.armorSets.first(where: { $0.body == bodyPartId }) ?? rig.armorSets.first
+        let legSet = rig.armorSets.first(where: { $0.leg == legPartId }) ?? bodySet
+        let hatBonus = hatPartId >= 0 ? 15 : 0
+        let bagBonus = bagPartId >= 0 ? 10 : 0
+        let weapon = rig.weapons.first(where: { $0.partId == weaponPartId })
+
+        let baseHP = ((bodySet?.hp ?? 400) + (legSet?.hp ?? 400)) / 2 + hatBonus * 3
+        let baseDef = ((bodySet?.def ?? 0) + (legSet?.def ?? 0)) / 2 + (hatPartId >= 0 ? 8 : 0)
+        let baseAtk = (weapon?.dmg ?? 0) + ((bodySet?.atk ?? 0) + (legSet?.atk ?? 0)) / 2
+        let baseLuck = ((bodySet?.luck ?? 0) + (legSet?.luck ?? 0)) / 2 + bagBonus
+        let baseTeam = ((bodySet?.team ?? 0) + (legSet?.team ?? 0)) / 2
+
         return ArmyCharacterStats(
-            hp: hp,
-            def: def,
-            atk: atk,
-            luck: luck,
-            team: team,
-            reload: reload,
-            bullets: bullets
+            hp: baseHP + gemBonus.hp,
+            def: baseDef + gemBonus.def,
+            atk: baseAtk + gemBonus.atk,
+            luck: baseLuck + gemBonus.luck,
+            team: baseTeam + gemBonus.team,
+            reload: max(120, (weapon?.reload ?? 280) - gemBonus.reloadReduction),
+            bullets: weapon?.bullets ?? 1
         )
     }
 }
@@ -132,13 +168,87 @@ struct ArmyCharacterStats: Equatable {
     let bullets: Int
 }
 
+struct ArmyGemBonus: Equatable {
+    var hp: Int = 0
+    var atk: Int = 0
+    var def: Int = 0
+    var luck: Int = 0
+    var team: Int = 0
+    var reloadReduction: Int = 0
+
+    static let zero = ArmyGemBonus()
+}
+
+// MARK: - Socket / Gem / Mission Models for Real Lobby NPC Features
+
+enum ArmyEquipSlotKind: String, CaseIterable, Identifiable {
+    case weapon = "Vũ khí"
+    case body = "Áo giáp"
+    case leg = "Quần"
+    case hat = "Nón"
+    case bag = "Balo"
+
+    var id: String { rawValue }
+}
+
+enum ArmyGemType: String, CaseIterable, Identifiable {
+    case ruby = "Hồng ngọc (+25 ATK)"
+    case sapphire = "Lam ngọc (+80 HP)"
+    case topaz = "Hoàng ngọc (+12 Giáp)"
+    case emerald = "Lục bảo (+18 May mắn)"
+    case amethyst = "Thạch anh (+18 Đồng đội)"
+    case starStone = "Đá Lưu Tinh (-15 Nạp, Lỗ 4)"
+
+    var id: String { rawValue }
+
+    var shortName: String {
+        switch self {
+        case .ruby: return "Hồng ngọc"
+        case .sapphire: return "Lam ngọc"
+        case .topaz: return "Hoàng ngọc"
+        case .emerald: return "Lục bảo"
+        case .amethyst: return "Thạch anh"
+        case .starStone: return "Đá Lưu Tinh"
+        }
+    }
+
+    var gemCost: Int {
+        self == .starStone ? 45 : 20
+    }
+
+    var isSlot4Only: Bool {
+        self == .starStone
+    }
+}
+
+struct ArmySlotSocketState: Equatable {
+    var unlockedSockets: Int = 0   // 0..4
+    var gems: [ArmyGemType] = []
+}
+
+struct ArmyDailyMission: Identifiable, Equatable {
+    let id: String
+    let title: String
+    let detail: String
+    let target: Int
+    var progress: Int
+    let rewardGold: Int
+    let rewardGems: Int
+    let rewardExp: Int
+    var claimed: Bool = false
+
+    var isReadyToClaim: Bool {
+        !claimed && progress >= target
+    }
+}
+
 struct ArmyResolvedSpriteLayer {
     let image: UIImage
     let dx: CGFloat
     let dy: CGFloat
 }
 
-// MARK: - Cached Sheet Cropper & Lobby Asset Store
+// MARK: - Unified Sheet Cropper (Big0..Big5) + Real NPCs (npc_0..npc_6) + Lobby Map Store
 
 final class ArmyCharacterAssetStore {
     static let shared = ArmyCharacterAssetStore()
@@ -159,7 +269,7 @@ final class ArmyCharacterAssetStore {
         self.rig = loadedRig
 
         var sheets: [CGImage?] = []
-        for idx in 0..<5 {
+        for idx in 0..<6 {
             if let url = Self.resourceURL(subpath: "GameData/sheets/Big\(idx).png"),
                let ui = UIImage(contentsOfFile: url.path),
                let cg = ui.cgImage {
@@ -170,7 +280,6 @@ final class ArmyCharacterAssetStore {
         }
         self.bigSheets = sheets
 
-        // Cắt sẵn 9 ô gạch 96x96 từ map_t1.png gốc (96x864)
         if let url = Self.resourceURL(subpath: "GameData/lobby/map_t1.png"),
            let ui = UIImage(contentsOfFile: url.path),
            let cg = ui.cgImage {
@@ -262,34 +371,73 @@ final class ArmyCharacterAssetStore {
         return img
     }
 
-    /// Giải lớp vẽ chính xác theo thứ tự Z-Order & công thức tọa độ gốc Mobi Army 3 ($ias::$RLY & $ias::$MWa).
-    /// Thứ tự lớp chuẩn từ dưới lên trên: S3 (GUN) -> S5 (BP) -> S0 (HEAD / đầu trọc 59) -> S4 (HAT) -> S1 (LEG) -> S2 (ARM/BODY).
+    /// Ảnh thu nhỏ (preview icon) cho 1 partId bất kỳ trong Big0..Big5 để hiển thị ở Kho đồ & Shop NPC.
+    func thumbnailImage(forPartId partId: Int) -> UIImage? {
+        guard partId >= 0,
+              let rig = rig,
+              let part = rig.parts[String(partId)],
+              let first = part.pi.first,
+              !first.isEmpty else {
+            return nil
+        }
+        return spriteImage(forIconId: first[0])
+    }
+
+    /// Danh sách đầy đủ Nón (25 nón theo bộ + 2 nón đặc biệt = 27 nón + tùy chọn tháo nón).
+    func allHatChoices() -> [ArmySpecialAccessoryOption] {
+        guard let rig = rig else { return [] }
+        var list: [ArmySpecialAccessoryOption] = [
+            ArmySpecialAccessoryOption(id: "hat_none", name: "Tháo nón", partId: -1, price: 0)
+        ]
+        for a in rig.armorSets {
+            list.append(ArmySpecialAccessoryOption(id: "hat_\(a.id)", name: "Nón \(a.name)", partId: a.hat, price: a.price / 2))
+        }
+        for sh in rig.specialHats where sh.partId >= 0 {
+            list.append(sh)
+        }
+        return list
+    }
+
+    /// Danh sách đầy đủ Balo (25 balo theo bộ + 5 balo đặc biệt = 30 balo + tùy chọn tháo balo).
+    func allBagChoices() -> [ArmySpecialAccessoryOption] {
+        guard let rig = rig else { return [] }
+        var list: [ArmySpecialAccessoryOption] = [
+            ArmySpecialAccessoryOption(id: "bag_none", name: "Tháo balo", partId: -1, price: 0)
+        ]
+        for a in rig.armorSets {
+            list.append(ArmySpecialAccessoryOption(id: "bag_\(a.id)", name: "Balo \(a.name)", partId: a.bag, price: a.price / 2))
+        }
+        for sb in rig.specialBags where sb.partId >= 0 {
+            list.append(sb)
+        }
+        return list
+    }
+
+    /// Giải lớp vẽ chuẩn 100% theo Z-Order & tọa độ gốc Mobi Army 3 ($ias::$RLY + $ias::$MWa).
     func resolveLayers(cf: Int, loadout: ArmyCharacterLoadout) -> [ArmyResolvedSpriteLayer] {
         guard let rig = rig, !rig.charInfo.isEmpty else { return [] }
         let safeCf = max(0, min(cf, rig.charInfo.count - 1))
         let frameSlots = rig.charInfo[safeCf]
-        let pids = loadout.resolvedPartIds(using: rig)
         let z = CGFloat(rig.zoom)
 
-        // Thứ tự vẽ chuẩn gốc GameLogic.dll ($ias::$RLY)
         var drawPlan: [(slot: Int, partId: Int)] = []
-        if pids.gun >= 0 {
-            drawPlan.append((3, pids.gun))
+        if loadout.weaponPartId >= 0 {
+            drawPlan.append((3, loadout.weaponPartId))
         }
-        if pids.bag >= 0 {
-            drawPlan.append((5, pids.bag))
+        if loadout.bagPartId >= 0 {
+            drawPlan.append((5, loadout.bagPartId))
         }
-        if pids.hat >= 0 {
+        if loadout.hatPartId >= 0 {
             drawPlan.append((0, rig.baldHeadPartId))
-            drawPlan.append((4, pids.hat))
-        } else if pids.hair >= 0 {
-            drawPlan.append((0, pids.hair))
+            drawPlan.append((4, loadout.hatPartId))
+        } else if loadout.hairPartId >= 0 {
+            drawPlan.append((0, loadout.hairPartId))
         }
-        if pids.leg >= 0 {
-            drawPlan.append((1, pids.leg))
+        if loadout.legPartId >= 0 {
+            drawPlan.append((1, loadout.legPartId))
         }
-        if pids.body >= 0 {
-            drawPlan.append((2, pids.body))
+        if loadout.bodyPartId >= 0 {
+            drawPlan.append((2, loadout.bodyPartId))
         }
 
         var result: [ArmyResolvedSpriteLayer] = []
@@ -326,7 +474,17 @@ final class ArmyCharacterAssetStore {
     }
 }
 
-// MARK: - 30-Frame Authentic Animation Sequencer (Idle -> Aim + Recoil -> Holster -> 5-Frame Run -> Unholster)
+// MARK: - Preview Animation Modes (Tự động / Đứng / Chạy 5F / Ngắm 7 góc / Bắn giật)
+
+enum ArmyPreviewPoseMode: String, CaseIterable, Identifiable {
+    case auto = "Tự động"
+    case idle = "Đứng"
+    case run = "Chạy 5F"
+    case aim = "Ngắm 7 góc"
+    case shoot = "Bắn giật"
+
+    var id: String { rawValue }
+}
 
 struct ArmyTimedFrame {
     let cf: Int
@@ -337,60 +495,81 @@ struct ArmyPreviewSequencer {
     let frames: [ArmyTimedFrame]
     let totalDuration: Double
 
-    static let original30FrameShowcase: ArmyPreviewSequencer = {
+    static let autoShowcase: ArmyPreviewSequencer = {
         var seq: [ArmyTimedFrame] = []
-
-        func appendIdle(cycles: Int) {
-            for _ in 0..<cycles {
-                seq.append(ArmyTimedFrame(cf: 0, durationSec: 0.16))
-                seq.append(ArmyTimedFrame(cf: 1, durationSec: 0.20))
+        for _ in 0..<3 {
+            seq.append(ArmyTimedFrame(cf: 0, durationSec: 0.16))
+            seq.append(ArmyTimedFrame(cf: 1, durationSec: 0.20))
+        }
+        for cf in [17, 16, 11, 12, 13, 14, 15] {
+            seq.append(ArmyTimedFrame(cf: cf, durationSec: 0.055))
+        }
+        seq.append(ArmyTimedFrame(cf: 27, durationSec: 0.075))
+        seq.append(ArmyTimedFrame(cf: 15, durationSec: 0.055))
+        seq.append(ArmyTimedFrame(cf: 13, durationSec: 0.055))
+        seq.append(ArmyTimedFrame(cf: 25, durationSec: 0.075))
+        seq.append(ArmyTimedFrame(cf: 11, durationSec: 0.060))
+        seq.append(ArmyTimedFrame(cf: 23, durationSec: 0.075))
+        for cf in [10, 9, 8, 7] {
+            seq.append(ArmyTimedFrame(cf: cf, durationSec: 0.045))
+        }
+        for _ in 0..<3 {
+            for cf in [2, 3, 4, 5, 6] {
+                seq.append(ArmyTimedFrame(cf: cf, durationSec: 0.052))
             }
         }
-
-        func appendAimAndShoot() {
-            // Quét 7 góc ngắm gốc: -45(17) -> -22(16) -> 0(11) -> +22(12) -> +45(13) -> +68(14) -> +90(15)
-            let sweepUp = [17, 16, 11, 12, 13, 14, 15]
-            for cf in sweepUp {
-                seq.append(ArmyTimedFrame(cf: cf, durationSec: 0.055))
-            }
-            // Giật lùi bắn ở góc +90° (27) và +45° (25)
-            seq.append(ArmyTimedFrame(cf: 27, durationSec: 0.070))
-            seq.append(ArmyTimedFrame(cf: 15, durationSec: 0.055))
-            seq.append(ArmyTimedFrame(cf: 14, durationSec: 0.045))
-            seq.append(ArmyTimedFrame(cf: 13, durationSec: 0.055))
-            seq.append(ArmyTimedFrame(cf: 25, durationSec: 0.075))
-            seq.append(ArmyTimedFrame(cf: 13, durationSec: 0.050))
-            seq.append(ArmyTimedFrame(cf: 12, durationSec: 0.045))
-            seq.append(ArmyTimedFrame(cf: 11, durationSec: 0.060))
-            seq.append(ArmyTimedFrame(cf: 23, durationSec: 0.075))
-            seq.append(ArmyTimedFrame(cf: 11, durationSec: 0.060))
+        for cf in [7, 8, 9, 10] {
+            seq.append(ArmyTimedFrame(cf: cf, durationSec: 0.045))
         }
-
-        func appendHolsterRunUnholster(runLoops: Int) {
-            // Cất súng chuẩn gốc: 10 -> 9 -> 8 -> 7
-            for cf in [10, 9, 8, 7] {
-                seq.append(ArmyTimedFrame(cf: cf, durationSec: 0.045))
-            }
-            // Chạy 5 pha chuẩn gốc: 2 -> 3 -> 4 -> 5 -> 6
-            for _ in 0..<runLoops {
-                for cf in [2, 3, 4, 5, 6] {
-                    seq.append(ArmyTimedFrame(cf: cf, durationSec: 0.052))
-                }
-            }
-            // Rút súng chuẩn gốc: 7 -> 8 -> 9 -> 10
-            for cf in [7, 8, 9, 10] {
-                seq.append(ArmyTimedFrame(cf: cf, durationSec: 0.045))
-            }
-        }
-
-        appendIdle(cycles: 3)
-        appendAimAndShoot()
-        appendIdle(cycles: 3)
-        appendHolsterRunUnholster(runLoops: 4)
-        appendIdle(cycles: 3)
-
         return ArmyPreviewSequencer(frames: seq)
     }()
+
+    static let idleOnly = ArmyPreviewSequencer(frames: [
+        ArmyTimedFrame(cf: 0, durationSec: 0.18),
+        ArmyTimedFrame(cf: 1, durationSec: 0.22)
+    ])
+
+    static let runOnly = ArmyPreviewSequencer(frames: [
+        ArmyTimedFrame(cf: 2, durationSec: 0.055),
+        ArmyTimedFrame(cf: 3, durationSec: 0.052),
+        ArmyTimedFrame(cf: 4, durationSec: 0.055),
+        ArmyTimedFrame(cf: 5, durationSec: 0.052),
+        ArmyTimedFrame(cf: 6, durationSec: 0.052)
+    ])
+
+    static let aimOnly = ArmyPreviewSequencer(frames: [
+        ArmyTimedFrame(cf: 17, durationSec: 0.11),
+        ArmyTimedFrame(cf: 16, durationSec: 0.11),
+        ArmyTimedFrame(cf: 11, durationSec: 0.14),
+        ArmyTimedFrame(cf: 12, durationSec: 0.11),
+        ArmyTimedFrame(cf: 13, durationSec: 0.11),
+        ArmyTimedFrame(cf: 14, durationSec: 0.11),
+        ArmyTimedFrame(cf: 15, durationSec: 0.16),
+        ArmyTimedFrame(cf: 14, durationSec: 0.10),
+        ArmyTimedFrame(cf: 13, durationSec: 0.10),
+        ArmyTimedFrame(cf: 12, durationSec: 0.10),
+        ArmyTimedFrame(cf: 11, durationSec: 0.12),
+        ArmyTimedFrame(cf: 16, durationSec: 0.10)
+    ])
+
+    static let shootOnly = ArmyPreviewSequencer(frames: [
+        ArmyTimedFrame(cf: 11, durationSec: 0.14),
+        ArmyTimedFrame(cf: 23, durationSec: 0.09),
+        ArmyTimedFrame(cf: 13, durationSec: 0.14),
+        ArmyTimedFrame(cf: 25, durationSec: 0.09),
+        ArmyTimedFrame(cf: 15, durationSec: 0.14),
+        ArmyTimedFrame(cf: 27, durationSec: 0.09)
+    ])
+
+    static func sequencer(for mode: ArmyPreviewPoseMode) -> ArmyPreviewSequencer {
+        switch mode {
+        case .auto: return .autoShowcase
+        case .idle: return .idleOnly
+        case .run: return .runOnly
+        case .aim: return .aimOnly
+        case .shoot: return .shootOnly
+        }
+    }
 
     init(frames: [ArmyTimedFrame]) {
         self.frames = frames
@@ -403,9 +582,7 @@ struct ArmyPreviewSequencer {
         var acc = 0.0
         for f in frames {
             acc += f.durationSec
-            if t < acc {
-                return f.cf
-            }
+            if t < acc { return f.cf }
         }
         return frames.last?.cf ?? 0
     }

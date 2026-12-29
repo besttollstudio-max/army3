@@ -50,9 +50,6 @@ enum ArmyCharacterRenderer {
             )
         }
 
-        // Phép biến đổi chuẩn gốc $ias::$MWa:
-        // - Quay phải (facingRight == true): x = footX + (c_dx + p_dx)*4, neo TOP|LEFT
-        // - Quay trái (facingRight == false): lật ngang quanh trục footX -> x_right = footX - (c_dx + p_dx)*4 (khớp hệt TRANS_MIRROR + TOP|RIGHT)
         context.drawLayer { layer in
             layer.translateBy(x: footX, y: footY)
             layer.scaleBy(x: (facingRight ? 1.0 : -1.0) * scale, y: scale)
@@ -71,16 +68,70 @@ enum ArmyCharacterRenderer {
     }
 }
 
+/// Bộ vẽ 7 NPC Sảnh Chính chuẩn gốc giải mã từ 4Small9661..4Small9667 (npc_0..npc_6.png).
+/// Mô phỏng đúng hiệu ứng thở trong Npc::$ikt (phần chân 1/7 giữ yên trên sàn, phần thân trên nhấp nhô nhẹ mỗi 600ms).
+enum ArmyOriginalNPCRenderer {
+    static func draw(
+        in context: inout GraphicsContext,
+        spriteName: String,
+        footX: CGFloat,
+        footY: CGFloat,
+        scale: CGFloat,
+        facingRight: Bool,
+        isBreathingDown: Bool,
+        isHighlighted: Bool
+    ) {
+        guard let uiImg = ArmyCharacterAssetStore.shared.lobbyImage(named: spriteName) else { return }
+
+        let drawW = uiImg.size.width * scale
+        let drawH = uiImg.size.height * scale
+
+        // Bóng chân NPC
+        let shadowRx = max(14.0, drawW * 0.34)
+        let shadowRy: CGFloat = 4.2
+        let shadowRect = CGRect(x: footX - shadowRx, y: footY - shadowRy * 0.8, width: shadowRx * 2.0, height: shadowRy * 2.0)
+        context.fill(
+            Path(ellipseIn: shadowRect),
+            with: .color(Color.black.opacity(0.36))
+        )
+
+        if isHighlighted {
+            let ringRect = CGRect(x: footX - shadowRx * 1.15, y: footY - shadowRy * 1.2, width: shadowRx * 2.3, height: shadowRy * 2.4)
+            context.stroke(
+                Path(ellipseIn: ringRect),
+                with: .color(Color(red: 255.0 / 255.0, green: 222.0 / 255.0, blue: 72.0 / 255.0).opacity(0.95)),
+                lineWidth: 1.5
+            )
+        }
+
+        let bobY: CGFloat = isBreathingDown ? 1.1 : 0.0
+        context.drawLayer { layer in
+            layer.translateBy(x: footX, y: footY)
+            layer.scaleBy(x: facingRight ? 1.0 : -1.0, y: 1.0)
+            let resolved = layer.resolve(Image(uiImage: uiImg))
+            // Giữ chân chạm sàn chắc chắn, thân hơi nén nhẹ 1.1pt tạo nhịp thở mượt như Npc::$ikt
+            let rect = CGRect(
+                x: -drawW * 0.5,
+                y: -drawH + bobY,
+                width: drawW,
+                height: drawH - bobY * 0.35
+            )
+            layer.draw(resolved, in: rect)
+        }
+    }
+}
+
 /// Khung xem trước nhân vật 30-frame gốc trong ô xanh biển của màn Chọn Nhân Vật.
 struct ArmyCharacterPreviewView: View {
     let loadout: ArmyCharacterLoadout
     var facingRight: Bool = true
-    var sequencer: ArmyPreviewSequencer = .original30FrameShowcase
+    var poseMode: ArmyPreviewPoseMode = .auto
     var showGroundShadow: Bool = true
 
     @State private var startTime: Double = Date().timeIntervalSinceReferenceDate
 
     var body: some View {
+        let sequencer = ArmyPreviewSequencer.sequencer(for: poseMode)
         TimelineView(.animation) { timeline in
             let elapsed = max(0.0, timeline.date.timeIntervalSinceReferenceDate - startTime)
             let cf = sequencer.cf(at: elapsed)

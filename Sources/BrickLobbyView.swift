@@ -1,15 +1,17 @@
 import SwiftUI
 import UIKit
 
-/// Màn Sảnh Chính Mobi Army 3:
-/// - Chế độ Sảnh Gốc: hậu cảnh parallax 4 lớp giải mã gốc (b183 -> b182 -> b181 -> b180) + mặt gạch t1.png + 4 công trình itemrpg2 + 6 NPC gốc
-/// - Chế độ Đêm Thành Phố: giữ nguyên tấm nền TwilightCityBase + hiệu ứng đèn/khinh khí cầu của bạn trên mặt gạch t1.png
+/// Màn Sảnh Chính Mobi Army 3 hoàn chỉnh:
+/// - 7 NPC chuẩn hình gốc 4Small9661..4Small9667 (Quân nhu, Tình báo, Đội trưởng, Đại úy, Tiến sĩ, Thủ quỹ, Gián điệp) — mỗi NPC mở bảng tính năng thật!
+/// - Map Sảnh Gốc (parallax b180..b183 + mặt gạch t1.png + đạo cụ itemrpg2) kèm nút chuyển sang Đêm Thành Phố (TwilightCityBase).
+/// - Nhân vật 30-frame gốc + Tập bắn đạn parabol có hiệu ứng nổ ngay trên sảnh.
 struct BrickLobbyView: View {
     let playerName: String
     let loadout: ArmyCharacterLoadout
     let onExitToSelect: () -> Void
 
     @StateObject private var engine: BrickLobbyEngine
+    @State private var showQuickNPCBar: Bool = false
 
     init(playerName: String, loadout: ArmyCharacterLoadout, onExitToSelect: @escaping () -> Void) {
         self.playerName = playerName
@@ -22,7 +24,7 @@ struct BrickLobbyView: View {
         GeometryReader { proxy in
             let size = proxy.size
             let s = max(size.height / BrickLobbyEngine.virtualHeight, 0.01)
-            let uiScale = min(max(s, 0.78), 1.32)
+            let uiScale = min(max(s, 0.78), 1.30)
             let visibleW = size.width / s
             let halfW = visibleW * 0.5
             let maxCamX = max(halfW, BrickLobbyEngine.worldWidth - halfW)
@@ -40,16 +42,13 @@ struct BrickLobbyView: View {
             let bottomPad = max(proxy.safeAreaInsets.bottom + 8.0, 18.0 * uiScale)
 
             ZStack {
-                // 1. Hậu cảnh: Sảnh Gốc (4 lớp parallax b180..b183) HOẶC Đêm Thành Phố (TwilightCityBase)
+                // 1. Hậu cảnh: Sảnh Gốc (b180..b183) HOẶC Đêm Phố (TwilightCityBase)
                 if engine.useOriginalLobbyMap {
-                    OriginalLobbyParallaxCanvas(
-                        viewMinX: viewMinX,
-                        worldScale: s
-                    )
-                    .frame(width: size.width, height: floorScreenY + 4.0)
-                    .clipped()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                    .allowsHitTesting(false)
+                    OriginalLobbyParallaxCanvas(viewMinX: viewMinX, worldScale: s)
+                        .frame(width: size.width, height: floorScreenY + 4.0)
+                        .clipped()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                        .allowsHitTesting(false)
                 } else {
                     ZStack {
                         Image("TwilightCityBase")
@@ -65,7 +64,7 @@ struct BrickLobbyView: View {
                     .allowsHitTesting(false)
                 }
 
-                // 2. Mặt gạch gốc t1.png + Công trình itemrpg2 + 6 NPC Sảnh Chính + Nhân vật 30-frame gốc
+                // 2. Mặt gạch gốc t1.png + Đạo cụ itemrpg2 + 7 NPC GỐC + Đạn/Nổ + Nhân vật 30-frame
                 BrickFloorAndEntitiesCanvas(
                     engine: engine,
                     viewMinX: viewMinX,
@@ -73,32 +72,81 @@ struct BrickLobbyView: View {
                 )
                 .allowsHitTesting(false)
 
-                // 3. Thanh trên cùng: Nút quay lại (trái) + 60 FPS / Frame CF (giữa) + Đổi Nền Sảnh (phải)
-                VStack {
-                    ZStack {
-                        HStack {
-                            Button(action: {
-                                let impact = UIImpactFeedbackGenerator(style: .light)
-                                impact.impactOccurred()
-                                onExitToSelect()
-                            }) {
-                                RetroBackArrowIcon(scale: uiScale)
+                // 3. Thanh HUD trên cùng: Quay lại | Quân hàm + Xu + Ngọc | Đi nhanh NPC + Sảnh Gốc/Đêm Phố
+                VStack(spacing: 5.0 * uiScale) {
+                    HStack(spacing: 6.0 * uiScale) {
+                        Button(action: {
+                            let impact = UIImpactFeedbackGenerator(style: .light)
+                            impact.impactOccurred()
+                            onExitToSelect()
+                        }) {
+                            RetroBackArrowIcon(scale: uiScale)
+                        }
+                        .buttonStyle(ArmyBackButtonStyle(scale: uiScale))
+
+                        // Nhãn Quân hàm + Xu + Ngọc gọn đẹp (chạm vào mở nhanh Đại úy / Hành trang)
+                        Button(action: {
+                            if let major = engine.npcs.first(where: { $0.kind == .major }) {
+                                engine.openNPCFeature(major)
                             }
-                            .buttonStyle(ArmyBackButtonStyle(scale: uiScale))
+                        }) {
+                            HStack(spacing: 6.0 * uiScale) {
+                                Text(engine.currentRank.name)
+                                    .font(.system(size: 8.8 * uiScale, weight: .heavy, design: .rounded))
+                                    .foregroundColor(Color(red: 92.0 / 255.0, green: 232.0 / 255.0, blue: 255.0 / 255.0))
+                                Text("·")
+                                    .foregroundColor(.white.opacity(0.6))
+                                Text("\(engine.gold) Xu")
+                                    .font(.system(size: 8.6 * uiScale, weight: .bold, design: .monospaced))
+                                    .foregroundColor(Color(red: 255.0 / 255.0, green: 220.0 / 255.0, blue: 92.0 / 255.0))
+                                Text("·")
+                                    .foregroundColor(.white.opacity(0.6))
+                                Text("\(engine.gems) Ngọc")
+                                    .font(.system(size: 8.6 * uiScale, weight: .bold, design: .monospaced))
+                                    .foregroundColor(Color(red: 130.0 / 255.0, green: 242.0 / 255.0, blue: 190.0 / 255.0))
+                            }
+                            .padding(.horizontal, 9.0 * uiScale)
+                            .frame(height: 23.0 * uiScale)
+                            .background(Capsule().fill(Color.black.opacity(0.52)))
+                            .overlay(Capsule().stroke(Color.white.opacity(0.22), lineWidth: 1.0))
+                        }
+                        .buttonStyle(.plain)
 
-                            Spacer()
+                        Spacer()
 
-                            Button(action: {
-                                let impact = UIImpactFeedbackGenerator(style: .light)
-                                impact.impactOccurred()
-                                engine.useOriginalLobbyMap.toggle()
-                            }) {
-                                HStack(spacing: 4.0 * uiScale) {
-                                    Text(engine.useOriginalLobbyMap ? "Sảnh Gốc" : "Đêm Phố")
-                                        .font(.system(size: 9.8 * uiScale, weight: .heavy, design: .rounded))
-                                        .foregroundColor(ArmyUIPalette.darkText)
-                                }
-                                .padding(.horizontal, 10.0 * uiScale)
+                        // Nút mở nhanh danh sách 7 NPC
+                        Button(action: {
+                            let impact = UIImpactFeedbackGenerator(style: .light)
+                            impact.impactOccurred()
+                            withAnimation(.easeInOut(duration: 0.16)) {
+                                showQuickNPCBar.toggle()
+                            }
+                        }) {
+                            Text(showQuickNPCBar ? "Ẩn NPC" : "7 NPC ▾")
+                                .font(.system(size: 9.2 * uiScale, weight: .heavy, design: .rounded))
+                                .foregroundColor(ArmyUIPalette.darkText)
+                                .padding(.horizontal, 9.0 * uiScale)
+                                .frame(height: 24.0 * uiScale)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 7.0 * uiScale, style: .continuous)
+                                        .fill(showQuickNPCBar ? ArmyUIPalette.startTop : ArmyUIPalette.goldBtnTop)
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 7.0 * uiScale, style: .continuous)
+                                        .stroke(ArmyUIPalette.panelOuterBorder, lineWidth: 1.5 * uiScale)
+                                )
+                        }
+                        .buttonStyle(.plain)
+
+                        Button(action: {
+                            let impact = UIImpactFeedbackGenerator(style: .light)
+                            impact.impactOccurred()
+                            engine.useOriginalLobbyMap.toggle()
+                        }) {
+                            Text(engine.useOriginalLobbyMap ? "Sảnh Gốc" : "Đêm Phố")
+                                .font(.system(size: 9.2 * uiScale, weight: .heavy, design: .rounded))
+                                .foregroundColor(ArmyUIPalette.darkText)
+                                .padding(.horizontal, 9.0 * uiScale)
                                 .frame(height: 24.0 * uiScale)
                                 .background(
                                     RoundedRectangle(cornerRadius: 7.0 * uiScale, style: .continuous)
@@ -112,36 +160,48 @@ struct BrickLobbyView: View {
                                 )
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 7.0 * uiScale, style: .continuous)
-                                        .stroke(ArmyUIPalette.panelOuterBorder, lineWidth: 1.6 * uiScale)
+                                        .stroke(ArmyUIPalette.panelOuterBorder, lineWidth: 1.5 * uiScale)
                                 )
-                                .shadow(color: Color.black.opacity(0.35), radius: 2.5 * uiScale, x: 0.0, y: 1.5 * uiScale)
-                            }
-                            .buttonStyle(.plain)
                         }
-                        .padding(.leading, max(proxy.safeAreaInsets.leading + 10.0, 44.0 * uiScale))
-                        .padding(.trailing, max(proxy.safeAreaInsets.trailing + 10.0, 28.0 * uiScale))
-
-                        Text("60 FPS · CF \(engine.currentCf)")
-                            .font(.system(size: 9.2 * uiScale, weight: .bold, design: .monospaced))
-                            .foregroundColor(Color.white.opacity(0.92))
-                            .shadow(color: Color.black.opacity(0.75), radius: 2.0, x: 0.0, y: 1.0)
-                            .allowsHitTesting(false)
+                        .buttonStyle(.plain)
                     }
-                    .padding(.top, 10.0 * uiScale)
+                    .padding(.top, 9.0 * uiScale)
+                    .padding(.leading, max(proxy.safeAreaInsets.leading + 10.0, 42.0 * uiScale))
+                    .padding(.trailing, max(proxy.safeAreaInsets.trailing + 10.0, 26.0 * uiScale))
 
-                    // Hộp thoại NPC khi bấm Giao tiếp
-                    if let npc = engine.activeDialogueNPC {
-                        ArmyNPCDialogueBanner(npc: npc, scale: uiScale) {
-                            engine.activeDialogueNPC = nil
+                    // Thanh dịch chuyển nhanh tới 7 NPC thật (bật khi bấm "7 NPC")
+                    if showQuickNPCBar {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 5.0 * uiScale) {
+                                ForEach(engine.npcs) { npc in
+                                    ArmyMiniPillButton(title: npc.name, isLit: engine.nearbyNPC?.id == npc.id, scale: uiScale) {
+                                        showQuickNPCBar = false
+                                        engine.teleportToNPC(npc)
+                                    }
+                                }
+                            }
+                            .padding(.horizontal, max(proxy.safeAreaInsets.leading + 10.0, 42.0 * uiScale))
                         }
-                        .padding(.top, 6.0 * uiScale)
                         .transition(.opacity)
+                    }
+
+                    // Toast thông báo thao tác
+                    if let msg = engine.toastMessage {
+                        Text(msg)
+                            .font(.system(size: 9.6 * uiScale, weight: .heavy, design: .rounded))
+                            .foregroundColor(Color.white)
+                            .padding(.horizontal, 12.0 * uiScale)
+                            .padding(.vertical, 5.0 * uiScale)
+                            .background(Capsule().fill(Color.black.opacity(0.72)))
+                            .overlay(Capsule().stroke(ArmyUIPalette.goldBtnTop.opacity(0.85), lineWidth: 1.2))
+                            .transition(.opacity)
+                            .allowsHitTesting(false)
                     }
 
                     Spacer()
                 }
 
-                // 4. Nút điều khiển chuẩn Army 3: Trái/Phải (trái) | Nút Thoại NPC (khi lại gần) + Nút Tròn Ngắm/Bắn (phải)
+                // 4. Nút điều khiển chuẩn Army 3: Trái/Phải (trái) | Nút mở tính năng NPC + Nút tròn Bắn/Ngắm (phải)
                 VStack {
                     Spacer()
                     HStack(alignment: .center) {
@@ -154,36 +214,41 @@ struct BrickLobbyView: View {
                         HStack(spacing: 12.0 * uiScale) {
                             if let near = engine.nearbyNPC {
                                 Button(action: {
-                                    let impact = UIImpactFeedbackGenerator(style: .light)
+                                    let impact = UIImpactFeedbackGenerator(style: .medium)
                                     impact.impactOccurred()
-                                    engine.toggleDialogueWithNearbyNPC()
+                                    engine.openNPCFeature(near)
                                 }) {
-                                    Text(near.name)
-                                        .font(.system(size: 9.8 * uiScale, weight: .heavy, design: .rounded))
-                                        .foregroundColor(ArmyUIPalette.darkText)
-                                        .padding(.horizontal, 11.0 * uiScale)
-                                        .frame(height: 34.0 * uiScale)
-                                        .background(
-                                            Capsule()
-                                                .fill(
-                                                    LinearGradient(
-                                                        colors: [ArmyUIPalette.startTop, ArmyUIPalette.startMid, ArmyUIPalette.startBottom],
-                                                        startPoint: .top,
-                                                        endPoint: .bottom
-                                                    )
+                                    VStack(spacing: 0.5 * uiScale) {
+                                        Text(near.actionLabel)
+                                            .font(.system(size: 10.0 * uiScale, weight: .heavy, design: .rounded))
+                                            .foregroundColor(ArmyUIPalette.darkText)
+                                        Text(near.name)
+                                            .font(.system(size: 7.5 * uiScale, weight: .bold, design: .rounded))
+                                            .foregroundColor(ArmyUIPalette.darkText.opacity(0.85))
+                                    }
+                                    .padding(.horizontal, 12.0 * uiScale)
+                                    .frame(height: 38.0 * uiScale)
+                                    .background(
+                                        Capsule()
+                                            .fill(
+                                                LinearGradient(
+                                                    colors: [ArmyUIPalette.startTop, ArmyUIPalette.startMid, ArmyUIPalette.startBottom],
+                                                    startPoint: .top,
+                                                    endPoint: .bottom
                                                 )
-                                        )
-                                        .overlay(
-                                            Capsule()
-                                                .stroke(ArmyUIPalette.orangeBtnBorder, lineWidth: 1.8 * uiScale)
-                                        )
-                                        .shadow(color: Color.black.opacity(0.42), radius: 3.0 * uiScale, x: 0.0, y: 2.0 * uiScale)
+                                            )
+                                    )
+                                    .overlay(
+                                        Capsule()
+                                            .stroke(ArmyUIPalette.orangeBtnBorder, lineWidth: 1.9 * uiScale)
+                                    )
+                                    .shadow(color: Color.black.opacity(0.45), radius: 3.5 * uiScale, x: 0.0, y: 2.0 * uiScale)
                                 }
                                 .buttonStyle(.plain)
                             }
 
                             ArmyBrickRoundActionButton(scale: uiScale) {
-                                engine.triggerAimSweep()
+                                engine.triggerAimAndFire()
                             }
                         }
                     }
@@ -191,16 +256,24 @@ struct BrickLobbyView: View {
                     .padding(.trailing, trailPad)
                     .padding(.bottom, bottomPad)
                 }
+
+                // 5. Bảng Tính Năng của NPC khi đang mở
+                if let activeNPC = engine.activeFeatureNPC {
+                    ArmyNPCFeatureSheet(
+                        npc: activeNPC,
+                        engine: engine,
+                        scale: uiScale
+                    ) {
+                        engine.activeFeatureNPC = nil
+                    }
+                    .transition(.opacity)
+                }
             }
             .frame(width: size.width, height: size.height)
         }
         .ignoresSafeArea(.all)
-        .onAppear {
-            engine.start()
-        }
-        .onDisappear {
-            engine.stop()
-        }
+        .onAppear { engine.start() }
+        .onDisappear { engine.stop() }
     }
 
     private func computeCityParallaxRect(viewSize: CGSize, cameraProgress: CGFloat) -> CGRect {
@@ -226,7 +299,6 @@ private struct OriginalLobbyParallaxCanvas: View {
             let h = size.height
             let w = size.width
 
-            // Nền trời cơ sở
             let skyGrad = Gradient(colors: [
                 Color(red: 36.0 / 255.0, green: 62.0 / 255.0, blue: 104.0 / 255.0),
                 Color(red: 78.0 / 255.0, green: 122.0 / 255.0, blue: 168.0 / 255.0),
@@ -237,49 +309,17 @@ private struct OriginalLobbyParallaxCanvas: View {
                 with: .linearGradient(skyGrad, startPoint: CGPoint(x: 0, y: 0), endPoint: CGPoint(x: 0, y: h))
             )
 
-            // Lớp 1: b183 (bầu trời/nền xa nhất - 0.08x)
             if let img = store.lobbyImage(named: "bg_183.png") {
-                drawTiledParallax(
-                    in: &context,
-                    image: img,
-                    canvasW: w,
-                    bottomY: h,
-                    targetH: h,
-                    scrollX: viewMinX * worldScale * 0.08
-                )
+                drawTiledParallax(in: &context, image: img, canvasW: w, bottomY: h, targetH: h, scrollX: viewMinX * worldScale * 0.08)
             }
-            // Lớp 2: b182 (chân trời xa - 0.16x)
             if let img = store.lobbyImage(named: "bg_182.png") {
-                drawTiledParallax(
-                    in: &context,
-                    image: img,
-                    canvasW: w,
-                    bottomY: h - h * 0.14,
-                    targetH: img.size.height * worldScale * 0.36,
-                    scrollX: viewMinX * worldScale * 0.16
-                )
+                drawTiledParallax(in: &context, image: img, canvasW: w, bottomY: h - h * 0.14, targetH: img.size.height * worldScale * 0.36, scrollX: viewMinX * worldScale * 0.16)
             }
-            // Lớp 3: b181 (căn cứ trung cảnh - 0.28x)
             if let img = store.lobbyImage(named: "bg_181.png") {
-                drawTiledParallax(
-                    in: &context,
-                    image: img,
-                    canvasW: w,
-                    bottomY: h,
-                    targetH: img.size.height * worldScale * 0.42,
-                    scrollX: viewMinX * worldScale * 0.28
-                )
+                drawTiledParallax(in: &context, image: img, canvasW: w, bottomY: h, targetH: img.size.height * worldScale * 0.42, scrollX: viewMinX * worldScale * 0.28)
             }
-            // Lớp 4: b180 (cận cảnh - 0.44x)
             if let img = store.lobbyImage(named: "bg_180.png") {
-                drawTiledParallax(
-                    in: &context,
-                    image: img,
-                    canvasW: w,
-                    bottomY: h + 2.0,
-                    targetH: img.size.height * worldScale * 0.44,
-                    scrollX: viewMinX * worldScale * 0.44
-                )
+                drawTiledParallax(in: &context, image: img, canvasW: w, bottomY: h + 2.0, targetH: img.size.height * worldScale * 0.44, scrollX: viewMinX * worldScale * 0.44)
             }
         }
     }
@@ -309,7 +349,7 @@ private struct OriginalLobbyParallaxCanvas: View {
     }
 }
 
-// MARK: - Canvas Mặt Gạch t1.png + Đạo Cụ itemrpg2 + 6 NPC + Nhân Vật 30-Frame
+// MARK: - Canvas Mặt Gạch t1.png + Đạo Cụ itemrpg2 + 7 NPC GỐC + Đạn/Nổ + Nhân Vật 30-Frame
 private struct BrickFloorAndEntitiesCanvas: View {
     @ObservedObject var engine: BrickLobbyEngine
     let viewMinX: CGFloat
@@ -326,15 +366,13 @@ private struct BrickFloorAndEntitiesCanvas: View {
             context.drawLayer { world in
                 world.scaleBy(x: worldScale, y: worldScale)
 
-                // 1. Mặt gạch vuông gốc từ x4/map/t1.png (cuộn đúng 1.0x)
                 drawOriginalBrickFloor(in: &world, visibleW: visibleW, viewMinX: viewMinX, floorY: floorY, totalH: vh)
 
-                // 2. Lớp thế giới: Đạo cụ Sảnh Gốc -> 6 NPC -> Bụi bước chân -> Nhân vật chính
                 world.drawLayer { scene in
                     scene.translateBy(x: -viewMinX, y: 0.0)
                     let store = ArmyCharacterAssetStore.shared
 
-                    // 2a. Đạo cụ Sảnh Chính gốc (itemrpg2/{7, 9, 10, 27})
+                    // 1. Đạo cụ Sảnh Gốc (itemrpg2/{7, 9, 10, 27})
                     if engine.useOriginalLobbyMap {
                         for prop in engine.lobbyProps {
                             guard let uiImg = store.lobbyImage(named: prop.imageName) else { continue }
@@ -356,45 +394,37 @@ private struct BrickFloorAndEntitiesCanvas: View {
 
                     let footY = floorY + 1.5
 
-                    // 2b. 6 NPC Sảnh Chính gốc (dựng bằng chính rig 30-frame gốc Big0..Big4)
+                    // 2. 7 NPC Sảnh Chính chuẩn hình ảnh gốc (4Small9661..4Small9667 -> npc_0..npc_6.png)
                     for npc in engine.npcs {
-                        if npc.x + 80.0 < viewMinX || npc.x - 80.0 > viewMinX + visibleW {
+                        if npc.x + 90.0 < viewMinX || npc.x - 90.0 > viewMinX + visibleW {
                             continue
                         }
                         let isNear = (engine.nearbyNPC?.id == npc.id)
-                        if isNear {
-                            let ringRect = CGRect(x: npc.x - 16.0, y: footY - 4.5, width: 32.0, height: 9.0)
-                            scene.stroke(
-                                Path(ellipseIn: ringRect),
-                                with: .color(Color(red: 255.0 / 255.0, green: 215.0 / 255.0, blue: 64.0 / 255.0).opacity(0.90)),
-                                lineWidth: 1.4
-                            )
-                        }
 
-                        ArmyCharacterRenderer.draw(
+                        ArmyOriginalNPCRenderer.draw(
                             in: &scene,
-                            cf: engine.npcBreathingCf(for: npc),
-                            loadout: npc.loadout,
+                            spriteName: npc.spriteName,
                             footX: npc.x,
                             footY: footY,
-                            groundY: footY,
-                            scale: BrickLobbyEngine.characterScale,
+                            scale: npc.scale,
                             facingRight: engine.npcFacingRight(for: npc),
-                            showGroundShadow: true
+                            isBreathingDown: engine.npcIsBreathingDown(for: npc),
+                            isHighlighted: isNear
                         )
 
+                        let npcH: CGFloat = (store.lobbyImage(named: npc.spriteName)?.size.height ?? 172.0) * npc.scale
                         drawNameplate(
                             in: &scene,
                             name: npc.name,
                             x: npc.x,
-                            y: footY - 52.0,
+                            y: footY - npcH - 9.0,
                             color: isNear
-                                ? Color(red: 255.0 / 255.0, green: 236.0 / 255.0, blue: 112.0 / 255.0)
+                                ? Color(red: 255.0 / 255.0, green: 242.0 / 255.0, blue: 120.0 / 255.0)
                                 : Color(red: 255.0 / 255.0, green: 204.0 / 255.0, blue: 82.0 / 255.0)
                         )
                     }
 
-                    // 2c. Bụi bước chân
+                    // 3. Bụi bước chân
                     for p in engine.dust {
                         let r = p.radius
                         scene.fill(
@@ -403,7 +433,7 @@ private struct BrickFloorAndEntitiesCanvas: View {
                         )
                     }
 
-                    // 2d. Nhân vật người chơi
+                    // 4. Nhân vật người chơi 30-frame gốc
                     ArmyCharacterRenderer.draw(
                         in: &scene,
                         cf: engine.currentCf,
@@ -423,6 +453,34 @@ private struct BrickFloorAndEntitiesCanvas: View {
                         y: footY - 54.0,
                         color: Color(red: 92.0 / 255.0, green: 232.0 / 255.0, blue: 255.0 / 255.0)
                     )
+
+                    // 5. Đạn tập bắn parabol & hiệu ứng nổ
+                    for sh in engine.shells {
+                        let r: CGFloat = 3.2
+                        scene.fill(
+                            Path(ellipseIn: CGRect(x: sh.x - r * 1.7, y: sh.y - r * 1.7, width: r * 3.4, height: r * 3.4)),
+                            with: .color(Color.orange.opacity(0.45))
+                        )
+                        scene.fill(
+                            Path(ellipseIn: CGRect(x: sh.x - r, y: sh.y - r, width: r * 2.0, height: r * 2.0)),
+                            with: .color(Color.yellow)
+                        )
+                    }
+
+                    for ex in engine.explosions {
+                        let p = CGFloat(min(1.0, ex.age / max(ex.duration, 0.01)))
+                        let rad = 6.0 + p * 24.0
+                        let alpha = Double(1.0 - p)
+                        scene.fill(
+                            Path(ellipseIn: CGRect(x: ex.x - rad, y: ex.y - rad, width: rad * 2.0, height: rad * 2.0)),
+                            with: .color(Color.orange.opacity(alpha * 0.55))
+                        )
+                        let core = rad * 0.55
+                        scene.fill(
+                            Path(ellipseIn: CGRect(x: ex.x - core, y: ex.y - core, width: core * 2.0, height: core * 2.0)),
+                            with: .color(Color.yellow.opacity(alpha * 0.85))
+                        )
+                    }
                 }
             }
         }
@@ -442,7 +500,6 @@ private struct BrickFloorAndEntitiesCanvas: View {
         let floorH = max(1.0, totalH - floorY + 12.0)
         let rowCount = Int(ceil(floorH / tile)) + 1
 
-        // Nền lót tối
         context.fill(
             Path(CGRect(x: 0.0, y: floorY, width: visibleW, height: floorH)),
             with: .color(Color(red: 18.0 / 255.0, green: 23.0 / 255.0, blue: 40.0 / 255.0))
@@ -455,7 +512,6 @@ private struct BrickFloorAndEntitiesCanvas: View {
             let r1 = context.resolve(Image(uiImage: tile1))
             let rTop = context.resolve(Image(uiImage: topTile))
 
-            // Vẽ 4+ hàng gạch gốc t1.png (ô 0 & 1 xen kẽ)
             for row in 0..<rowCount {
                 let ty = floorY + CGFloat(row) * tile
                 for col in startCol...endCol {
@@ -471,7 +527,6 @@ private struct BrickFloorAndEntitiesCanvas: View {
                 }
             }
 
-            // Phủ lớp bóng chiều sâu nhẹ xuống đáy sàn cho đồng bộ UI nút cam
             let shade = Gradient(colors: [
                 Color.clear,
                 Color(red: 10.0 / 255.0, green: 14.0 / 255.0, blue: 26.0 / 255.0).opacity(0.45)
@@ -483,7 +538,6 @@ private struct BrickFloorAndEntitiesCanvas: View {
             return
         }
 
-        // Fallback viền gạch sạch nếu thiếu file
         context.fill(
             Path(CGRect(x: 0.0, y: floorY, width: visibleW, height: 5.0)),
             with: .color(Color(red: 140.0 / 255.0, green: 180.0 / 255.0, blue: 210.0 / 255.0))
@@ -509,68 +563,6 @@ private struct BrickFloorAndEntitiesCanvas: View {
                 .foregroundColor(color)
         )
         context.draw(mainTxt, at: CGPoint(x: x, y: y), anchor: .center)
-    }
-}
-
-// MARK: - Hộp thoại NPC phong cách mật ong Army 3
-private struct ArmyNPCDialogueBanner: View {
-    let npc: ArmyLobbyNPC
-    let scale: CGFloat
-    let onClose: () -> Void
-
-    var body: some View {
-        let corner = 10.0 * scale
-        HStack(spacing: 10.0 * scale) {
-            VStack(alignment: .leading, spacing: 2.5 * scale) {
-                HStack(spacing: 5.0 * scale) {
-                    Text(npc.name)
-                        .font(.system(size: 10.8 * scale, weight: .heavy, design: .rounded))
-                        .foregroundColor(ArmyUIPalette.darkText)
-                    Text("· \(npc.roleTitle)")
-                        .font(.system(size: 9.2 * scale, weight: .bold, design: .rounded))
-                        .foregroundColor(ArmyUIPalette.placeholderText)
-                }
-                Text(npc.greeting)
-                    .font(.system(size: 9.8 * scale, weight: .semibold, design: .rounded))
-                    .foregroundColor(ArmyUIPalette.darkText)
-                    .lineLimit(2)
-            }
-
-            Button(action: onClose) {
-                Text("Đóng")
-                    .font(.system(size: 9.5 * scale, weight: .heavy, design: .rounded))
-                    .foregroundColor(ArmyUIPalette.darkText)
-                    .padding(.horizontal, 9.0 * scale)
-                    .padding(.vertical, 5.0 * scale)
-                    .background(
-                        RoundedRectangle(cornerRadius: 6.0 * scale, style: .continuous)
-                            .fill(ArmyUIPalette.startMid)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 6.0 * scale, style: .continuous)
-                            .stroke(ArmyUIPalette.orangeBtnBorder, lineWidth: 1.4 * scale)
-                    )
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(.horizontal, 12.0 * scale)
-        .padding(.vertical, 7.5 * scale)
-        .background(
-            RoundedRectangle(cornerRadius: corner, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [ArmyUIPalette.panelTop, ArmyUIPalette.panelMid, ArmyUIPalette.panelBottom],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: corner, style: .continuous)
-                .stroke(ArmyUIPalette.panelOuterBorder, lineWidth: 1.8 * scale)
-        )
-        .shadow(color: Color.black.opacity(0.42), radius: 5.0 * scale, x: 0.0, y: 3.0 * scale)
-        .frame(maxWidth: 370.0 * scale)
     }
 }
 
@@ -668,7 +660,7 @@ private struct ArmyBrickDirectionButtons: View {
     }
 }
 
-// MARK: - Nút Tròn Vàng Cam Góc Dưới Phải (Bấm Quét 7 Góc Ngắm + Giật Bắn)
+// MARK: - Nút Tròn Vàng Cam Góc Dưới Phải (Ngắm & Bắn Tập Trên Sảnh)
 private struct ArmyBrickRoundActionButton: View {
     let scale: CGFloat
     let onTap: () -> Void
