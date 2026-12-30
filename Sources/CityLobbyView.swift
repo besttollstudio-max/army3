@@ -246,7 +246,11 @@ struct CityLobbyView: View {
         }
         .onDisappear { engine.stop() }
         .onChange(of: inventory.loadout) { newLoadout in
+            let switchedIntoSkin = (newLoadout.fullBodySkinId != nil && newLoadout.fullBodySkinId != engine.loadout.fullBodySkinId)
             engine.loadout = newLoadout
+            if switchedIntoSkin {
+                engine.triggerSkinBurst()
+            }
         }
     }
 
@@ -399,7 +403,10 @@ struct CyberLobbyWorldCanvas: View {
                 groundY: floorY,
                 scale: x4Scale,
                 facingRight: engine.facingRight,
-                showGroundShadow: true
+                showGroundShadow: true,
+                elapsedTime: t,
+                skinRow: engine.fullBodySkinRow,
+                skinCol: engine.fullBodySkinCol
             )
 
             let displayName = engine.playerName.isEmpty ? "Chiến Binh" : engine.playerName
@@ -409,7 +416,8 @@ struct CyberLobbyWorldCanvas: View {
             let pMain = Text(displayName)
                 .font(.system(size: 10.8 * s, weight: .heavy, design: .rounded))
                 .foregroundColor(Color(red: 0.45, green: 0.95, blue: 1.0))
-            let namePos = CGPoint(x: charScreenX, y: floorY - 58.0 * s)
+            let nameOffsetY: CGFloat = (engine.loadout.fullBodySkinId != nil) ? 65.0 : 58.0
+            let namePos = CGPoint(x: charScreenX, y: floorY - nameOffsetY * s)
             let rs = context.resolve(pShadow)
             context.draw(rs, at: CGPoint(x: namePos.x - 1.0, y: namePos.y), anchor: .center)
             context.draw(rs, at: CGPoint(x: namePos.x + 1.0, y: namePos.y), anchor: .center)

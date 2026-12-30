@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 import UIKit
 
@@ -17,9 +18,84 @@ enum ArmyCharacterRenderer {
         groundY: CGFloat,
         scale: CGFloat,
         facingRight: Bool,
-        showGroundShadow: Bool = true
+        showGroundShadow: Bool = true,
+        elapsedTime: Double = 0.0,
+        skinRow: Int? = nil,
+        skinCol: Int? = nil
     ) {
         let store = Army3AssetStore.shared
+
+        // Nhánh biến hình toàn thân (kiểu Biệt đội / Khỉ Vàng Công Nghệ 4x3 base + glow)
+        if let skinId = loadout.fullBodySkinId,
+           let skin = store.fullBodySkinFrames(skinId: skinId),
+           !skin.baseRows.isEmpty {
+            if showGroundShadow {
+                if let shadowImg = store.uiImage(named: "bong.png") {
+                    let sw = shadowImg.size.width * scale * 1.10
+                    let sh = shadowImg.size.height * scale * 0.98
+                    let rect = CGRect(x: footX - sw * 0.5, y: groundY - sh * 0.42, width: sw, height: sh)
+                    context.draw(context.resolve(Image(uiImage: shadowImg)), in: rect)
+                } else {
+                    let shadowRect = CGRect(x: footX - 42.0 * scale, y: groundY - 9.0 * scale, width: 84.0 * scale, height: 18.0 * scale)
+                    context.fill(Path(ellipseIn: shadowRect), with: .color(Color.black.opacity(0.35)))
+                }
+            }
+
+            let resolvedRow: Int
+            let resolvedCol: Int
+            if let r = skinRow, let c = skinCol {
+                resolvedRow = max(0, min(r, skin.baseRows.count - 1))
+                let colsCount = max(1, skin.baseRows[resolvedRow].count)
+                resolvedCol = max(0, min(c, colsCount - 1))
+            } else {
+                if (2...6).contains(cf) {
+                    resolvedRow = 1
+                    resolvedCol = Int(elapsedTime * 11.0) % 4
+                } else if (11...29).contains(cf) {
+                    resolvedRow = 2
+                    resolvedCol = Int(elapsedTime * 8.5) % 4
+                } else {
+                    resolvedRow = 0
+                    resolvedCol = Int(elapsedTime * 7.2) % 4
+                }
+            }
+
+            guard resolvedRow < skin.baseRows.count,
+                  resolvedCol < skin.baseRows[resolvedRow].count else { return }
+            let baseImg = skin.baseRows[resolvedRow][resolvedCol]
+            let glowImg: UIImage? = (resolvedRow < skin.glowRows.count && resolvedCol < skin.glowRows[resolvedRow].count)
+                ? skin.glowRows[resolvedRow][resolvedCol]
+                : nil
+
+            // Tỉ lệ x4 chuẩn khớp nhân vật gốc (~1.11x chiều cao) & khóa chân chuẩn theo footY=269/288
+            let cellDraw: CGFloat = 186.0
+            let footRatio: CGFloat = 269.0 / 288.0
+            let drawRect = CGRect(
+                x: -cellDraw * 0.5,
+                y: -cellDraw * footRatio,
+                width: cellDraw,
+                height: cellDraw
+            )
+
+            let pulse = 0.5 + 0.5 * Foundation.sin(elapsedTime * 5.2)
+            let glowAlpha = (resolvedRow == 2) ? (0.85 + 0.15 * pulse) : (0.68 + 0.32 * pulse)
+
+            context.drawLayer { layer in
+                layer.translateBy(x: footX, y: footY)
+                layer.scaleBy(x: (facingRight ? 1.0 : -1.0) * scale, y: scale)
+                layer.draw(layer.resolve(Image(uiImage: baseImg)), in: drawRect)
+
+                if let gImg = glowImg {
+                    layer.drawLayer { glowLayer in
+                        glowLayer.blendMode = .plusLighter
+                        glowLayer.opacity = glowAlpha
+                        glowLayer.draw(glowLayer.resolve(Image(uiImage: gImg)), in: drawRect)
+                    }
+                }
+            }
+            return
+        }
+
         let layers = store.resolveLayers(cf: cf, loadout: loadout)
         guard !layers.isEmpty else { return }
 
@@ -228,8 +304,25 @@ struct ArmyCharacterPreviewView: View {
                 let originX = (size.width - rigW * fitScale) * 0.5
                 let originY = (size.height - rigH * fitScale) * 0.5
 
-                let footX = originX + ArmyCharacterRenderer.previewAnchorX * fitScale
-                let footY = originY + ArmyCharacterRenderer.previewAnchorY * fitScale
+                let isFullSkin = (loadout.fullBodySkinId != nil)
+                let footX = originX + (isFullSkin ? (rigW * 0.5) : ArmyCharacterRenderer.previewAnchorX) * fitScale
+                let footY = originY + (isFullSkin ? 192.0 : ArmyCharacterRenderer.previewAnchorY) * fitScale
+
+                var previewSkinRow: Int? = nil
+                var previewSkinCol: Int? = nil
+                if isFullSkin {
+                    let cyc = elapsed.truncatingRemainder(dividingBy: 6.4)
+                    if cyc < 2.2 {
+                        previewSkinRow = 0
+                        previewSkinCol = Int(cyc / 0.14) % 4
+                    } else if cyc < 4.2 {
+                        previewSkinRow = 1
+                        previewSkinCol = Int((cyc - 2.2) / 0.10) % 4
+                    } else {
+                        previewSkinRow = 2
+                        previewSkinCol = Int((cyc - 4.2) / 0.14) % 4
+                    }
+                }
 
                 ArmyCharacterRenderer.draw(
                     in: &context,
@@ -240,7 +333,10 @@ struct ArmyCharacterPreviewView: View {
                     groundY: footY,
                     scale: fitScale,
                     facingRight: facingRight,
-                    showGroundShadow: showGroundShadow
+                    showGroundShadow: showGroundShadow,
+                    elapsedTime: elapsed,
+                    skinRow: previewSkinRow,
+                    skinCol: previewSkinCol
                 )
             }
         }

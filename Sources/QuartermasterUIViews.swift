@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 import UIKit
 
@@ -302,6 +303,25 @@ struct AuthenticScaledItemIcon: View {
                     Color.clear.frame(width: 16.0 * scale, height: 16.0 * scale)
                 }
             }
+        } else if let img = Army3AssetStore.shared.spriteImage(forIconId: iconId),
+                  let glowImg = Army3AssetStore.shared.itemGlowImage(forIconId: iconId) {
+            let sz = fittedSize(for: img)
+            TimelineView(.animation(minimumInterval: 1.0 / 24.0)) { timeline in
+                let t = timeline.date.timeIntervalSinceReferenceDate
+                let pulse = 0.62 + 0.38 * (0.5 + 0.5 * Foundation.sin(t * 4.8))
+                ZStack {
+                    Image(uiImage: img)
+                        .resizable()
+                        .interpolation(.high)
+                        .frame(width: sz.width, height: sz.height)
+                    Image(uiImage: glowImg)
+                        .resizable()
+                        .interpolation(.high)
+                        .frame(width: sz.width, height: sz.height)
+                        .blendMode(.plusLighter)
+                        .opacity(pulse)
+                }
+            }
         } else {
             if let img = Army3AssetStore.shared.spriteImage(forIconId: iconId) {
                 let sz = fittedSize(for: img)
@@ -433,6 +453,7 @@ struct QuartermasterDualShopView: View {
         case .quanTrang:
             return [
                 ("sung", "Súng"),
+                ("skin", "Skin"),
                 ("toc", "Tóc"),
                 ("ao", "Áo"),
                 ("quan", "Quần"),
@@ -459,6 +480,16 @@ struct QuartermasterDualShopView: View {
             // Cửa hàng NPC Tiến sĩ: Búa, Đá may mắn, Bảo hiểm, 5 Đá sao, Đá thiên hà V-VI, 6 Đá vô cực
             return all.filter {
                 $0.isHammer || $0.isLuckStone || $0.isInsurance || $0.isStarStone || $0.isGalaxyStone || $0.isInfinityStone
+            }
+        }
+        if selectedTabKey == "skin" {
+            return all.filter {
+                $0.isFullBodySkin && !PlayerInventoryStore.hiddenShopItemIds.contains($0.id)
+            }
+        }
+        if selectedTabKey == "sung" {
+            return all.filter {
+                $0.category == "sung" && !$0.isFullBodySkin && !PlayerInventoryStore.hiddenShopItemIds.contains($0.id)
             }
         }
         return all.filter {
@@ -751,7 +782,7 @@ struct QuartermasterDualShopView: View {
 
     @ViewBuilder
     private func shopRow(item: ShopItemDef, isSelected: Bool, scale s: CGFloat) -> some View {
-        let isGun = (item.itype == 5)
+        let isGun = (item.itype == 5 && !item.isFullBodySkin)
         let iconColW: CGFloat = (isGun ? 54.0 : 25.0) * s
 
         HStack(spacing: 5.5 * s) {
@@ -1186,7 +1217,7 @@ struct QuartermasterDualShopView: View {
         isSelected: Bool,
         scale s: CGFloat
     ) -> some View {
-        let isGun = (item.itype == 5)
+        let isGun = (item.itype == 5 && !item.isFullBodySkin)
         let iconColW: CGFloat = (isGun ? 50.0 : 25.0) * s
 
         ZStack(alignment: .bottomTrailing) {

@@ -135,6 +135,14 @@ struct ShopItemDef: Codable, Identifiable, Equatable {
             if name.contains("Huyết Nguyệt") { return ["Hút máu \(pct)% sát thương gây ra"] }
             if name.contains("Phượng Hoàng") { return ["Hồi \(pct)% sát thương nhận vào"] }
         }
+        // Bộ Skin biến hình toàn thân (kiểu Biệt đội siêu anh hùng / Khỉ vàng công nghệ)
+        if isFullBodySkin {
+            return [
+                "Biến hình toàn thân (Biệt đội)",
+                "HP +400  ·  Tấn công +320  ·  Giáp +25  ·  Tốc độ +15",
+                "Đạn: 2  ·  Thời gian nạp đạn: 240"
+            ]
+        }
         // Vũ khí (itype == 5)
         if itype == 5 {
             let baseDmg: Int
@@ -194,6 +202,9 @@ struct ShopItemDef: Codable, Identifiable, Equatable {
 
     /// Trả về bộ 6 chỉ số cộng phẳng (HP, Tấn công, Phòng thủ, May mắn, Đồng đội, Tốc độ) của trang bị/vũ khí
     func flatStatBonuses() -> (hp: Int, atk: Int, def: Int, luck: Int, team: Int, speed: Int, bullets: Int, reload: Int) {
+        if isFullBodySkin {
+            return (hp: 400, atk: 320, def: 25, luck: 20, team: 20, speed: 15, bullets: 2, reload: 240)
+        }
         if itype == 5 {
             let baseDmg: Int
             let bullets: Int
@@ -248,6 +259,13 @@ struct ShopItemDef: Codable, Identifiable, Equatable {
     var isHammer: Bool { itype == 13 && (id == 349 || id == 469) }
     var isLuckStone: Bool { itype == 14 && (350...352).contains(id) }
     var isInsurance: Bool { itype == 15 && id == 353 }
+    var fullBodySkinKey: String? {
+        switch id {
+        case 504: return "khivang"
+        default: return nil
+        }
+    }
+    var isFullBodySkin: Bool { fullBodySkinKey != nil }
     var isSocketableEquipment: Bool { (0...5).contains(itype) && partId >= 0 }
 
     /// Ngọc thường I..XI: (statIdx: 0=HP, 1=Phòng thủ, 2=Tấn công, 3=May mắn, 4=Đồng đội, pct)
@@ -332,6 +350,7 @@ struct ArmyClassicLoadout: Equatable {
     var overrideHatPartId: Int? = nil
     var overrideBagPartId: Int? = nil
     var overrideGunPartId: Int? = nil
+    var fullBodySkinId: String? = nil
 
     static let defaultStarter = ArmyClassicLoadout(
         hairIndex: 3,    // Tóc lá cây
@@ -387,6 +406,11 @@ struct ArmySpriteLayer {
     let dy: CGFloat
     var rotationDeg: Double = 0.0
     var useCenterAnchor: Bool = false
+}
+
+struct FullBodySkinFrames {
+    let baseRows: [[UIImage]]   // 3 hàng (0=Idle, 1=Run/Leap, 2=Skill) x 4 cột
+    let glowRows: [[UIImage]]
 }
 
 // MARK: - Player Inventory & Live Equipment Store (Quân nhu + Hành trang chuẩn gốc)
@@ -496,7 +520,7 @@ private struct InventorySaveSnapshot: Codable {
 }
 
 final class PlayerInventoryStore: ObservableObject {
-    static let hiddenShopItemIds: Set<Int> = Set([295, 400, 401, 493, 504] + Array(324...348) + Array(620...624)) // Ẩn 5 súng biến hình 4x4 & Ngọc VI..XI (chỉ ghép tại Tiến sĩ)
+    static let hiddenShopItemIds: Set<Int> = Set([295, 400, 401, 493] + Array(324...348) + Array(620...624)) // Ẩn 4 súng biến hình chưa có sprite & Ngọc VI..XI (chỉ ghép tại Tiến sĩ)
     static let defaultPotentialPoints: Int = 100
     static let potentialSpecs: [PotentialStatSpec] = [
         PotentialStatSpec(id: 0, name: "Sinh lực",  iconFilename: "stat_0.png", baseValue: 1000, stepPerPoint: 10),
@@ -678,6 +702,9 @@ final class PlayerInventoryStore: ObservableObject {
         applyOverridesToLoadout()
         saveState()
 
+        if item.isFullBodySkin {
+            return "Đã kích hoạt biến hình toàn thân: \(item.name)!"
+        }
         if item.itype == 3 && equippedByType[0] != nil {
             return "Đã đội \(item.name) (tháo Tóc để hiển thị Nón)."
         }
@@ -1233,7 +1260,12 @@ final class PlayerInventoryStore: ObservableObject {
             next.bagRemoved = true
             next.overrideBagPartId = nil
         }
-        if let id = equippedByType[5], let it = catalogById[id], it.partId >= 0 { next.overrideGunPartId = it.partId }
+        if let id = equippedByType[5], let it = catalogById[id], it.partId >= 0 {
+            next.overrideGunPartId = it.partId
+            next.fullBodySkinId = it.fullBodySkinKey
+        } else {
+            next.fullBodySkinId = nil
+        }
         loadout = next
     }
 
@@ -1329,6 +1361,8 @@ final class Army3AssetStore {
     private var npcSplitCache: [String: (upper: UIImage, lower: UIImage, splitY: Int)] = [:]
     private var fxFramesCache: [String: [UIImage]] = [:]
     private var tileSheetCache: [String: [UIImage]] = [:]
+    private var iconGlowCache: [Int: UIImage] = [:]
+    private var fullBodySkinCache: [String: FullBodySkinFrames] = [:]
     private let lock = NSLock()
 
     private init() {
@@ -1580,6 +1614,83 @@ final class Army3AssetStore {
             }
         }
         return baseIconId
+    }
+
+    /// Lớp phát sáng rời của icon vật phẩm đặc biệt (vd: small/4941_glow.png cho Skin Khỉ Vàng).
+    func itemGlowImage(forIconId iconId: Int) -> UIImage? {
+        lock.lock()
+        if let cached = iconGlowCache[iconId] {
+            lock.unlock()
+            return cached
+        }
+        lock.unlock()
+
+        guard let raw = packedAssets["small/\(iconId)_glow.png"],
+              let img = UIImage(data: raw) else {
+            return nil
+        }
+
+        lock.lock()
+        iconGlowCache[iconId] = img
+        lock.unlock()
+        return img
+    }
+
+    /// Cắt bộ sprite biến hình toàn thân chuẩn 4 cột x 3 hàng (skins/<id>_base.png + skins/<id>_glow.png).
+    func fullBodySkinFrames(skinId: String) -> FullBodySkinFrames? {
+        lock.lock()
+        if let cached = fullBodySkinCache[skinId] {
+            lock.unlock()
+            return cached
+        }
+        lock.unlock()
+
+        guard let rawBase = packedAssets["skins/\(skinId)_base.png"],
+              let uiBase = UIImage(data: rawBase),
+              let cgBase = uiBase.cgImage else {
+            return nil
+        }
+
+        let cgGlow: CGImage?
+        if let rawGlow = packedAssets["skins/\(skinId)_glow.png"],
+           let uiGlow = UIImage(data: rawGlow) {
+            cgGlow = uiGlow.cgImage
+        } else {
+            cgGlow = nil
+        }
+
+        let cols = 4
+        let rows = 3
+        let cellW = cgBase.width / cols
+        let cellH = cgBase.height / rows
+        guard cellW > 0, cellH > 0 else { return nil }
+
+        var baseRows: [[UIImage]] = []
+        var glowRows: [[UIImage]] = []
+        for r in 0..<rows {
+            var bRow: [UIImage] = []
+            var gRow: [UIImage] = []
+            for c in 0..<cols {
+                let rect = CGRect(x: c * cellW, y: r * cellH, width: cellW, height: cellH)
+                if let bSub = cgBase.cropping(to: rect) {
+                    bRow.append(UIImage(cgImage: bSub, scale: 1.0, orientation: .up))
+                }
+                if let cgG = cgGlow,
+                   rect.maxX <= CGFloat(cgG.width),
+                   rect.maxY <= CGFloat(cgG.height),
+                   let gSub = cgG.cropping(to: rect) {
+                    gRow.append(UIImage(cgImage: gSub, scale: 1.0, orientation: .up))
+                }
+            }
+            baseRows.append(bRow)
+            glowRows.append(gRow)
+        }
+
+        let bundle = FullBodySkinFrames(baseRows: baseRows, glowRows: glowRows)
+        lock.lock()
+        fullBodySkinCache[skinId] = bundle
+        lock.unlock()
+        return bundle
     }
 
     /// Tra thống nhất cả Big0..Big4 (dataImage) lẫn 4Small* trong pack_shop.bin.

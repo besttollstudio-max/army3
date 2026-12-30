@@ -384,7 +384,7 @@ struct StandaloneBagOverlayView: View {
 
     @ViewBuilder
     private func rowView(item: ShopItemDef, quantity: Int?, meta: ItemSocketMeta, isEquipped: Bool, isSelected: Bool, scale s: CGFloat) -> some View {
-        let isGun = (item.itype == 5)
+        let isGun = (item.itype == 5 && !item.isFullBodySkin)
         let iconColW: CGFloat = (isGun ? 50.0 : 25.0) * s
         ZStack(alignment: .bottomTrailing) {
             HStack(spacing: 5.5 * s) {
@@ -1567,7 +1567,7 @@ struct DoctorWorkshopView: View {
                         .frame(width: 64.0 * s, height: 46.0 * s)
 
                     if let it = item {
-                        AuthenticScaledItemIcon(iconId: it.iconId, isGun: it.itype == 5, scale: s * 0.95)
+                        AuthenticScaledItemIcon(iconId: it.iconId, isGun: (it.itype == 5 && !it.isFullBodySkin), scale: s * 0.95)
                             .frame(width: 60.0 * s, height: 42.0 * s)
                     } else {
                         Text("+")
@@ -1657,7 +1657,7 @@ struct DoctorWorkshopView: View {
         isDimmed: Bool,
         scale s: CGFloat
     ) -> some View {
-        let isGun = (item.itype == 5)
+        let isGun = (item.itype == 5 && !item.isFullBodySkin)
         let iconColW: CGFloat = (isGun ? 46.0 : 24.0) * s
 
         ZStack(alignment: .bottomTrailing) {

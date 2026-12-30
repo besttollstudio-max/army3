@@ -89,8 +89,15 @@ final class CityLobbyEngine: ObservableObject {
     var elapsedTime: Double = 0.0
     var smokes: [LobbySmokeParticle] = []
 
+    // Đồng bộ hoạt ảnh 4x3 chuẩn từng động tác cho Skin biến hình toàn thân (0=Idle, 1=Run/Leap, 2=Gồng kỹ năng)
+    var fullBodySkinRow: Int = 0
+    var fullBodySkinCol: Int = 0
+
     private var animTimer: Double = 0.0
     private var animFrameIndex: Int = 0
+    private var skinFrameTimer: Double = 0.0
+    private var skinIdleCooldown: Double = 4.6
+    private var skinPlayingBurst: Bool = false
     private var displayLink: CityLobbyDisplayLink?
 
     private let holsterFrames: [(Int, Double)] = [
@@ -121,6 +128,15 @@ final class CityLobbyEngine: ObservableObject {
     func stop() {
         displayLink?.stop()
         displayLink = nil
+    }
+
+    /// Kích hoạt ngay hoạt ảnh gồng năng lượng (Hàng 3) khi vừa biến hình Skin!
+    func triggerSkinBurst() {
+        skinPlayingBurst = true
+        fullBodySkinRow = 2
+        fullBodySkinCol = 0
+        skinFrameTimer = 0.0
+        skinIdleCooldown = 5.5
     }
 
     func nearestNPC(maxDistance: CGFloat = 130.0) -> ClassicLobbyNPCPlacement? {
@@ -221,6 +237,58 @@ final class CityLobbyEngine: ObservableObject {
                     currentCf = 0
                 } else {
                     currentCf = unholsterFrames[animFrameIndex].0
+                }
+            }
+        }
+
+        // Cập nhật hoạt ảnh chuẩn 3 hàng x 4 frame khi đang mặc Skin biến hình toàn thân
+        if loadout.fullBodySkinId != nil {
+            if dir != 0 {
+                skinPlayingBurst = false
+                skinIdleCooldown = 4.8
+                if fullBodySkinRow != 1 {
+                    fullBodySkinRow = 1
+                    fullBodySkinCol = 0
+                    skinFrameTimer = 0.0
+                } else {
+                    skinFrameTimer += dt
+                    if skinFrameTimer >= 0.092 {
+                        skinFrameTimer -= 0.092
+                        fullBodySkinCol = (fullBodySkinCol + 1) % 4
+                        if fullBodySkinCol == 0 || fullBodySkinCol == 3 {
+                            spawnStepSmoke()
+                        }
+                    }
+                }
+            } else {
+                if fullBodySkinRow == 1 {
+                    fullBodySkinRow = 0
+                    fullBodySkinCol = 0
+                    skinFrameTimer = 0.0
+                }
+                if skinPlayingBurst {
+                    skinFrameTimer += dt
+                    if skinFrameTimer >= 0.125 {
+                        skinFrameTimer -= 0.125
+                        fullBodySkinCol += 1
+                        if fullBodySkinCol >= 4 {
+                            skinPlayingBurst = false
+                            fullBodySkinRow = 0
+                            fullBodySkinCol = 0
+                            skinIdleCooldown = 5.8
+                        }
+                    }
+                } else {
+                    fullBodySkinRow = 0
+                    skinFrameTimer += dt
+                    if skinFrameTimer >= 0.140 {
+                        skinFrameTimer -= 0.140
+                        fullBodySkinCol = (fullBodySkinCol + 1) % 4
+                    }
+                    skinIdleCooldown -= dt
+                    if skinIdleCooldown <= 0.0 {
+                        triggerSkinBurst()
+                    }
                 }
             }
         }
