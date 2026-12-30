@@ -95,14 +95,37 @@ struct ShopItemDef: Codable, Identifiable, Equatable {
     }
 
     var statSummaryLines: [String] {
-        // Ngọc thường I..V (299..323) — chuẩn 100% bản gốc ($hsr::$tBo + video)
-        if itype == 12 && (299...323).contains(id) {
-            let pct = max(1, min(tier, 10))
+        // Ngọc thường I..XI (299..348 & 620..624)
+        if isRegularGem {
+            let pct = max(1, min(tier, 11))
             if name.contains("Hồng ngọc") { return ["HP +\(pct)%"] }
             if name.contains("Lam ngọc") { return ["Giáp +\(pct)%"] }
             if name.contains("Hoàng ngọc") { return ["May mắn +\(pct)%"] }
             if name.contains("Lục bảo") { return ["Đồng đội +\(pct)%"] }
             if name.contains("Thạch anh") { return ["Tấn công +\(pct)%"] }
+        }
+        // 5 Đá sao ngũ hành lỗ 4 (470..474)
+        if isStarStone {
+            switch id {
+            case 470: return ["Tấn công +3% (Lỗ thứ 4 mọi trang bị)"]
+            case 471: return ["HP +3% (Lỗ thứ 4 mọi trang bị)"]
+            case 472: return ["Giáp +3% (Lỗ thứ 4 mọi trang bị)"]
+            case 473: return ["May mắn +3% (Lỗ thứ 4 mọi trang bị)"]
+            case 474: return ["Đồng đội +3% (Lỗ thứ 4 mọi trang bị)"]
+            default: break
+            }
+        }
+        // 6 Đá vô cực (627..632 — dùng cho Găng vô cực)
+        if isInfinityStone {
+            switch id {
+            case 627: return ["Đồng đội +15% (Khảm Găng vô cực)"]
+            case 628: return ["May mắn +15% (Khảm Găng vô cực)"]
+            case 629: return ["Giáp +15% (Khảm Găng vô cực)"]
+            case 630: return ["HP +15% (Khảm Găng vô cực)"]
+            case 631: return ["Tấn công +15% (Khảm Găng vô cực)"]
+            case 632: return ["Tất cả chỉ số +5% (Khảm Găng vô cực)"]
+            default: break
+            }
         }
         // Đá thiên hà V..VI (543..550) — chuẩn mô tả dataItem
         if itype == 12 && (543...550).contains(id) {
@@ -218,23 +241,38 @@ struct ShopItemDef: Codable, Identifiable, Equatable {
         return (0, 0, 0, 0, 0, 0, 0, 0)
     }
 
-    var isRegularGem: Bool { itype == 12 && (299...348).contains(id) }
+    var isRegularGem: Bool { itype == 12 && ((299...348).contains(id) || (620...624).contains(id)) }
+    var isStarStone: Bool { itype == 12 && (470...474).contains(id) }
     var isGalaxyStone: Bool { itype == 12 && (543...550).contains(id) }
+    var isInfinityStone: Bool { itype == 12 && (627...632).contains(id) }
     var isHammer: Bool { itype == 13 && (id == 349 || id == 469) }
     var isLuckStone: Bool { itype == 14 && (350...352).contains(id) }
     var isInsurance: Bool { itype == 15 && id == 353 }
     var isSocketableEquipment: Bool { (0...5).contains(itype) && partId >= 0 }
 
-    /// Ngọc thường: (statIdx: 0=HP, 1=Phòng thủ, 2=Tấn công, 3=May mắn, 4=Đồng đội, pct)
+    /// Ngọc thường I..XI: (statIdx: 0=HP, 1=Phòng thủ, 2=Tấn công, 3=May mắn, 4=Đồng đội, pct)
     func regularGemBonus() -> (statIndex: Int, pct: Int)? {
         guard isRegularGem else { return nil }
-        let pct = max(1, min(tier, 10))
+        let pct = max(1, min(tier, 11))
         if name.contains("Hồng ngọc") { return (0, pct) }
         if name.contains("Lam ngọc") { return (1, pct) }
         if name.contains("Thạch anh") { return (2, pct) }
         if name.contains("Hoàng ngọc") { return (3, pct) }
         if name.contains("Lục bảo") { return (4, pct) }
         return nil
+    }
+
+    /// 5 Đá sao ngũ hành (lỗ 4 mọi trang bị): +3% theo hệ
+    func starStoneBonus() -> (statIndex: Int, pct: Int)? {
+        guard isStarStone else { return nil }
+        switch id {
+        case 470: return (2, 3) // Kim -> Tấn công +3%
+        case 471: return (0, 3) // Mộc -> HP +3%
+        case 472: return (1, 3) // Thủy -> Giáp +3%
+        case 473: return (3, 3) // Hỏa -> May mắn +3%
+        case 474: return (4, 3) // Thổ -> Đồng đội +3%
+        default: return nil
+        }
     }
 
     /// Đá thiên hà lỗ 4: loại đồ cho phép + hiệu ứng %
@@ -458,7 +496,7 @@ private struct InventorySaveSnapshot: Codable {
 }
 
 final class PlayerInventoryStore: ObservableObject {
-    static let hiddenShopItemIds: Set<Int> = Set([295, 400, 401, 493, 504] + Array(324...348)) // Ẩn 5 súng biến hình 4x4 & Ngọc VI..X (chỉ ghép tại Tiến sĩ)
+    static let hiddenShopItemIds: Set<Int> = Set([295, 400, 401, 493, 504] + Array(324...348) + Array(620...624)) // Ẩn 5 súng biến hình 4x4 & Ngọc VI..XI (chỉ ghép tại Tiến sĩ)
     static let defaultPotentialPoints: Int = 100
     static let potentialSpecs: [PotentialStatSpec] = [
         PotentialStatSpec(id: 0, name: "Sinh lực",  iconFilename: "stat_0.png", baseValue: 1000, stepPerPoint: 10),
@@ -830,6 +868,8 @@ final class PlayerInventoryStore: ObservableObject {
                 guard let gdef = catalogById[gid] else { continue }
                 if let rb = gdef.regularGemBonus() {
                     pctBonus[rb.statIndex] += rb.pct
+                } else if let sb = gdef.starStoneBonus() {
+                    pctBonus[sb.statIndex] += sb.pct
                 } else if gdef.isGalaxyStone {
                     let p = gdef.galaxyStonePct
                     if gdef.name.contains("Lưu Tinh") { reloadReducePct += p }
@@ -1018,8 +1058,11 @@ final class PlayerInventoryStore: ObservableObject {
             }
             return (true, "Đính vào lỗ \(nextHoleIdx)/\(meta.holes) · Thành công 100%.")
         } else {
+            if gemItem.isStarStone {
+                return (true, "Đính Đá sao vào lỗ 4/4 · Thành công 100%.")
+            }
             guard gemItem.isGalaxyStone else {
-                return (false, "Lỗ thứ 4 chỉ đính được Đá thiên hà.")
+                return (false, "Lỗ thứ 4 chỉ đính được Đá sao hoặc Đá thiên hà.")
             }
             let allowed = gemItem.galaxyStoneAllowedTypes()
             guard allowed.contains(equipDef.itype) else {
@@ -1051,18 +1094,23 @@ final class PlayerInventoryStore: ObservableObject {
     func mergeGemInfo(gemItem: ShopItemDef, luckStoneItemId: Int?) -> (nextItem: ShopItemDef?, baseRate: Int, finalRate: Int) {
         let nextId: Int?
         let baseRate: Int
-        if gemItem.isRegularGem && gemItem.tier < 10 {
-            nextId = gemItem.id + 5
-            switch gemItem.tier {
-            case 1: baseRate = 85
-            case 2: baseRate = 70
-            case 3: baseRate = 55
-            case 4: baseRate = 40
-            case 5: baseRate = 30
-            case 6: baseRate = 22
-            case 7: baseRate = 16
-            case 8: baseRate = 12
-            default: baseRate = 8
+        if gemItem.isRegularGem && gemItem.tier < 11 {
+            if gemItem.tier == 10 && (344...348).contains(gemItem.id) {
+                nextId = 620 + (gemItem.id - 344) // Ngọc X -> Ngọc XI (động 8 frame)
+                baseRate = 6
+            } else {
+                nextId = gemItem.id + 5
+                switch gemItem.tier {
+                case 1: baseRate = 85
+                case 2: baseRate = 70
+                case 3: baseRate = 55
+                case 4: baseRate = 40
+                case 5: baseRate = 30
+                case 6: baseRate = 22
+                case 7: baseRate = 16
+                case 8: baseRate = 12
+                default: baseRate = 8
+                }
             }
         } else if (543...546).contains(gemItem.id) {
             nextId = gemItem.id + 4 // Đá thiên hà V -> VI
@@ -1512,14 +1560,20 @@ final class Army3AssetStore {
         return frames
     }
 
-    /// Hỗ trợ ảnh động 8 frame cho Đá thiên hà (8000..<8320, bước 8, 120ms/frame — $Hdm::$Kkp)
+    private static let celestialAnimatedBaseIds: Set<Int> = [
+        9700, 9716, 9732, 9748, 9764,             // 5 Ngọc XI (8 frame/viên)
+        9812, 9828, 9844, 9860, 9876, 9892        // 6 Đá vô cực (8 frame/viên)
+    ]
+
+    /// Hỗ trợ ảnh động 8 frame cho Đá thiên hà (8000..<8320), Ngọc XI và Đá vô cực
     func isAnimatedGalaxyStone(_ iconId: Int) -> Bool {
-        iconId >= 8000 && iconId < 8320 && (iconId - 8000) % 8 == 0
+        (iconId >= 8000 && iconId < 8320 && (iconId - 8000) % 8 == 0)
+            || Self.celestialAnimatedBaseIds.contains(iconId)
     }
 
     func animatedIconId(for baseIconId: Int, nowMs: Int) -> Int {
         if isAnimatedGalaxyStone(baseIconId) {
-            let step = (abs(nowMs) / 120) % 8
+            let step = (abs(nowMs) / 110) % 8
             let candidate = baseIconId + step
             if packedAssets["small/\(candidate).png"] != nil {
                 return candidate

@@ -10,6 +10,15 @@ struct SocketPipsRow: View {
     private func gemColor(for gemId: Int) -> Color {
         if let def = Army3AssetStore.shared.data?.shopCatalog.first(where: { $0.id == gemId }) {
             if def.isGalaxyStone { return Color(red: 0.35, green: 0.94, blue: 1.0) }
+            if def.isStarStone {
+                switch def.id {
+                case 470: return Color(red: 1.0, green: 0.92, blue: 0.45)
+                case 471: return Color(red: 0.32, green: 0.92, blue: 0.46)
+                case 472: return Color(red: 0.30, green: 0.80, blue: 1.0)
+                case 473: return Color(red: 1.0, green: 0.42, blue: 0.18)
+                default:  return Color(red: 0.92, green: 0.65, blue: 0.25)
+                }
+            }
             if def.name.contains("Hồng") { return Color(red: 1.0, green: 0.30, blue: 0.36) }
             if def.name.contains("Lam") { return Color(red: 0.24, green: 0.68, blue: 1.0) }
             if def.name.contains("Hoàng") { return Color(red: 1.0, green: 0.84, blue: 0.18) }
@@ -1153,7 +1162,7 @@ struct DoctorWorkshopView: View {
             lines: [
                 "- Đính luôn thành công 100%, trừ 1 viên ngọc.",
                 "- Lỗ 1–3: Hồng ngọc (HP), Lam ngọc (Giáp), Thạch anh tím (Công), Hoàng ngọc (May mắn), Lục bảo (Đồng đội).",
-                "- Lỗ 4: Đá Lưu Tinh (Súng), Phá Quân (Áo/Quần), Huyết Nguyệt (Tóc), Phượng Hoàng (Nón/Balo)."
+                "- Lỗ 4: 5 Đá sao ngũ hành (mọi đồ) hoặc Đá thiên hà (Lưu Tinh: Súng, Phá Quân: Áo/Quần, Huyết Nguyệt: Tóc, Phượng Hoàng: Nón/Balo)."
             ],
             scale: s
         )
@@ -1244,7 +1253,7 @@ struct DoctorWorkshopView: View {
 
         guideBox(
             lines: [
-                "- Mỗi lượt ghép cần 5 viên ngọc cùng loại, cùng cấp -> 1 viên cấp cao hơn (tối đa cấp X).",
+                "- Mỗi lượt ghép cần 5 viên ngọc cùng loại, cùng cấp -> 1 viên cấp cao hơn (tối đa cấp XI).",
                 "- Đá thiên hà V (5 viên) ghép được lên Đá thiên hà VI.",
                 "- Thất bại mất 1 viên (bỏ Bảo hiểm vào sẽ giữ lại toàn bộ ngọc)."
             ],
@@ -1430,7 +1439,7 @@ struct DoctorWorkshopView: View {
         case .ducLo:
             return (item.isSocketableEquipment && entry.holes < 4) || item.isHammer
         case .dinhNgoc:
-            return (item.isSocketableEquipment && entry.socketMeta.emptyHoleCount > 0) || item.isRegularGem || item.isGalaxyStone
+            return (item.isSocketableEquipment && entry.socketMeta.emptyHoleCount > 0) || item.isRegularGem || item.isStarStone || item.isGalaxyStone
         case .nhapNgoc:
             return item.isRegularGem || item.isGalaxyStone || item.isLuckStone || item.isInsurance
         case .thaoNgoc:
@@ -1496,7 +1505,7 @@ struct DoctorWorkshopView: View {
                 } else {
                     showResult("\(item.name) chưa có lỗ trống (sang tab Đục lỗ trước).", ok: false)
                 }
-            } else if item.isRegularGem || item.isGalaxyStone {
+            } else if item.isRegularGem || item.isStarStone || item.isGalaxyStone {
                 selectedSocketGemId = entry.id
             } else {
                 showResult("Chọn trang bị có lỗ trống và viên ngọc muốn đính.", ok: false)

@@ -228,7 +228,7 @@ struct AuthenticScaledItemIcon: View {
     let isGun: Bool
     let scale: CGFloat
 
-    private var isGemShimmer: Bool { (7600...7649).contains(iconId) }
+    private var isGemShimmer: Bool { (7600...7649).contains(iconId) || (7880...7884).contains(iconId) }
     private var isGalaxyAnim: Bool { Army3AssetStore.shared.isAnimatedGalaxyStone(iconId) }
 
     private func fittedSize(for img: UIImage) -> CGSize {
@@ -456,9 +456,9 @@ struct QuartermasterDualShopView: View {
         guard mode != .phaHuy && mode != .nangCap else { return [] }
         let all = Army3AssetStore.shared.data?.shopCatalog ?? []
         if mode == .tienSiShop {
-            // Cửa hàng NPC Tiến sĩ: Búa chuyên dụng, Búa hợp kim, Đá may mắn 20/30/40%, Bảo hiểm, Đá thiên hà V-VI
+            // Cửa hàng NPC Tiến sĩ: Búa, Đá may mắn, Bảo hiểm, 5 Đá sao, Đá thiên hà V-VI, 6 Đá vô cực
             return all.filter {
-                $0.isHammer || $0.isLuckStone || $0.isInsurance || $0.isGalaxyStone
+                $0.isHammer || $0.isLuckStone || $0.isInsurance || $0.isStarStone || $0.isGalaxyStone || $0.isInfinityStone
             }
         }
         return all.filter {
