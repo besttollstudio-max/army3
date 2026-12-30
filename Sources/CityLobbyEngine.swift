@@ -8,7 +8,6 @@ enum ClassicLobbyAnimState: Equatable {
     case holstering
     case running
     case unholstering
-    case aiming
 }
 
 struct LobbySmokeParticle: Identifiable {
@@ -20,25 +19,6 @@ struct LobbySmokeParticle: Identifiable {
     var scale: CGFloat
     var age: Double
     var lifetime: Double
-}
-
-struct LobbyShellProjectile: Identifiable {
-    let id: UUID = UUID()
-    var x: CGFloat
-    var y: CGFloat
-    var vx: CGFloat
-    var vy: CGFloat
-    var age: Double
-    var smokeTimer: Double
-}
-
-struct LobbyExplosionEffect: Identifiable {
-    let id: UUID = UUID()
-    var x: CGFloat
-    var y: CGFloat
-    var age: Double
-    var duration: Double
-    var scale: CGFloat
 }
 
 final class CityLobbyDisplayLink {
@@ -76,7 +56,7 @@ final class CityLobbyDisplayLink {
     }
 }
 
-/// Engine Sảnh Chính chuẩn Mobi Army 3 (lưới map1 50×20, vứt súng ra sau lưng & chạy tức thì chuẩn tốc độ gốc).
+/// Engine Sảnh Chính chuẩn 100% Mobi Army 3 (không bắn đạn ngoài sảnh, trỏ mục tiêu NPC gần nhất, vứt súng chạy tức thì).
 final class CityLobbyEngine: ObservableObject {
     static let virtualHeight: CGFloat = 390.0
     static let x4ToVirtual: CGFloat = 0.30
@@ -93,27 +73,26 @@ final class CityLobbyEngine: ObservableObject {
     static let runSpeed: CGFloat = 265.0
 
     @Published var frameTick: UInt64 = 0
+    @Published var targetedNPCId: Int? = nil
 
     let playerName: String
-    let loadout: ArmyClassicLoadout
+    var loadout: ArmyClassicLoadout
 
-    var playerX: CGFloat = 24.0 * tileSize
-    var facingRight: Bool = true
-    var cameraX: CGFloat = 24.0 * tileSize
+    // Xuất phát gần Quân nhu (cột 9.5) để vừa vào sảnh là thấy ngay Quân nhu & cả dãy NPC!
+    var playerX: CGFloat = 9.8 * tileSize
+    var facingRight: Bool = false
+    var cameraX: CGFloat = 12.0 * tileSize
     var inputMoveDir: Int = 0
 
     var animState: ClassicLobbyAnimState = .idle
     var currentCf: Int = 0
     var elapsedTime: Double = 0.0
     var smokes: [LobbySmokeParticle] = []
-    var shells: [LobbyShellProjectile] = []
-    var explosions: [LobbyExplosionEffect] = []
 
     private var animTimer: Double = 0.0
     private var animFrameIndex: Int = 0
     private var displayLink: CityLobbyDisplayLink?
 
-    // Vứt súng & rút súng cực nhanh chuẩn bản gốc (~0.036s, không đứng khựng!)
     private let holsterFrames: [(Int, Double)] = [
         (10, 0.018), (7, 0.018)
     ]
@@ -123,13 +102,11 @@ final class CityLobbyEngine: ObservableObject {
     private let runFrames: [(Int, Double)] = [
         (2, 0.052), (3, 0.052), (4, 0.052), (5, 0.052), (6, 0.052)
     ]
-    private let aimFireFrames: [(Int, Double)] = [
-        (11, 0.050), (12, 0.050), (13, 0.070), (25, 0.080), (13, 0.065), (11, 0.050)
-    ]
 
     init(playerName: String, loadout: ArmyClassicLoadout) {
         self.playerName = playerName.trimmingCharacters(in: .whitespacesAndNewlines)
         self.loadout = loadout
+        updateTargetedNPC()
     }
 
     func start() {
@@ -146,40 +123,25 @@ final class CityLobbyEngine: ObservableObject {
         displayLink = nil
     }
 
-    func triggerAimShot() {
-        guard animState != .aiming else { return }
-        animState = .aiming
-        animFrameIndex = 0
-        animTimer = 0.0
-        currentCf = aimFireFrames[0].0
+    func nearestNPC(maxDistance: CGFloat = 130.0) -> ClassicLobbyNPCPlacement? {
+        guard let npcs = Army3AssetStore.shared.data?.lobbyMap.npcs else { return nil }
+        var best: ClassicLobbyNPCPlacement? = nil
+        var bestDist = maxDistance
+        for npc in npcs {
+            let nx = CGFloat(npc.col) * Self.tileSize
+            let d = abs(playerX - nx)
+            if d < bestDist {
+                bestDist = d
+                best = npc
+            }
+        }
+        return best
     }
 
-    private func fireShell() {
-        let dir: CGFloat = facingRight ? 1.0 : -1.0
-        let muzzleX = playerX + dir * 24.0
-        let muzzleY = Self.floorTopY - 34.0
-        shells.append(
-            LobbyShellProjectile(
-                x: muzzleX,
-                y: muzzleY,
-                vx: dir * 245.0,
-                vy: -255.0,
-                age: 0.0,
-                smokeTimer: 0.0
-            )
-        )
-        for _ in 0..<4 {
-            smokes.append(
-                LobbySmokeParticle(
-                    x: muzzleX,
-                    y: muzzleY,
-                    vx: dir * CGFloat.random(in: 24.0...58.0),
-                    vy: CGFloat.random(in: -38.0 ... -12.0),
-                    scale: CGFloat.random(in: 0.24...0.34),
-                    age: 0.0,
-                    lifetime: 0.30
-                )
-            )
+    private func updateTargetedNPC() {
+        let foundId = nearestNPC(maxDistance: 112.0)?.id
+        if targetedNPCId != foundId {
+            targetedNPCId = foundId
         }
     }
 
@@ -189,11 +151,10 @@ final class CityLobbyEngine: ObservableObject {
 
         if dir != 0 {
             facingRight = dir > 0
-            // Di chuyển ngay lập tức không bị khựng chờ cất súng
             let nextX = playerX + CGFloat(dir) * Self.runSpeed * CGFloat(dt)
             playerX = min(max(nextX, Self.minWalkX), Self.maxWalkX)
 
-            if animState == .idle || animState == .unholstering || animState == .aiming {
+            if animState == .idle || animState == .unholstering {
                 animState = .holstering
                 animFrameIndex = 0
                 animTimer = 0.0
@@ -262,54 +223,10 @@ final class CityLobbyEngine: ObservableObject {
                     currentCf = unholsterFrames[animFrameIndex].0
                 }
             }
-
-        case .aiming:
-            animTimer += dt
-            let dur = aimFireFrames[animFrameIndex].1
-            if animTimer >= dur {
-                animTimer -= dur
-                animFrameIndex += 1
-                if animFrameIndex == 3 {
-                    fireShell()
-                }
-                if animFrameIndex >= aimFireFrames.count {
-                    animState = .idle
-                    animFrameIndex = 0
-                    animTimer = 0.0
-                    currentCf = 0
-                } else {
-                    currentCf = aimFireFrames[animFrameIndex].0
-                }
-            }
         }
 
         let camLerp = CGFloat(min(1.0, dt * 8.5))
         cameraX += (playerX - cameraX) * camLerp
-
-        for i in shells.indices.reversed() {
-            shells[i].age += dt
-            shells[i].vy += 420.0 * CGFloat(dt)
-            shells[i].x += shells[i].vx * CGFloat(dt)
-            shells[i].y += shells[i].vy * CGFloat(dt)
-            shells[i].smokeTimer += dt
-            if shells[i].smokeTimer >= 0.032 {
-                shells[i].smokeTimer = 0.0
-                if smokes.count < 36 {
-                    smokes.append(LobbySmokeParticle(x: shells[i].x, y: shells[i].y, vx: 0.0, vy: -8.0, scale: 0.24, age: 0.0, lifetime: 0.28))
-                }
-            }
-            if shells[i].y >= Self.floorTopY || shells[i].age > 2.5 {
-                explosions.append(LobbyExplosionEffect(x: shells[i].x, y: Self.floorTopY - 2.0, age: 0.0, duration: 0.40, scale: 0.54))
-                shells.remove(at: i)
-            }
-        }
-
-        for i in explosions.indices.reversed() {
-            explosions[i].age += dt
-            if explosions[i].age >= explosions[i].duration {
-                explosions.remove(at: i)
-            }
-        }
 
         for i in smokes.indices.reversed() {
             smokes[i].age += dt
@@ -320,11 +237,12 @@ final class CityLobbyEngine: ObservableObject {
             }
         }
 
+        updateTargetedNPC()
         frameTick &+= 1
     }
 
     private func spawnStepSmoke() {
-        if smokes.count > 28 { return }
+        if smokes.count > 24 { return }
         let backDir: CGFloat = facingRight ? -1.0 : 1.0
         smokes.append(
             LobbySmokeParticle(

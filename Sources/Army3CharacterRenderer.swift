@@ -56,6 +56,28 @@ enum ArmyCharacterRenderer {
 /// Bộ vẽ toàn bộ NPC Sảnh Chính gốc Mobi Army 3 (7 NPC Thành Phố 4Small9661..9667 + Cổng Khu Công Nghệ 4Small7260..7267).
 enum ArmyNPCRenderer {
     /// Vẽ NPC với nhịp thở chuẩn gốc $eCH.$CSU::$ikt (tách thân trên 70% nhún nhẹ 600ms, chân giữ nguyên mặt sàn).
+    static func drawTargetArrow(
+        in context: inout GraphicsContext,
+        centerX: CGFloat,
+        topY: CGFloat,
+        worldScale s: CGFloat,
+        elapsedTime t: Double
+    ) {
+        let bob = CGFloat(Foundation.sin(t * 7.5)) * 3.2 * s
+        let ay = topY + bob
+        let halfW: CGFloat = 6.5 * s
+        let h: CGFloat = 8.0 * s
+
+        var tri = Path()
+        tri.move(to: CGPoint(x: centerX - halfW, y: ay - h))
+        tri.addLine(to: CGPoint(x: centerX + halfW, y: ay - h))
+        tri.addLine(to: CGPoint(x: centerX, y: ay))
+        tri.closeSubpath()
+
+        context.fill(tri, with: .color(Color(red: 1.0, green: 0.86, blue: 0.14)))
+        context.stroke(tri, with: .color(Color(red: 0.35, green: 0.12, blue: 0.0)), lineWidth: max(1.2, 1.5 * s))
+    }
+
     static func drawNPC(
         in context: inout GraphicsContext,
         npc: ClassicLobbyNPCPlacement,
@@ -63,7 +85,8 @@ enum ArmyNPCRenderer {
         floorY: CGFloat,
         x4Scale: CGFloat,
         worldScale: CGFloat,
-        elapsedTime: Double
+        elapsedTime: Double,
+        isTargeted: Bool = false
     ) {
         let store = Army3AssetStore.shared
         let filename = "\(npc.sprite).png"
@@ -106,14 +129,18 @@ enum ArmyNPCRenderer {
             }
         }
 
-        // Tên NPC chuẩn màu vàng kem viền đen trên đầu
+        // Tên NPC chuẩn màu vàng kem (sáng vàng rực khi đang trỏ vào)
+        let labelY = floorY - totalH - 9.0 * worldScale
         drawOutlinedLabel(
             in: &context,
             text: npc.name,
-            at: CGPoint(x: footX, y: floorY - totalH - 9.0 * worldScale),
-            fontSize: 10.2 * worldScale,
-            color: Color(red: 1.0, green: 0.94, blue: 0.66)
+            at: CGPoint(x: footX, y: labelY),
+            fontSize: (isTargeted ? 10.8 : 10.2) * worldScale,
+            color: isTargeted ? Color(red: 1.0, green: 0.92, blue: 0.25) : Color(red: 1.0, green: 0.94, blue: 0.66)
         )
+        if isTargeted {
+            drawTargetArrow(in: &context, centerX: footX, topY: labelY - 9.0 * worldScale, worldScale: worldScale, elapsedTime: elapsedTime)
+        }
     }
 
     /// Vẽ Cổng Khu Công Nghệ 8 frame gốc (4Small7260..7263 chờ, tự sáng mở 7264..7267 khi người chơi lại gần).
@@ -125,7 +152,8 @@ enum ArmyNPCRenderer {
         x4Scale: CGFloat,
         worldScale: CGFloat,
         elapsedTime: Double,
-        isPlayerNear: Bool
+        isPlayerNear: Bool,
+        isTargeted: Bool = false
     ) {
         let store = Army3AssetStore.shared
         let localIdx = Int(elapsedTime * 7.5) % 4
@@ -138,13 +166,17 @@ enum ArmyNPCRenderer {
         let rect = CGRect(x: footX - gw * 0.5, y: floorY - gh, width: gw, height: gh)
         context.draw(context.resolve(Image(uiImage: img)), in: rect)
 
+        let gLabelY = floorY - gh - 10.0 * worldScale
         drawOutlinedLabel(
             in: &context,
             text: npc.name,
-            at: CGPoint(x: footX, y: floorY - gh - 10.0 * worldScale),
+            at: CGPoint(x: footX, y: gLabelY),
             fontSize: 10.6 * worldScale,
             color: Color(red: 0.56, green: 0.94, blue: 1.0)
         )
+        if isTargeted {
+            drawTargetArrow(in: &context, centerX: footX, topY: gLabelY - 9.0 * worldScale, worldScale: worldScale, elapsedTime: elapsedTime)
+        }
     }
 
     private static func drawOutlinedLabel(

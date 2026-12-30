@@ -2,7 +2,7 @@ import Foundation
 import UIKit
 import CoreGraphics
 
-// MARK: - Authentic Mobi Army 3 Data Models (CreateCharScr + CMapRPG + Full Lobby NPCs)
+// MARK: - Authentic Mobi Army 3 Data Models
 
 struct ClassicHairOption: Codable, Identifiable, Equatable {
     let id: Int
@@ -64,6 +64,20 @@ struct ClassicPartDef: Codable {
     let pi: [[Int]]
 }
 
+struct ShopItemDef: Codable, Identifiable, Equatable {
+    let id: Int
+    let itype: Int
+    let category: String
+    let name: String
+    let desc: String
+    let tier: Int
+    let iconId: Int
+    let partId: Int
+    let price: Int
+    let isGem: Bool
+    let stackable: Bool
+}
+
 struct ClassicRigBundle: Codable {
     let version: String
     let zoom: Int
@@ -75,6 +89,7 @@ struct ClassicRigBundle: Codable {
     let outfits: [ClassicOutfitOption]
     let weapons: [ClassicWeaponOption]
     let lobbyMap: ClassicLobbyMapData
+    let shopCatalog: [ShopItemDef]
 }
 
 struct ArmyClassicLoadout: Equatable {
@@ -82,17 +97,32 @@ struct ArmyClassicLoadout: Equatable {
     var outfitIndex: Int
     var weaponIndex: Int
 
+    // Live overrides when equipping items from Hành trang in the lobby
+    var overrideHairPartId: Int? = nil
+    var overrideBodyPartId: Int? = nil
+    var overrideLegPartId: Int? = nil
+    var overrideHatPartId: Int? = nil
+    var overrideBagPartId: Int? = nil
+    var overrideGunPartId: Int? = nil
+
     static let defaultStarter = ArmyClassicLoadout(
         hairIndex: 3,    // Tóc lá cây
         outfitIndex: 0,  // SWAT
         weaponIndex: 0   // AT
     )
 
-    func resolvedParts(using data: ClassicRigBundle) -> (hair: Int, body: Int, leg: Int, bag: Int, gun: Int) {
+    func resolvedParts(using data: ClassicRigBundle) -> (hair: Int, body: Int, leg: Int, hat: Int?, bag: Int, gun: Int) {
         let h = data.hairs[max(0, min(hairIndex, data.hairs.count - 1))]
         let o = data.outfits[max(0, min(outfitIndex, data.outfits.count - 1))]
         let w = data.weapons[max(0, min(weaponIndex, data.weapons.count - 1))]
-        return (h.partId, o.body, o.leg, o.bag, w.partId)
+        return (
+            hair: overrideHairPartId ?? h.partId,
+            body: overrideBodyPartId ?? o.body,
+            leg: overrideLegPartId ?? o.leg,
+            hat: overrideHatPartId,
+            bag: overrideBagPartId ?? o.bag,
+            gun: overrideGunPartId ?? w.partId
+        )
     }
 
     func computedStats(using data: ClassicRigBundle) -> ArmyClassicStats {
@@ -126,7 +156,185 @@ struct ArmySpriteLayer {
     let dy: CGFloat
 }
 
-// MARK: - Packaged Binary Asset Store (pack_core.bin + pack_cyber.bin)
+// MARK: - Player Inventory & Live Equipment Store (Quân nhu + Hành trang)
+
+struct BagItemEntry: Identifiable, Equatable {
+    let id: UUID
+    let itemId: Int
+    var quantity: Int
+
+    init(id: UUID = UUID(), itemId: Int, quantity: Int = 1) {
+        self.id = id
+        self.itemId = itemId
+        self.quantity = quantity
+    }
+}
+
+final class PlayerInventoryStore: ObservableObject {
+    @Published var xu: Int = 2_870_000
+    @Published var ngoc: Int = 9_850
+    @Published var equippedByType: [Int: Int] = [:] // itype (0..5) -> ShopItemDef.id
+    @Published var bagEntries: [BagItemEntry] = []
+    @Published var loadout: ArmyClassicLoadout
+
+    private let catalogById: [Int: ShopItemDef]
+
+    init(initialLoadout: ArmyClassicLoadout) {
+        self.loadout = initialLoadout
+        let catalog = Army3AssetStore.shared.data?.shopCatalog ?? []
+        var map: [Int: ShopItemDef] = [:]
+        for item in catalog {
+            map[item.id] = item
+        }
+        self.catalogById = map
+
+        // Map starter Character Select loadout to authentic ShopItemDef IDs
+        if let data = Army3AssetStore.shared.data {
+            let parts = initialLoadout.resolvedParts(using: data)
+            if let hairItem = catalog.first(where: { $0.itype == 0 && $0.partId == parts.hair }) {
+                equippedByType[0] = hairItem.id
+            }
+            if let legItem = catalog.first(where: { $0.itype == 1 && $0.partId == parts.leg }) {
+                equippedByType[1] = legItem.id
+            }
+            if let bodyItem = catalog.first(where: { $0.itype == 2 && $0.partId == parts.body }) {
+                equippedByType[2] = bodyItem.id
+            }
+            if let bagItem = catalog.first(where: { $0.itype == 4 && $0.partId == parts.bag }) {
+                equippedByType[4] = bagItem.id
+            }
+            if let gunItem = catalog.first(where: { $0.itype == 5 && $0.partId == parts.gun }) {
+                equippedByType[5] = gunItem.id
+            }
+        }
+
+        // Starter bag items matching authentic lobby inventory feel
+        var starterBag: [BagItemEntry] = []
+        if map[477] != nil { starterBag.append(BagItemEntry(itemId: 477, quantity: 5)) } // Túi hành trang
+        if map[349] != nil { starterBag.append(BagItemEntry(itemId: 349, quantity: 3)) } // Búa chuyên dụng
+        if map[220] != nil { starterBag.append(BagItemEntry(itemId: 220, quantity: 2)) } // Cứu thương
+        self.bagEntries = starterBag
+    }
+
+    func itemDef(forId id: Int) -> ShopItemDef? {
+        catalogById[id]
+    }
+
+    /// Thứ tự hiển thị đồ đang mặc chuẩn gốc: Tóc (0) -> Quần (1) -> Áo (2) -> Nón (3) -> Balo (4) -> Súng (5)
+    var orderedEquippedItems: [ShopItemDef] {
+        let order = [0, 1, 2, 3, 4, 5]
+        var list: [ShopItemDef] = []
+        for t in order {
+            if let id = equippedByType[t], let def = catalogById[id] {
+                list.append(def)
+            }
+        }
+        return list
+    }
+
+    @discardableResult
+    func buy(_ item: ShopItemDef) -> String {
+        if item.isGem {
+            guard ngoc >= item.price else {
+                return "Không đủ ngọc để mua \(item.name)."
+            }
+            ngoc -= item.price
+        } else {
+            guard xu >= item.price else {
+                return "Không đủ xu để mua \(item.name)."
+            }
+            xu -= item.price
+        }
+
+        if item.stackable, let idx = bagEntries.firstIndex(where: { $0.itemId == item.id }) {
+            bagEntries[idx].quantity += 1
+        } else {
+            bagEntries.append(BagItemEntry(itemId: item.id, quantity: 1))
+        }
+        return "Đã mua \(item.name)!"
+    }
+
+    @discardableResult
+    func equip(entry: BagItemEntry) -> String {
+        guard let item = catalogById[entry.itemId] else { return "" }
+        guard (0...5).contains(item.itype), item.partId >= 0 else {
+            return "\(item.name) dùng trong trận đấu hoặc nâng cấp."
+        }
+        guard let bagIdx = bagEntries.firstIndex(where: { $0.id == entry.id }) else { return "" }
+
+        let oldEquippedId = equippedByType[item.itype]
+        equippedByType[item.itype] = item.id
+
+        // Remove equipped item from bag and return previously equipped item into bag
+        bagEntries.remove(at: bagIdx)
+        if let oldId = oldEquippedId, oldId != item.id {
+            bagEntries.insert(BagItemEntry(itemId: oldId, quantity: 1), at: min(bagIdx, bagEntries.count))
+        }
+
+        applyOverridesToLoadout()
+        return "Đã trang bị \(item.name)!"
+    }
+
+    @discardableResult
+    func unequipHat() -> String {
+        guard let hatId = equippedByType[3], let item = catalogById[hatId] else { return "" }
+        equippedByType.removeValue(forKey: 3)
+        bagEntries.insert(BagItemEntry(itemId: hatId, quantity: 1), at: 0)
+        applyOverridesToLoadout()
+        return "Đã tháo \(item.name)!"
+    }
+
+    @discardableResult
+    func sell(entry: BagItemEntry) -> String {
+        guard let item = catalogById[entry.itemId],
+              let idx = bagEntries.firstIndex(where: { $0.id == entry.id }) else { return "" }
+
+        let refund = max(1, item.isGem ? (item.price / 2) : (item.price * 4 / 10))
+        if item.isGem {
+            ngoc += refund
+        } else {
+            xu += refund
+        }
+
+        if bagEntries[idx].quantity > 1 {
+            bagEntries[idx].quantity -= 1
+        } else {
+            bagEntries.remove(at: idx)
+        }
+        let unit = item.isGem ? "ngọc" : "xu"
+        return "Đã bán \(item.name) (+\(Self.formatCurrency(refund)) \(unit))."
+    }
+
+    private func applyOverridesToLoadout() {
+        var next = loadout
+        if let id = equippedByType[0], let it = catalogById[id], it.partId >= 0 { next.overrideHairPartId = it.partId }
+        if let id = equippedByType[1], let it = catalogById[id], it.partId >= 0 { next.overrideLegPartId = it.partId }
+        if let id = equippedByType[2], let it = catalogById[id], it.partId >= 0 { next.overrideBodyPartId = it.partId }
+        if let id = equippedByType[3], let it = catalogById[id], it.partId >= 0 {
+            next.overrideHatPartId = it.partId
+        } else {
+            next.overrideHatPartId = nil
+        }
+        if let id = equippedByType[4], let it = catalogById[id], it.partId >= 0 { next.overrideBagPartId = it.partId }
+        if let id = equippedByType[5], let it = catalogById[id], it.partId >= 0 { next.overrideGunPartId = it.partId }
+        loadout = next
+    }
+
+    static func formatCurrency(_ value: Int) -> String {
+        let s = String(max(0, value))
+        var out = ""
+        let chars = Array(s)
+        for (i, ch) in chars.enumerated() {
+            if i > 0 && (chars.count - i) % 3 == 0 {
+                out.append(".")
+            }
+            out.append(ch)
+        }
+        return out
+    }
+}
+
+// MARK: - Packaged Binary Asset Store (pack_core.bin + pack_cyber.bin + pack_shop.bin)
 
 final class Army3AssetStore {
     static let shared = Army3AssetStore()
@@ -154,6 +362,7 @@ final class Army3AssetStore {
         var index: [String: Data] = [:]
         Self.loadPack(named: "pack_core.bin", into: &index)
         Self.loadPack(named: "pack_cyber.bin", into: &index)
+        Self.loadPack(named: "pack_shop.bin", into: &index)
         self.packedAssets = index
 
         var sheets: [CGImage?] = []
@@ -276,7 +485,6 @@ final class Army3AssetStore {
         return img
     }
 
-    /// Tách thân trên (70%) và chân dưới (30%) để chạy nhịp thở chuẩn $eCH.$CSU::$ikt (chân đứng yên, thân nhún nhẹ 600ms).
     func npcSplitSprite(named filename: String) -> (upper: UIImage, lower: UIImage, splitY: Int)? {
         lock.lock()
         if let cached = npcSplitCache[filename] {
@@ -372,6 +580,7 @@ final class Army3AssetStore {
         return frames
     }
 
+    /// Tra thống nhất cả Big0..Big4 (dataImage) lẫn 4Small* trong pack_shop.bin.
     func spriteImage(forIconId iconId: Int) -> UIImage? {
         lock.lock()
         if let cached = iconCache[iconId] {
@@ -380,37 +589,44 @@ final class Army3AssetStore {
         }
         lock.unlock()
 
-        guard let data = data,
-              let rectInfo = data.images[String(iconId)],
-              rectInfo.count == 5 else {
-            return nil
+        // 1. Check Big0..Big4 via dataImage
+        if let data = data,
+           let rectInfo = data.images[String(iconId)],
+           rectInfo.count == 5 {
+            let bid = rectInfo[0]
+            let x1 = rectInfo[1]
+            let y1 = rectInfo[2]
+            let w1 = rectInfo[3]
+            let h1 = rectInfo[4]
+            let z = data.zoom
+
+            if bid >= 0, bid < bigSheets.count, let sheet = bigSheets[bid] {
+                let cropRect = CGRect(x: x1 * z, y: y1 * z, width: w1 * z, height: h1 * z)
+                if cropRect.maxX <= CGFloat(sheet.width),
+                   cropRect.maxY <= CGFloat(sheet.height),
+                   let cropped = sheet.cropping(to: cropRect) {
+                    let img = UIImage(cgImage: cropped, scale: 1.0, orientation: .up)
+                    lock.lock()
+                    iconCache[iconId] = img
+                    lock.unlock()
+                    return img
+                }
+            }
         }
 
-        let bid = rectInfo[0]
-        let x1 = rectInfo[1]
-        let y1 = rectInfo[2]
-        let w1 = rectInfo[3]
-        let h1 = rectInfo[4]
-        let z = data.zoom
-
-        guard bid >= 0, bid < bigSheets.count, let sheet = bigSheets[bid] else {
-            return nil
-        }
-        let cropRect = CGRect(x: x1 * z, y: y1 * z, width: w1 * z, height: h1 * z)
-        guard cropRect.maxX <= CGFloat(sheet.width),
-              cropRect.maxY <= CGFloat(sheet.height),
-              let cropped = sheet.cropping(to: cropRect) else {
-            return nil
+        // 2. Check pack_shop.bin (4Small*)
+        if let raw = packedAssets["small/\(iconId).png"],
+           let img = UIImage(data: raw) {
+            lock.lock()
+            iconCache[iconId] = img
+            lock.unlock()
+            return img
         }
 
-        let img = UIImage(cgImage: cropped, scale: 1.0, orientation: .up)
-        lock.lock()
-        iconCache[iconId] = img
-        lock.unlock()
-        return img
+        return nil
     }
 
-    /// Z-Order chuẩn 100% Mobi Army 3 ($ias::$RLY): S3 (Súng) -> S5 (Balo) -> S0 (Tóc) -> S1 (Quần) -> S2 (Áo/Tay)
+    /// Z-Order chuẩn 100% Mobi Army 3 ($ias::$RLY): S3 (Súng) -> S5 (Balo) -> S0 (Tóc) -> S4 (Nón) -> S1 (Quần) -> S2 (Áo/Tay)
     func resolveLayers(cf: Int, loadout: ArmyClassicLoadout) -> [ArmySpriteLayer] {
         guard let data = data, !data.charInfo.isEmpty else { return [] }
         let safeCf = max(0, min(cf, data.charInfo.count - 1))
@@ -418,13 +634,16 @@ final class Army3AssetStore {
         let pids = loadout.resolvedParts(using: data)
         let z = CGFloat(data.zoom)
 
-        let drawPlan: [(slot: Int, partId: Int)] = [
+        var drawPlan: [(slot: Int, partId: Int)] = [
             (3, pids.gun),
             (5, pids.bag),
-            (0, pids.hair),
-            (1, pids.leg),
-            (2, pids.body)
+            (0, pids.hair)
         ]
+        if let hatPid = pids.hat {
+            drawPlan.append((4, hatPid))
+        }
+        drawPlan.append((1, pids.leg))
+        drawPlan.append((2, pids.body))
 
         var layers: [ArmySpriteLayer] = []
         layers.reserveCapacity(drawPlan.count)
@@ -454,6 +673,20 @@ final class Army3AssetStore {
                         dy: CGFloat(cDy + pDy) * z
                     )
                 )
+            } else {
+                // Fallback an toàn cho súng T4-T6 / tóc đặc biệt khi frame phụ không có trong 4Small
+                for alt in part.pi where alt.count == 3 && alt[0] != 0 {
+                    if let fallbackImg = spriteImage(forIconId: alt[0]) {
+                        layers.append(
+                            ArmySpriteLayer(
+                                image: fallbackImg,
+                                dx: CGFloat(cDx + alt[1]) * z,
+                                dy: CGFloat(cDy + alt[2]) * z
+                            )
+                        )
+                        break
+                    }
+                }
             }
         }
         return layers

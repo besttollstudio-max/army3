@@ -1,19 +1,27 @@
 import SwiftUI
 import UIKit
 
-/// Sảnh Chính Thành Phố Công Nghệ chuẩn 100% clip (bgId=31 + tuyết rơi + sàn map_t2 + 7 đạo cụ itemrpg3 + đủ 8 NPC gốc chưa gắn chức năng + nút vàng tròn bo mượt moveB/shotB).
+/// Sảnh Chính Thành Phố Công Nghệ (bgId=31 + tuyết rơi + 8 NPC gốc + nút tròn phải trỏ/mở NPC Quân nhu + Cửa hàng & Hành trang).
 struct CityLobbyView: View {
     let playerName: String
     let loadout: ArmyClassicLoadout
     let onExitToSelect: () -> Void
 
     @StateObject private var engine: CityLobbyEngine
+    @StateObject private var inventory: PlayerInventoryStore
+    @State private var activeDialogNPC: ClassicLobbyNPCPlacement? = nil
+    @State private var activeShopMode: QuartermasterShopMode? = nil
 
     init(playerName: String, loadout: ArmyClassicLoadout, onExitToSelect: @escaping () -> Void) {
         self.playerName = playerName
         self.loadout = loadout
         self.onExitToSelect = onExitToSelect
         _engine = StateObject(wrappedValue: CityLobbyEngine(playerName: playerName, loadout: loadout))
+        _inventory = StateObject(wrappedValue: PlayerInventoryStore(initialLoadout: loadout))
+    }
+
+    private var isOverlayOpen: Bool {
+        activeDialogNPC != nil || activeShopMode != nil
     }
 
     var body: some View {
@@ -34,68 +42,150 @@ struct CityLobbyView: View {
             let topLeadPad = max(proxy.safeAreaInsets.leading + 10.0, 42.0 * uiScale)
 
             ZStack {
-                // 1. Hậu cảnh Thành Phố Công Nghệ Đêm bgId=31 (b310..313 + khinh khí cầu + 10 xe bay + 4 hologram)
+                // 1. Hậu cảnh Thành Phố Công Nghệ Đêm bgId=31
                 ArmyCyberCityBgView(scrollX: viewMinX, worldScale: s)
                     .frame(width: size.width, height: floorScreenY + 4.0)
                     .clipped()
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
 
-                // 2. Sàn gạch xanh xám map_t2 + đạo cụ itemrpg3 + 8 NPC gốc + nhân vật 30-frame + tuyết rơi toàn sảnh
+                // 2. Sàn gạch map_t2 + đạo cụ itemrpg3 + 8 NPC có mũi tên trỏ mục tiêu + nhân vật + tuyết rơi
                 CyberLobbyWorldCanvas(
                     engine: engine,
                     viewMinX: viewMinX,
                     worldScale: s
                 )
-                .allowsHitTesting(false)
-
-                // 3. Góc trên trái: chỉ giữ nút Quay lại gọn sạch (không thêm nút thừa)
-                VStack {
-                    HStack {
-                        Button(action: {
-                            let impact = UIImpactFeedbackGenerator(style: .light)
-                            impact.impactOccurred()
-                            onExitToSelect()
-                        }) {
-                            RetroBackArrowIcon(scale: uiScale)
-                        }
-                        .buttonStyle(ArmyBackButtonStyle(scale: uiScale))
-                        .padding(.leading, topLeadPad)
-
-                        Spacer()
-                    }
-                    .padding(.top, 10.0 * uiScale)
-
-                    Spacer()
+                .contentShape(Rectangle())
+                .onTapGesture { location in
+                    guard !isOverlayOpen else { return }
+                    handleWorldTap(at: location, viewMinX: viewMinX, worldScale: s, floorScreenY: floorScreenY)
                 }
 
-                // 4. Bộ nút điều khiển chuẩn clip (cặp mũi tên vàng bo tròn moveB_left/right + nút tròn vàng shotB, mượt tuyệt đối không chớp)
-                VStack {
-                    Spacer()
-                    HStack(alignment: .center) {
-                        CyberDirectionArrowsPad(scale: uiScale) { dir in
-                            engine.inputMoveDir = dir
+                // 3. Thanh trên cùng (ẩn khi đang mở bảng Cửa hàng + Hành trang)
+                if activeShopMode == nil {
+                    VStack {
+                        HStack {
+                            Button(action: {
+                                let impact = UIImpactFeedbackGenerator(style: .light)
+                                impact.impactOccurred()
+                                if activeDialogNPC != nil {
+                                    activeDialogNPC = nil
+                                } else {
+                                    onExitToSelect()
+                                }
+                            }) {
+                                RetroBackArrowIcon(scale: uiScale)
+                            }
+                            .buttonStyle(ArmyBackButtonStyle(scale: uiScale))
+                            .padding(.leading, topLeadPad)
+
+                            Spacer()
                         }
+                        .padding(.top, 10.0 * uiScale)
 
                         Spacer()
-
-                        CyberRoundShotButton(scale: uiScale) {
-                            engine.triggerAimShot()
-                        }
                     }
-                    .padding(.leading, leadPad)
-                    .padding(.trailing, trailPad)
-                    .padding(.bottom, bottomPad)
+                }
+
+                // 4. Cụm nút điều khiển sảnh: Trái/Phải (moveB) + Nút tròn phải trỏ & mở NPC (shotB — KHÔNG BẮN!)
+                if activeShopMode == nil {
+                    VStack {
+                        Spacer()
+                        HStack(alignment: .center) {
+                            CyberDirectionArrowsPad(scale: uiScale) { dir in
+                                if activeDialogNPC != nil && dir != 0 {
+                                    activeDialogNPC = nil
+                                }
+                                engine.inputMoveDir = dir
+                            }
+
+                            Spacer()
+
+                            CyberNPCInteractButton(
+                                scale: uiScale,
+                                hasTarget: engine.targetedNPCId != nil
+                            ) {
+                                interactWithNearestNPC()
+                            }
+                        }
+                        .padding(.leading, leadPad)
+                        .padding(.trailing, trailPad)
+                        .padding(.bottom, bottomPad)
+                    }
+                }
+
+                // 5. Hộp thoại & 6 ô menu vàng gốc cho NPC (IMG_9788)
+                if let npc = activeDialogNPC, activeShopMode == nil {
+                    NPCDialogOverlay(
+                        npc: npc,
+                        scale: uiScale,
+                        onOpenShop: { mode in
+                            engine.inputMoveDir = 0
+                            activeDialogNPC = nil
+                            activeShopMode = mode
+                        },
+                        onDismiss: {
+                            activeDialogNPC = nil
+                        }
+                    )
+                    .transition(.opacity)
+                }
+
+                // 6. Giao diện đôi Cửa hàng Quân nhu + Hành trang (IMG_9789)
+                if let shopMode = activeShopMode {
+                    QuartermasterDualShopView(
+                        mode: shopMode,
+                        inventory: inventory,
+                        onClose: {
+                            activeShopMode = nil
+                        }
+                    )
+                    .transition(.opacity)
                 }
             }
             .frame(width: size.width, height: size.height)
         }
         .ignoresSafeArea(.all)
-        .onAppear { engine.start() }
+        .onAppear {
+            engine.loadout = inventory.loadout
+            engine.start()
+        }
         .onDisappear { engine.stop() }
+        .onChange(of: inventory.loadout) { newLoadout in
+            engine.loadout = newLoadout
+        }
+    }
+
+    private func interactWithNearestNPC() {
+        engine.inputMoveDir = 0
+        if let target = engine.nearestNPC(maxDistance: 135.0) {
+            withAnimation(.easeOut(duration: 0.14)) {
+                activeDialogNPC = target
+            }
+        }
+    }
+
+    private func handleWorldTap(at point: CGPoint, viewMinX: CGFloat, worldScale s: CGFloat, floorScreenY: CGFloat) {
+        guard let npcs = Army3AssetStore.shared.data?.lobbyMap.npcs else { return }
+        // Chỉ nhận chạm trong vùng chiều cao đứng của NPC
+        guard point.y >= floorScreenY - 140.0 * s && point.y <= floorScreenY + 20.0 * s else { return }
+        for npc in npcs {
+            let npcWorldX = CGFloat(npc.col) * CityLobbyEngine.tileSize
+            let npcScreenX = (npcWorldX - viewMinX) * s
+            let hitRadius: CGFloat = (npc.isGate ? 42.0 : 32.0) * s
+            if abs(point.x - npcScreenX) <= hitRadius {
+                let impact = UIImpactFeedbackGenerator(style: .light)
+                impact.impactOccurred()
+                engine.inputMoveDir = 0
+                withAnimation(.easeOut(duration: 0.14)) {
+                    activeDialogNPC = npc
+                }
+                return
+            }
+        }
     }
 }
 
-// MARK: - World Canvas (map_t2 + itemrpg3 + 8 Official NPCs + Player + FX + Snowfall)
+// MARK: - World Canvas (map_t2 + itemrpg3 + 8 Official NPCs with Target Pointer + Player + Snowfall)
 
 struct CyberLobbyWorldCanvas: View {
     @ObservedObject var engine: CityLobbyEngine
@@ -119,7 +209,7 @@ struct CyberLobbyWorldCanvas: View {
                 with: .color(Color(red: 24.0 / 255.0, green: 32.0 / 255.0, blue: 54.0 / 255.0))
             )
 
-            // 2. Sàn gạch lưới xanh xám map_t2.png chuẩn clip (hàng 15 viền sáng, hàng 16..19 lưới xanh đậm nối liền)
+            // 2. Sàn gạch lưới xanh xám map_t2.png
             let tiles = store.mapTiles(sheetName: "map_t2.png")
             if let map = store.data?.lobbyMap, !tiles.isEmpty {
                 let firstCol = max(0, Int(floor(viewMinX / CityLobbyEngine.tileSize)) - 1)
@@ -138,7 +228,7 @@ struct CyberLobbyWorldCanvas: View {
                     }
                 }
 
-                // 3. 7 đạo cụ công nghệ itemrpg3 (cột đèn mảnh, mái che, trạm công nghệ)
+                // 3. 7 đạo cụ công nghệ itemrpg3
                 for prop in map.props {
                     guard let propImg = store.lobbyImage(named: "p3_\(prop.propId).png") else { continue }
                     let pw = propImg.size.width * x4Scale
@@ -150,11 +240,12 @@ struct CyberLobbyWorldCanvas: View {
                     context.draw(context.resolve(Image(uiImage: propImg)), in: CGRect(x: px, y: py, width: pw, height: ph))
                 }
 
-                // 4. Toàn bộ 8 NPC Sảnh Chính gốc (chưa gắn chức năng, thuần đứng thở & mở cổng khi lại gần)
+                // 4. Toàn bộ 8 NPC Sảnh Chính gốc + mũi tên vàng trỏ mục tiêu trên NPC gần nhất
                 for npc in map.npcs {
                     let npcWorldX = CGFloat(npc.col) * CityLobbyEngine.tileSize
                     let npcScreenX = (npcWorldX - viewMinX) * s
                     if npcScreenX < -120.0 * s || npcScreenX > size.width + 120.0 * s { continue }
+                    let isTargeted = (engine.targetedNPCId == npc.id)
 
                     if npc.isGate {
                         let isNear = abs(engine.playerX - npcWorldX) < 96.0
@@ -166,7 +257,8 @@ struct CyberLobbyWorldCanvas: View {
                             x4Scale: x4Scale,
                             worldScale: s,
                             elapsedTime: t,
-                            isPlayerNear: isNear
+                            isPlayerNear: isNear,
+                            isTargeted: isTargeted
                         )
                     } else {
                         ArmyNPCRenderer.drawNPC(
@@ -176,13 +268,14 @@ struct CyberLobbyWorldCanvas: View {
                             floorY: floorY,
                             x4Scale: x4Scale,
                             worldScale: s,
-                            elapsedTime: t
+                            elapsedTime: t,
+                            isTargeted: isTargeted
                         )
                     }
                 }
             }
 
-            // 5. Bụi chạy & khói đạn gốc
+            // 5. Bụi chân lúc chạy gốc
             let smokeFrames = store.effectFrames(named: "eff_smoke.png", count: 4)
             if !smokeFrames.isEmpty {
                 for p in engine.smokes {
@@ -200,7 +293,7 @@ struct CyberLobbyWorldCanvas: View {
                 }
             }
 
-            // 6. Nhân vật người chơi
+            // 6. Nhân vật người chơi (cập nhật trực tiếp đồ vừa trang bị từ Hành trang!)
             let charScreenX = (engine.playerX - viewMinX) * s
             ArmyCharacterRenderer.draw(
                 in: &context,
@@ -214,7 +307,6 @@ struct CyberLobbyWorldCanvas: View {
                 showGroundShadow: true
             )
 
-            // Tên nhân vật người chơi (xanh cyan sáng viền đen giống tên nhân vật trong clip)
             let displayName = engine.playerName.isEmpty ? "Chiến Binh" : engine.playerName
             let pShadow = Text(displayName)
                 .font(.system(size: 10.8 * s, weight: .heavy, design: .rounded))
@@ -230,38 +322,7 @@ struct CyberLobbyWorldCanvas: View {
             context.draw(rs, at: CGPoint(x: namePos.x, y: namePos.y + 1.0), anchor: .center)
             context.draw(context.resolve(pMain), at: namePos, anchor: .center)
 
-            // 7. Đạn pháo bay thử
-            let starFrames = store.effectFrames(named: "eff_sao.png", count: 3)
-            for sh in engine.shells {
-                let sx = (sh.x - viewMinX) * s
-                let sy = sh.y * s
-                if !starFrames.isEmpty {
-                    let fIdx = Int(sh.age * 16.0) % starFrames.count
-                    let img = starFrames[fIdx]
-                    let w = img.size.width * 0.24 * s
-                    let h = img.size.height * 0.24 * s
-                    context.draw(context.resolve(Image(uiImage: img)), in: CGRect(x: sx - w * 0.5, y: sy - h * 0.5, width: w, height: h))
-                } else {
-                    context.fill(Path(ellipseIn: CGRect(x: sx - 4.0 * s, y: sy - 4.0 * s, width: 8.0 * s, height: 8.0 * s)), with: .color(.yellow))
-                }
-            }
-
-            // 8. Vụ nổ đạn gốc
-            let boomFrames = store.effectFrames(named: "eff_no.png", count: 5)
-            if !boomFrames.isEmpty {
-                for ex in engine.explosions {
-                    let frac = min(max(ex.age / max(0.01, ex.duration), 0.0), 0.999)
-                    let fIdx = min(boomFrames.count - 1, Int(frac * Double(boomFrames.count)))
-                    let img = boomFrames[fIdx]
-                    let ew = img.size.width * ex.scale * s
-                    let eh = img.size.height * ex.scale * s
-                    let exX = (ex.x - viewMinX) * s - ew * 0.5
-                    let exY = ex.y * s - eh * 0.72
-                    context.draw(context.resolve(Image(uiImage: img)), in: CGRect(x: exX, y: exY, width: ew, height: eh))
-                }
-            }
-
-            // 9. Hiệu ứng tuyết rơi phủ toàn sảnh (kết hợp hạt tuyết gốc tuyet.png/tuyet2/tuyet3 + bông tuyết 6 cánh xoay chậm giống clip!)
+            // 7. Tuyết rơi toàn sảnh
             drawLobbySnowfall(in: &context, store: store, size: size, s: s, t: t, scrollX: viewMinX)
         }
     }
@@ -280,7 +341,6 @@ struct CyberLobbyWorldCanvas: View {
         let dot2 = store.lobbyImage(named: "tuyet2.png")
         let dot3 = store.lobbyImage(named: "tuyet3.png")
 
-        // A. 32 hạt tuyết nhỏ & vừa từ ảnh gốc tuyet.png / tuyet2 / tuyet3
         for i in 0..<32 {
             let seed = Double(i) * 1.6180339
             let speedY = 0.065 + Double(i % 5) * 0.018
@@ -309,7 +369,6 @@ struct CyberLobbyWorldCanvas: View {
             }
         }
 
-        // B. 10 bông tuyết pha lê 6 cánh lớn xoay chậm giống hệt trong clip!
         for i in 0..<10 {
             let seed = Double(i) * 2.317 + 0.5
             let speedY = 0.048 + Double(i % 3) * 0.014
@@ -332,17 +391,14 @@ struct CyberLobbyWorldCanvas: View {
                     let sa = CGFloat(Foundation.sin(a))
                     flake.move(to: .zero)
                     flake.addLine(to: CGPoint(x: ca * radius, y: sa * radius))
-                    // Nhánh phụ chữ V trên mỗi cánh bông tuyết
                     let bDist = radius * 0.58
                     let bLen = radius * 0.30
                     let bx = ca * bDist
                     let by = sa * bDist
-                    let a1 = a + 0.58
-                    let a2 = a - 0.58
                     flake.move(to: CGPoint(x: bx, y: by))
-                    flake.addLine(to: CGPoint(x: bx + CGFloat(Foundation.cos(a1)) * bLen, y: by + CGFloat(Foundation.sin(a1)) * bLen))
+                    flake.addLine(to: CGPoint(x: bx + CGFloat(Foundation.cos(a + 0.58)) * bLen, y: by + CGFloat(Foundation.sin(a + 0.58)) * bLen))
                     flake.move(to: CGPoint(x: bx, y: by))
-                    flake.addLine(to: CGPoint(x: bx + CGFloat(Foundation.cos(a2)) * bLen, y: by + CGFloat(Foundation.sin(a2)) * bLen))
+                    flake.addLine(to: CGPoint(x: bx + CGFloat(Foundation.cos(a - 0.58)) * bLen, y: by + CGFloat(Foundation.sin(a - 0.58)) * bLen))
                 }
                 layer.stroke(flake, with: .color(Color(red: 0.90, green: 0.96, blue: 1.0)), lineWidth: max(1.0, 1.25 * s))
             }
@@ -350,7 +406,7 @@ struct CyberLobbyWorldCanvas: View {
     }
 }
 
-// MARK: - Authentic Clip Controls (moveB_left / moveB_right & shotB — Zero Flicker, Smooth Press Glow)
+// MARK: - Authentic Clip Controls (moveB_left / moveB_right + shotB NPC Interact Button)
 
 struct CyberDirectionArrowsPad: View {
     let scale: CGFloat
@@ -415,8 +471,9 @@ struct CyberDirectionArrowsPad: View {
     }
 }
 
-struct CyberRoundShotButton: View {
+struct CyberNPCInteractButton: View {
     let scale: CGFloat
+    let hasTarget: Bool
     let onTap: () -> Void
 
     @State private var isPressed: Bool = false
@@ -437,17 +494,18 @@ struct CyberRoundShotButton: View {
                     .frame(width: d, height: d)
             }
         }
-        .opacity(isPressed ? 1.0 : 0.80)
-        .scaleEffect(isPressed ? 0.91 : 1.0)
+        .opacity(isPressed ? 1.0 : (hasTarget ? 0.94 : 0.62))
+        .scaleEffect(isPressed ? 0.91 : (hasTarget ? 1.03 : 1.0))
         .shadow(
-            color: isPressed
-                ? Color(red: 1.0, green: 0.78, blue: 0.25).opacity(0.55)
-                : Color.black.opacity(0.45),
-            radius: (isPressed ? 5.0 : 3.0) * scale,
+            color: (isPressed || hasTarget)
+                ? Color(red: 1.0, green: 0.78, blue: 0.25).opacity(isPressed ? 0.65 : 0.42)
+                : Color.black.opacity(0.40),
+            radius: (isPressed ? 6.0 : 3.5) * scale,
             x: 0.0,
             y: 2.0 * scale
         )
-        .animation(.easeOut(duration: 0.08), value: isPressed)
+        .animation(.easeOut(duration: 0.10), value: isPressed)
+        .animation(.easeOut(duration: 0.16), value: hasTarget)
         .contentShape(Circle())
         .gesture(
             DragGesture(minimumDistance: 0.0)
