@@ -41,7 +41,6 @@ struct LobbyExplosionEffect: Identifiable {
     var scale: CGFloat
 }
 
-/// CADisplayLink 60 FPS chuẩn iOS 16+
 final class CityLobbyDisplayLink {
     private var link: CADisplayLink?
     private var lastTimestamp: CFTimeInterval = 0.0
@@ -77,7 +76,7 @@ final class CityLobbyDisplayLink {
     }
 }
 
-/// Engine Sảnh Chính gốc Mobi Army 3 (lưới map1 50×20, 1 ô = 28.8pt trên khung ảo 390pt, chưa có NPC).
+/// Engine Sảnh Chính chuẩn Mobi Army 3 (lưới map1 50×20, vứt súng ra sau lưng & chạy tức thì chuẩn tốc độ gốc).
 final class CityLobbyEngine: ObservableObject {
     static let virtualHeight: CGFloat = 390.0
     static let x4ToVirtual: CGFloat = 0.30
@@ -91,7 +90,7 @@ final class CityLobbyEngine: ObservableObject {
     static let worldWidth: CGFloat = CGFloat(mapCols) * tileSize
     static let minWalkX: CGFloat = tileSize + 18.0
     static let maxWalkX: CGFloat = CGFloat(mapCols - 1) * tileSize - 18.0
-    static let runSpeed: CGFloat = 260.0
+    static let runSpeed: CGFloat = 265.0
 
     @Published var frameTick: UInt64 = 0
 
@@ -114,17 +113,18 @@ final class CityLobbyEngine: ObservableObject {
     private var animFrameIndex: Int = 0
     private var displayLink: CityLobbyDisplayLink?
 
+    // Vứt súng & rút súng cực nhanh chuẩn bản gốc (~0.036s, không đứng khựng!)
     private let holsterFrames: [(Int, Double)] = [
-        (10, 0.032), (9, 0.035), (8, 0.035), (7, 0.036)
+        (10, 0.018), (7, 0.018)
     ]
     private let unholsterFrames: [(Int, Double)] = [
-        (7, 0.034), (8, 0.034), (9, 0.034), (10, 0.034)
+        (7, 0.022), (10, 0.022)
     ]
     private let runFrames: [(Int, Double)] = [
-        (2, 0.056), (3, 0.056), (4, 0.056), (5, 0.056), (6, 0.056)
+        (2, 0.052), (3, 0.052), (4, 0.052), (5, 0.052), (6, 0.052)
     ]
     private let aimFireFrames: [(Int, Double)] = [
-        (11, 0.055), (12, 0.055), (13, 0.075), (25, 0.085), (13, 0.075), (11, 0.055)
+        (11, 0.050), (12, 0.050), (13, 0.070), (25, 0.080), (13, 0.065), (11, 0.050)
     ]
 
     init(playerName: String, loadout: ArmyClassicLoadout) {
@@ -189,6 +189,10 @@ final class CityLobbyEngine: ObservableObject {
 
         if dir != 0 {
             facingRight = dir > 0
+            // Di chuyển ngay lập tức không bị khựng chờ cất súng
+            let nextX = playerX + CGFloat(dir) * Self.runSpeed * CGFloat(dt)
+            playerX = min(max(nextX, Self.minWalkX), Self.maxWalkX)
+
             if animState == .idle || animState == .unholstering || animState == .aiming {
                 animState = .holstering
                 animFrameIndex = 0
@@ -231,8 +235,6 @@ final class CityLobbyEngine: ObservableObject {
                 animTimer = 0.0
                 currentCf = unholsterFrames[0].0
             } else {
-                let nextX = playerX + CGFloat(dir) * Self.runSpeed * CGFloat(dt)
-                playerX = min(max(nextX, Self.minWalkX), Self.maxWalkX)
                 animTimer += dt
                 let dur = runFrames[animFrameIndex].1
                 if animTimer >= dur {
@@ -281,11 +283,9 @@ final class CityLobbyEngine: ObservableObject {
             }
         }
 
-        // Camera mượt bám nhân vật
         let camLerp = CGFloat(min(1.0, dt * 8.5))
         cameraX += (playerX - cameraX) * camLerp
 
-        // Đạn bay parabol & vụ nổ
         for i in shells.indices.reversed() {
             shells[i].age += dt
             shells[i].vy += 420.0 * CGFloat(dt)

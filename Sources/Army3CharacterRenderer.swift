@@ -1,12 +1,12 @@
 import SwiftUI
 import UIKit
 
-/// Bộ vẽ nhân vật Mobi Army 3 chuẩn 100% tọa độ gốc ($ias::$Tvd + dataPart + dataImage × 4 + bóng gốc bong.png).
+/// Bộ vẽ nhân vật Mobi Army 3 chuẩn 100% tọa độ gốc ($ias::$Tvd + dataPart + dataImage × 4 + bóng bong.png).
 enum ArmyCharacterRenderer {
     static let previewCanvasW: CGFloat = 212.0
     static let previewCanvasH: CGFloat = 208.0
-    static let previewAnchorX: CGFloat = 88.0
-    static let previewAnchorY: CGFloat = 194.0
+    static let previewAnchorX: CGFloat = 86.0
+    static let previewAnchorY: CGFloat = 196.0
 
     static func draw(
         in context: inout GraphicsContext,
@@ -23,17 +23,11 @@ enum ArmyCharacterRenderer {
         let layers = store.resolveLayers(cf: cf, loadout: loadout)
         guard !layers.isEmpty else { return }
 
-        // Bóng chân nguyên bản từ x4/gui2/bong.png (92×28)
         if showGroundShadow {
             if let shadowImg = store.uiImage(named: "bong.png") {
                 let sw = shadowImg.size.width * scale * 0.96
                 let sh = shadowImg.size.height * scale * 0.96
-                let rect = CGRect(
-                    x: footX - sw * 0.5,
-                    y: groundY - sh * 0.42,
-                    width: sw,
-                    height: sh
-                )
+                let rect = CGRect(x: footX - sw * 0.5, y: groundY - sh * 0.42, width: sw, height: sh)
                 context.draw(context.resolve(Image(uiImage: shadowImg)), in: rect)
             } else {
                 let shadowRect = CGRect(x: footX - 38.0 * scale, y: groundY - 9.0 * scale, width: 76.0 * scale, height: 18.0 * scale)
@@ -59,7 +53,125 @@ enum ArmyCharacterRenderer {
     }
 }
 
-/// Khung xem trước nhân vật 30-frame gốc đặt trực tiếp trên khung xanh của màn Chọn Nhân Vật.
+/// Bộ vẽ toàn bộ NPC Sảnh Chính gốc Mobi Army 3 (7 NPC Thành Phố 4Small9661..9667 + Cổng Khu Công Nghệ 4Small7260..7267).
+enum ArmyNPCRenderer {
+    /// Vẽ NPC với nhịp thở chuẩn gốc $eCH.$CSU::$ikt (tách thân trên 70% nhún nhẹ 600ms, chân giữ nguyên mặt sàn).
+    static func drawNPC(
+        in context: inout GraphicsContext,
+        npc: ClassicLobbyNPCPlacement,
+        footX: CGFloat,
+        floorY: CGFloat,
+        x4Scale: CGFloat,
+        worldScale: CGFloat,
+        elapsedTime: Double
+    ) {
+        let store = Army3AssetStore.shared
+        let filename = "\(npc.sprite).png"
+        guard let fullImg = store.npcImage(named: filename) else { return }
+
+        let totalW = fullImg.size.width * x4Scale
+        let totalH = fullImg.size.height * x4Scale
+
+        // Bóng chân gốc bong.png
+        if let shadowImg = store.uiImage(named: "bong.png") {
+            let sw = max(shadowImg.size.width * x4Scale * 0.96, totalW * 0.62)
+            let sh = shadowImg.size.height * x4Scale * 0.92
+            let sRect = CGRect(x: footX - sw * 0.5, y: floorY - sh * 0.42, width: sw, height: sh)
+            context.draw(context.resolve(Image(uiImage: shadowImg)), in: sRect)
+        }
+
+        // Nhịp thở lệch pha nhẹ giữa các NPC (600ms giống $eCH.$CSU::$ikt)
+        let phase = elapsedTime + Double(npc.id) * 0.23
+        let isBreathDown = Int(phase / 0.60) % 2 == 1
+        let breathOffset: CGFloat = isBreathDown ? (3.5 * x4Scale) : 0.0
+
+        context.drawLayer { layer in
+            layer.translateBy(x: footX, y: floorY)
+            if !npc.facingRight {
+                layer.scaleBy(x: -1.0, y: 1.0)
+            }
+
+            if let split = store.npcSplitSprite(named: filename) {
+                let upH = split.upper.size.height * x4Scale
+                let lowH = split.lower.size.height * x4Scale
+                // Chân dưới đứng cố định trên sàn
+                let lowRect = CGRect(x: -totalW * 0.5, y: -lowH, width: totalW, height: lowH)
+                layer.draw(layer.resolve(Image(uiImage: split.lower)), in: lowRect)
+                // Thân trên nhún nhẹ 1px (x1) theo nhịp thở
+                let upRect = CGRect(x: -totalW * 0.5, y: -totalH + breathOffset, width: totalW, height: upH + 0.6)
+                layer.draw(layer.resolve(Image(uiImage: split.upper)), in: upRect)
+            } else {
+                let rect = CGRect(x: -totalW * 0.5, y: -totalH, width: totalW, height: totalH)
+                layer.draw(layer.resolve(Image(uiImage: fullImg)), in: rect)
+            }
+        }
+
+        // Tên NPC chuẩn màu vàng kem viền đen trên đầu
+        drawOutlinedLabel(
+            in: &context,
+            text: npc.name,
+            at: CGPoint(x: footX, y: floorY - totalH - 9.0 * worldScale),
+            fontSize: 10.2 * worldScale,
+            color: Color(red: 1.0, green: 0.94, blue: 0.66)
+        )
+    }
+
+    /// Vẽ Cổng Khu Công Nghệ 8 frame gốc (4Small7260..7263 chờ, tự sáng mở 7264..7267 khi người chơi lại gần).
+    static func drawTechGate(
+        in context: inout GraphicsContext,
+        npc: ClassicLobbyNPCPlacement,
+        footX: CGFloat,
+        floorY: CGFloat,
+        x4Scale: CGFloat,
+        worldScale: CGFloat,
+        elapsedTime: Double,
+        isPlayerNear: Bool
+    ) {
+        let store = Army3AssetStore.shared
+        let localIdx = Int(elapsedTime * 7.5) % 4
+        let frameIdx = (isPlayerNear ? 4 : 0) + localIdx
+        guard let img = store.npcImage(named: "gate_\(frameIdx).png")
+                ?? store.npcImage(named: "gate_0.png") else { return }
+
+        let gw = img.size.width * x4Scale
+        let gh = img.size.height * x4Scale
+        let rect = CGRect(x: footX - gw * 0.5, y: floorY - gh, width: gw, height: gh)
+        context.draw(context.resolve(Image(uiImage: img)), in: rect)
+
+        drawOutlinedLabel(
+            in: &context,
+            text: npc.name,
+            at: CGPoint(x: footX, y: floorY - gh - 10.0 * worldScale),
+            fontSize: 10.6 * worldScale,
+            color: Color(red: 0.56, green: 0.94, blue: 1.0)
+        )
+    }
+
+    private static func drawOutlinedLabel(
+        in context: inout GraphicsContext,
+        text: String,
+        at point: CGPoint,
+        fontSize: CGFloat,
+        color: Color
+    ) {
+        let shadow = Text(text)
+            .font(.system(size: fontSize, weight: .heavy, design: .rounded))
+            .foregroundColor(Color.black.opacity(0.90))
+        let main = Text(text)
+            .font(.system(size: fontSize, weight: .heavy, design: .rounded))
+            .foregroundColor(color)
+
+        let d: CGFloat = 1.0
+        let resolvedShadow = context.resolve(shadow)
+        context.draw(resolvedShadow, at: CGPoint(x: point.x - d, y: point.y), anchor: .center)
+        context.draw(resolvedShadow, at: CGPoint(x: point.x + d, y: point.y), anchor: .center)
+        context.draw(resolvedShadow, at: CGPoint(x: point.x, y: point.y - d), anchor: .center)
+        context.draw(resolvedShadow, at: CGPoint(x: point.x, y: point.y + d), anchor: .center)
+        context.draw(context.resolve(main), at: point, anchor: .center)
+    }
+}
+
+/// Khung xem trước nhân vật 30-frame gốc trong ô xanh biển của màn Chọn Nhân Vật.
 struct ArmyCharacterPreviewView: View {
     let loadout: ArmyClassicLoadout
     var facingRight: Bool = true
@@ -75,7 +187,7 @@ struct ArmyCharacterPreviewView: View {
             Canvas { context, size in
                 let rigW = ArmyCharacterRenderer.previewCanvasW
                 let rigH = ArmyCharacterRenderer.previewCanvasH
-                let fitScale = min(size.width / rigW, size.height / rigH) * 0.98
+                let fitScale = min(size.width / rigW, size.height / rigH) * 0.96
                 let originX = (size.width - rigW * fitScale) * 0.5
                 let originY = (size.height - rigH * fitScale) * 0.5
 

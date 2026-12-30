@@ -1,8 +1,290 @@
 import SwiftUI
 import UIKit
 
-/// Màn Chọn Nhân Vật chuẩn gốc 100% Mobi Army 3 ($kfj / CreateCharScr):
-/// Khung 9 mảnh xanh popup00..07, ô nhập tên tf0/tf1, nút 3 mảnh btn0/btn1, nút back.png, bóng bong.png, 6 icon stat_0..5, 5 tóc / 5 đồ / 3 súng tân thủ.
+enum ArmyUIPalette {
+    static let panelTop = Color(red: 234.0 / 255.0, green: 175.0 / 255.0, blue: 46.0 / 255.0)
+    static let panelMid = Color(red: 222.0 / 255.0, green: 159.0 / 255.0, blue: 36.0 / 255.0)
+    static let panelBottom = Color(red: 208.0 / 255.0, green: 136.0 / 255.0, blue: 30.0 / 255.0)
+    static let panelInnerBevel = Color(red: 247.0 / 255.0, green: 214.0 / 255.0, blue: 114.0 / 255.0)
+    static let panelOuterBorder = Color(red: 96.0 / 255.0, green: 46.0 / 255.0, blue: 8.0 / 255.0)
+
+    static let inputFillTop = Color(red: 192.0 / 255.0, green: 132.0 / 255.0, blue: 34.0 / 255.0)
+    static let inputFillBottom = Color(red: 212.0 / 255.0, green: 152.0 / 255.0, blue: 48.0 / 255.0)
+    static let inputTopShadow = Color(red: 128.0 / 255.0, green: 76.0 / 255.0, blue: 12.0 / 255.0)
+    static let inputBottomLip = Color(red: 245.0 / 255.0, green: 205.0 / 255.0, blue: 108.0 / 255.0)
+
+    static let tealOuterBorder = Color(red: 9.0 / 255.0, green: 101.0 / 255.0, blue: 122.0 / 255.0)
+    static let tealInnerRim = Color(red: 101.0 / 255.0, green: 228.0 / 255.0, blue: 243.0 / 255.0)
+    static let tealCenter = Color(red: 45.0 / 255.0, green: 161.0 / 255.0, blue: 184.0 / 255.0)
+    static let tealEdge = Color(red: 28.0 / 255.0, green: 130.0 / 255.0, blue: 155.0 / 255.0)
+
+    static let goldBtnTop = Color(red: 248.0 / 255.0, green: 192.0 / 255.0, blue: 50.0 / 255.0)
+    static let goldBtnMid = Color(red: 240.0 / 255.0, green: 175.0 / 255.0, blue: 42.0 / 255.0)
+    static let goldBtnBottom = Color(red: 232.0 / 255.0, green: 158.0 / 255.0, blue: 34.0 / 255.0)
+    static let goldBtnTopRim = Color(red: 255.0 / 255.0, green: 224.0 / 255.0, blue: 122.0 / 255.0)
+    static let goldBtnBottomLip = Color(red: 196.0 / 255.0, green: 112.0 / 255.0, blue: 24.0 / 255.0)
+
+    static let orangePressedTop = Color(red: 204.0 / 255.0, green: 64.0 / 255.0, blue: 4.0 / 255.0)
+    static let orangePressedMid = Color(red: 240.0 / 255.0, green: 100.0 / 255.0, blue: 9.0 / 255.0)
+    static let orangePressedBottom = Color(red: 251.0 / 255.0, green: 132.0 / 255.0, blue: 12.0 / 255.0)
+    static let orangeBtnBorder = Color(red: 108.0 / 255.0, green: 38.0 / 255.0, blue: 4.0 / 255.0)
+
+    static let startTop = Color(red: 253.0 / 255.0, green: 154.0 / 255.0, blue: 18.0 / 255.0)
+    static let startMid = Color(red: 249.0 / 255.0, green: 126.0 / 255.0, blue: 15.0 / 255.0)
+    static let startBottom = Color(red: 212.0 / 255.0, green: 74.0 / 255.0, blue: 12.0 / 255.0)
+    static let startTopRim = Color(red: 255.0 / 255.0, green: 196.0 / 255.0, blue: 82.0 / 255.0)
+
+    static let darkText = Color(red: 64.0 / 255.0, green: 26.0 / 255.0, blue: 4.0 / 255.0)
+    static let placeholderText = Color(red: 98.0 / 255.0, green: 48.0 / 255.0, blue: 8.0 / 255.0)
+}
+
+// MARK: - Top-Left Retro Arrow Icon & Back Button
+struct RetroBackArrowIcon: View {
+    let scale: CGFloat
+
+    var body: some View {
+        HStack(spacing: 1.8 * scale) {
+            Canvas { context, size in
+                let w = size.width
+                let h = size.height
+                var arrow = Path()
+                arrow.move(to: CGPoint(x: 0.0, y: h * 0.5))
+                arrow.addLine(to: CGPoint(x: w * 0.48, y: 0.0))
+                arrow.addLine(to: CGPoint(x: w * 0.48, y: h * 0.28))
+                arrow.addLine(to: CGPoint(x: w, y: h * 0.28))
+                arrow.addLine(to: CGPoint(x: w, y: h * 0.72))
+                arrow.addLine(to: CGPoint(x: w * 0.48, y: h * 0.72))
+                arrow.addLine(to: CGPoint(x: w * 0.48, y: h))
+                arrow.closeSubpath()
+                context.fill(arrow, with: .color(Color(red: 24.0 / 255.0, green: 12.0 / 255.0, blue: 4.0 / 255.0)))
+            }
+            .frame(width: 15.0 * scale, height: 11.0 * scale)
+
+            ForEach(0..<3, id: \.self) { idx in
+                RoundedRectangle(cornerRadius: 0.7 * scale)
+                    .fill(Color(red: 24.0 / 255.0, green: 12.0 / 255.0, blue: 4.0 / 255.0))
+                    .frame(width: (idx == 2 ? 1.5 : 1.9) * scale, height: 6.5 * scale)
+            }
+        }
+    }
+}
+
+struct ArmyBackButtonStyle: ButtonStyle {
+    let scale: CGFloat
+
+    func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed
+        let corner = 7.0 * scale
+
+        ZStack {
+            RoundedRectangle(cornerRadius: corner, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: pressed
+                            ? [ArmyUIPalette.orangePressedTop, ArmyUIPalette.orangePressedMid, ArmyUIPalette.orangePressedBottom]
+                            : [ArmyUIPalette.goldBtnTop, ArmyUIPalette.goldBtnMid, ArmyUIPalette.goldBtnBottom],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+
+            if !pressed {
+                VStack {
+                    Spacer(minLength: 0.0)
+                    RoundedRectangle(cornerRadius: corner, style: .continuous)
+                        .fill(ArmyUIPalette.goldBtnBottomLip.opacity(0.65))
+                        .frame(height: 3.0 * scale)
+                        .padding(.horizontal, 2.0 * scale)
+                        .padding(.bottom, 1.2 * scale)
+                }
+            }
+
+            RoundedRectangle(cornerRadius: corner - 1.2 * scale, style: .continuous)
+                .stroke(
+                    pressed ? ArmyUIPalette.startTopRim.opacity(0.45) : ArmyUIPalette.goldBtnTopRim.opacity(0.85),
+                    lineWidth: 1.2 * scale
+                )
+                .padding(1.5 * scale)
+
+            RoundedRectangle(cornerRadius: corner, style: .continuous)
+                .stroke(pressed ? ArmyUIPalette.orangeBtnBorder : ArmyUIPalette.panelOuterBorder, lineWidth: 1.8 * scale)
+
+            configuration.label
+        }
+        .frame(width: 42.0 * scale, height: 26.5 * scale)
+        .shadow(color: Color.black.opacity(0.40), radius: 3.0 * scale, x: 0.0, y: 2.0 * scale)
+        .scaleEffect(pressed ? 0.93 : 1.0)
+        .animation(.easeOut(duration: 0.10), value: pressed)
+    }
+}
+
+// MARK: - Classic Option Button (Bấm xoay vòng & sáng cam mượt mà)
+struct ArmyClassicOptionButton: View {
+    let title: String
+    let isSelected: Bool
+    let scale: CGFloat
+    let onTap: () -> Void
+
+    @State private var isTouching: Bool = false
+
+    private var isOrangeLit: Bool { isTouching || isSelected }
+
+    var body: some View {
+        let corner = 9.0 * scale
+        let h = 25.5 * scale
+
+        ZStack {
+            RoundedRectangle(cornerRadius: corner, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: isOrangeLit
+                            ? [ArmyUIPalette.orangePressedTop, ArmyUIPalette.orangePressedMid, ArmyUIPalette.orangePressedBottom]
+                            : [ArmyUIPalette.goldBtnTop, ArmyUIPalette.goldBtnMid, ArmyUIPalette.goldBtnBottom],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+
+            if !isOrangeLit {
+                VStack(spacing: 0.0) {
+                    Spacer(minLength: 0.0)
+                    RoundedRectangle(cornerRadius: corner, style: .continuous)
+                        .fill(ArmyUIPalette.goldBtnBottomLip.opacity(0.55))
+                        .frame(height: 3.0 * scale)
+                        .padding(.horizontal, 2.0 * scale)
+                        .padding(.bottom, 1.0 * scale)
+                }
+            }
+
+            RoundedRectangle(cornerRadius: corner - 1.2 * scale, style: .continuous)
+                .stroke(
+                    isOrangeLit
+                        ? Color(red: 255.0 / 255.0, green: 186.0 / 255.0, blue: 62.0 / 255.0).opacity(0.65)
+                        : ArmyUIPalette.goldBtnTopRim.opacity(0.80),
+                    lineWidth: 1.15 * scale
+                )
+                .padding(1.5 * scale)
+
+            Text(title)
+                .font(.system(size: 11.2 * scale, weight: .bold, design: .rounded))
+                .foregroundColor(ArmyUIPalette.darkText)
+                .lineLimit(1)
+
+            RoundedRectangle(cornerRadius: corner, style: .continuous)
+                .stroke(isOrangeLit ? ArmyUIPalette.orangeBtnBorder : ArmyUIPalette.panelOuterBorder, lineWidth: 1.65 * scale)
+        }
+        .frame(height: h)
+        .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
+        .shadow(
+            color: isOrangeLit
+                ? Color(red: 242.0 / 255.0, green: 92.0 / 255.0, blue: 8.0 / 255.0).opacity(0.35)
+                : Color.black.opacity(0.18),
+            radius: (isOrangeLit ? 3.2 : 1.4) * scale,
+            x: 0.0,
+            y: 1.2 * scale
+        )
+        .scaleEffect(isTouching ? 0.96 : 1.0)
+        .animation(.easeOut(duration: 0.09), value: isTouching)
+        .contentShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
+        .gesture(
+            DragGesture(minimumDistance: 0.0)
+                .onChanged { _ in
+                    if !isTouching { isTouching = true }
+                }
+                .onEnded { value in
+                    isTouching = false
+                    if abs(value.translation.width) < 38.0 && abs(value.translation.height) < 38.0 {
+                        let impact = UIImpactFeedbackGenerator(style: .light)
+                        impact.impactOccurred()
+                        onTap()
+                    }
+                }
+        )
+    }
+}
+
+struct ArmyStartButtonStyle: ButtonStyle {
+    let scale: CGFloat
+
+    func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed
+        let corner = 9.5 * scale
+        let h = 27.5 * scale
+
+        ZStack {
+            RoundedRectangle(cornerRadius: corner, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: pressed
+                            ? [ArmyUIPalette.orangePressedTop, ArmyUIPalette.orangePressedMid, ArmyUIPalette.orangePressedBottom]
+                            : [ArmyUIPalette.startTop, ArmyUIPalette.startMid, ArmyUIPalette.startBottom],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+
+            if !pressed {
+                VStack(spacing: 0.0) {
+                    Spacer(minLength: 0.0)
+                    RoundedRectangle(cornerRadius: corner, style: .continuous)
+                        .fill(Color(red: 184.0 / 255.0, green: 52.0 / 255.0, blue: 8.0 / 255.0).opacity(0.60))
+                        .frame(height: 3.4 * scale)
+                        .padding(.horizontal, 2.0 * scale)
+                        .padding(.bottom, 1.0 * scale)
+                }
+            }
+
+            RoundedRectangle(cornerRadius: corner - 1.2 * scale, style: .continuous)
+                .stroke(ArmyUIPalette.startTopRim.opacity(pressed ? 0.35 : 0.72), lineWidth: 1.15 * scale)
+                .padding(1.5 * scale)
+
+            configuration.label
+                .font(.system(size: 11.8 * scale, weight: .heavy, design: .rounded))
+                .foregroundColor(ArmyUIPalette.darkText)
+
+            RoundedRectangle(cornerRadius: corner, style: .continuous)
+                .stroke(ArmyUIPalette.orangeBtnBorder, lineWidth: 1.8 * scale)
+        }
+        .frame(width: 98.0 * scale, height: h)
+        .shadow(color: Color.black.opacity(0.42), radius: 3.5 * scale, x: 0.0, y: 2.2 * scale)
+        .scaleEffect(pressed ? 0.95 : 1.0)
+        .animation(.easeOut(duration: 0.10), value: pressed)
+    }
+}
+
+struct ArmyStatItemView: View {
+    let iconFilename: String
+    let valueText: String
+    let scale: CGFloat
+
+    var body: some View {
+        HStack(spacing: 4.5 * scale) {
+            if let ui = Army3AssetStore.shared.uiImage(named: iconFilename) {
+                Image(uiImage: ui)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFit()
+                    .frame(width: 21.0 * scale, height: 21.0 * scale)
+                    .clipShape(RoundedRectangle(cornerRadius: 4.0 * scale, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 4.0 * scale, style: .continuous)
+                            .stroke(ArmyUIPalette.panelOuterBorder.opacity(0.55), lineWidth: 1.0 * scale)
+                    )
+            }
+
+            Text(valueText)
+                .font(.system(size: 10.8 * scale, weight: .bold, design: .rounded))
+                .foregroundColor(ArmyUIPalette.darkText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+
+            Spacer(minLength: 0.0)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+// MARK: - Màn Chọn Nhân Vật (Khung Vàng Đẹp Mượt + Ô Xanh Biển + Icon Gốc + 5 Tóc / 5 Đồ / 3 Súng Tân Thủ)
 struct CharacterSelectView: View {
     var onStart: (String, ArmyClassicLoadout) -> Void = { _, _ in }
 
@@ -55,26 +337,27 @@ struct CharacterSelectView: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let s = min(max(proxy.size.height / 390.0, 0.78), 1.35)
-            // Tỷ lệ gốc CreateCharScr: khung vuông 176×176 (x1) -> scale đẹp vừa màn ngang iPhone
-            let unit: CGFloat = 1.44 * s
-            let panelW: CGFloat = 176.0 * unit   // ~253 pt
-            let panelH: CGFloat = 176.0 * unit   // ~253 pt
-            let leadPad = max(proxy.safeAreaInsets.leading + 10.0, 40.0 * s)
+            let s = min(max(proxy.size.height / 390.0, 0.78), 1.32)
+            let panelWidth: CGFloat = 228.0 * s
+            let leadPad = max(proxy.safeAreaInsets.leading + 10.0, 44.0 * s)
 
             ZStack {
                 Color.clear
                     .contentShape(Rectangle())
                     .onTapGesture { isNameFocused = false }
 
-                // Nút quay lại góc trên trái bằng ảnh gốc x4/back.png
                 VStack {
                     HStack {
-                        ArmyOriginalBackButton(scale: s) {
+                        Button(action: {
                             isNameFocused = false
                             loadout = .defaultStarter
                             selectedRow = nil
+                            let impact = UIImpactFeedbackGenerator(style: .light)
+                            impact.impactOccurred()
+                        }) {
+                            RetroBackArrowIcon(scale: s)
                         }
+                        .buttonStyle(ArmyBackButtonStyle(scale: s))
                         .padding(.top, 10.0 * s)
                         .padding(.leading, leadPad)
 
@@ -83,21 +366,21 @@ struct CharacterSelectView: View {
                     Spacer()
                 }
 
-                // Khung Tạo Nhân Vật chuẩn gốc 100% + nút Bắt đầu bên dưới
-                VStack(spacing: 4.0 * unit) {
-                    originalCreatePanel(unit: unit, panelW: panelW, panelH: panelH)
+                VStack(spacing: 0.0) {
+                    classicCreateCard(scale: s, panelWidth: panelWidth)
 
-                    ArmyOriginalCommandButton(
-                        title: "Bắt đầu",
-                        width: 78.0 * unit,
-                        height: 24.0 * unit,
-                        fontSize: 10.8 * unit
-                    ) {
+                    Button(action: {
                         isNameFocused = false
+                        let impact = UIImpactFeedbackGenerator(style: .medium)
+                        impact.impactOccurred()
                         onStart(characterName, loadout)
+                    }) {
+                        Text("Bắt đầu")
                     }
+                    .buttonStyle(ArmyStartButtonStyle(scale: s))
+                    .padding(.top, 3.0 * s)
                 }
-                .offset(y: isNameFocused ? -28.0 * s : 2.0 * s)
+                .offset(y: isNameFocused ? -26.0 * s : 4.0 * s)
                 .animation(.easeOut(duration: 0.22), value: isNameFocused)
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
@@ -106,136 +389,150 @@ struct CharacterSelectView: View {
     }
 
     @ViewBuilder
-    private func originalCreatePanel(unit u: CGFloat, panelW: CGFloat, panelH: CGFloat) -> some View {
+    private func classicCreateCard(scale s: CGFloat, panelWidth: CGFloat) -> some View {
+        let panelCorner: CGFloat = 12.0 * s
         let curStats = stats
-        let statValues: [(String, Int)] = [
-            ("stat_0.png", curStats.hp),
-            ("stat_1.png", curStats.def),
-            ("stat_2.png", curStats.atk),
-            ("stat_3.png", curStats.luck),
-            ("stat_4.png", curStats.team),
-            ("stat_5.png", curStats.reload)
-        ]
 
-        ZStack(alignment: .topLeading) {
-            // Khung 9 mảnh màu xanh gốc (popup00..07.png, góc 22×22 x1)
-            ArmyNineSlicePopup(cornerSize: 22.0 * u)
+        ZStack {
+            RoundedRectangle(cornerRadius: panelCorner, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [ArmyUIPalette.panelTop, ArmyUIPalette.panelMid, ArmyUIPalette.panelBottom],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
 
-            // 1. Ô nhập tên gốc tf0/tf1 tại (odF + 16, lgU + 10), rộng 144, cao 25
-            ZStack(alignment: .leading) {
-                ArmyOriginalTextFieldBg(isFocused: isNameFocused)
+            RoundedRectangle(cornerRadius: panelCorner - 1.6 * s, style: .continuous)
+                .stroke(ArmyUIPalette.panelInnerBevel.opacity(0.90), lineWidth: 1.8 * s)
+                .padding(2.0 * s)
 
-                if characterName.isEmpty {
-                    Text("Tên nhân vật")
-                        .font(.system(size: 10.0 * u, weight: .bold, design: .rounded))
-                        .foregroundColor(isNameFocused ? Color(red: 0.38, green: 0.18, blue: 0.04) : Color.white.opacity(0.75))
-                        .padding(.horizontal, 10.0 * u)
-                        .allowsHitTesting(false)
+            VStack(spacing: 8.0 * s) {
+                nameField(scale: s)
+
+                HStack(alignment: .bottom, spacing: 11.0 * s) {
+                    VStack(spacing: 3.5 * s) {
+                        Text("Số đạn: \(curStats.bullets)")
+                            .font(.system(size: 10.5 * s, weight: .bold, design: .rounded))
+                            .foregroundColor(ArmyUIPalette.darkText)
+
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 9.0 * s, style: .continuous)
+                                .fill(ArmyUIPalette.tealOuterBorder)
+
+                            RoundedRectangle(cornerRadius: 7.4 * s, style: .continuous)
+                                .fill(ArmyUIPalette.tealInnerRim)
+                                .padding(1.5 * s)
+
+                            RoundedRectangle(cornerRadius: 6.0 * s, style: .continuous)
+                                .fill(
+                                    RadialGradient(
+                                        colors: [ArmyUIPalette.tealCenter, ArmyUIPalette.tealEdge],
+                                        center: .center,
+                                        startRadius: 2.0 * s,
+                                        endRadius: 48.0 * s
+                                    )
+                                )
+                                .padding(3.0 * s)
+
+                            ArmyCharacterPreviewView(loadout: loadout)
+                                .padding(3.5 * s)
+                                .clipShape(RoundedRectangle(cornerRadius: 6.0 * s, style: .continuous))
+
+                            RoundedRectangle(cornerRadius: 6.0 * s, style: .continuous)
+                                .stroke(Color.black.opacity(0.24), lineWidth: 2.2 * s)
+                                .blur(radius: 1.4 * s)
+                                .clipShape(RoundedRectangle(cornerRadius: 6.0 * s, style: .continuous))
+                                .padding(3.0 * s)
+                        }
+                        .frame(width: 68.0 * s, height: 68.0 * s)
+                    }
+
+                    VStack(spacing: 5.5 * s) {
+                        ArmyClassicOptionButton(title: hairName, isSelected: selectedRow == 0, scale: s) {
+                            isNameFocused = false
+                            nextHair()
+                        }
+                        ArmyClassicOptionButton(title: outfitName, isSelected: selectedRow == 1, scale: s) {
+                            isNameFocused = false
+                            nextOutfit()
+                        }
+                        ArmyClassicOptionButton(title: weaponName, isSelected: selectedRow == 2, scale: s) {
+                            isNameFocused = false
+                            nextWeapon()
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
                 }
 
-                TextField("", text: $characterName)
-                    .font(.system(size: 10.2 * u, weight: .bold, design: .rounded))
-                    .foregroundColor(isNameFocused ? Color(red: 0.22, green: 0.10, blue: 0.02) : Color.white)
-                    .tint(Color.orange)
-                    .focused($isNameFocused)
-                    .submitLabel(.done)
-                    .onSubmit { isNameFocused = false }
-                    .padding(.horizontal, 10.0 * u)
+                VStack(spacing: 5.0 * s) {
+                    HStack(spacing: 6.0 * s) {
+                        ArmyStatItemView(iconFilename: "stat_0.png", valueText: "\(curStats.hp)", scale: s)
+                        ArmyStatItemView(iconFilename: "stat_1.png", valueText: "\(curStats.def)", scale: s)
+                        ArmyStatItemView(iconFilename: "stat_2.png", valueText: "\(curStats.atk)", scale: s)
+                    }
+                    HStack(spacing: 6.0 * s) {
+                        ArmyStatItemView(iconFilename: "stat_3.png", valueText: "\(curStats.luck)", scale: s)
+                        ArmyStatItemView(iconFilename: "stat_4.png", valueText: "\(curStats.team)", scale: s)
+                        ArmyStatItemView(iconFilename: "stat_5.png", valueText: "\(curStats.reload)", scale: s)
+                    }
+                }
+                .padding(.top, 1.5 * s)
             }
-            .frame(width: 144.0 * u, height: 24.5 * u)
-            .offset(x: 16.0 * u, y: 10.0 * u)
+            .padding(.horizontal, 12.5 * s)
+            .padding(.top, 11.0 * s)
+            .padding(.bottom, 11.5 * s)
 
-            // 2. Bên trái giữa: dòng "Số đạn: X" + nhân vật 30-frame gốc đứng thẳng trên nền xanh cùng bóng bong.png
-            VStack(spacing: 1.5 * u) {
-                Text("Số đạn: \(curStats.bullets)")
-                    .font(.system(size: 9.2 * u, weight: .heavy, design: .rounded))
-                    .foregroundColor(Color.white)
-                    .shadow(color: Color.black.opacity(0.85), radius: 0.8, x: 0.0, y: 1.0)
-                    .lineLimit(1)
-
-                ArmyCharacterPreviewView(loadout: loadout, facingRight: true, showGroundShadow: true)
-                    .frame(width: 72.0 * u, height: 70.0 * u)
-            }
-            .frame(width: 74.0 * u)
-            .offset(x: 10.0 * u, y: 39.0 * u)
-
-            // 3. Bên phải giữa: đúng 3 nút gốc btn0/btn1 rộng 76, cách đều 28 (tại x = 176 - 92 = 84, y = 40)
-            VStack(spacing: 4.0 * u) {
-                ArmyOriginalOptionButton(
-                    title: hairName,
-                    isSelected: selectedRow == 0,
-                    height: 24.0 * u,
-                    fontSize: 9.6 * u
-                ) {
-                    isNameFocused = false
-                    nextHair()
-                }
-                ArmyOriginalOptionButton(
-                    title: outfitName,
-                    isSelected: selectedRow == 1,
-                    height: 24.0 * u,
-                    fontSize: 9.6 * u
-                ) {
-                    isNameFocused = false
-                    nextOutfit()
-                }
-                ArmyOriginalOptionButton(
-                    title: weaponName,
-                    isSelected: selectedRow == 2,
-                    height: 24.0 * u,
-                    fontSize: 9.6 * u
-                ) {
-                    isNameFocused = false
-                    nextWeapon()
-                }
-            }
-            .frame(width: 76.0 * u)
-            .offset(x: 84.0 * u, y: 40.0 * u)
-
-            // 4. Lưới 2×3 chỉ số gốc (icon stat_0..5 20×20 x1 tại x = 15 + col*52, y = 123 + row*22)
-            VStack(spacing: 3.5 * u) {
-                HStack(spacing: 0.0) {
-                    statTile(icon: statValues[0].0, value: statValues[0].1, unit: u)
-                    statTile(icon: statValues[1].0, value: statValues[1].1, unit: u)
-                    statTile(icon: statValues[2].0, value: statValues[2].1, unit: u)
-                }
-                HStack(spacing: 0.0) {
-                    statTile(icon: statValues[3].0, value: statValues[3].1, unit: u)
-                    statTile(icon: statValues[4].0, value: statValues[4].1, unit: u)
-                    statTile(icon: statValues[5].0, value: statValues[5].1, unit: u)
-                }
-            }
-            .frame(width: 150.0 * u)
-            .offset(x: 13.0 * u, y: 122.0 * u)
+            RoundedRectangle(cornerRadius: panelCorner, style: .continuous)
+                .stroke(ArmyUIPalette.panelOuterBorder, lineWidth: 2.1 * s)
         }
-        .frame(width: panelW, height: panelH)
-        .shadow(color: Color.black.opacity(0.42), radius: 7.0 * u, x: 0.0, y: 3.5 * u)
+        .frame(width: panelWidth)
+        .fixedSize(horizontal: false, vertical: true)
+        .shadow(color: Color.black.opacity(0.42), radius: 8.0 * s, x: 0.0, y: 4.5 * s)
     }
 
     @ViewBuilder
-    private func statTile(icon: String, value: Int, unit u: CGFloat) -> some View {
-        HStack(spacing: 3.5 * u) {
-            if let ui = Army3AssetStore.shared.uiImage(named: icon) {
-                Image(uiImage: ui)
-                    .resizable()
-                    .interpolation(.high)
-                    .scaledToFit()
-                    .frame(width: 19.0 * u, height: 19.0 * u)
-                    .clipShape(RoundedRectangle(cornerRadius: 3.0 * u, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 3.0 * u, style: .continuous)
-                            .stroke(Color.black.opacity(0.45), lineWidth: 0.8 * u)
+    private func nameField(scale s: CGFloat) -> some View {
+        ZStack(alignment: .leading) {
+            RoundedRectangle(cornerRadius: 9.0 * s, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [ArmyUIPalette.inputFillTop, ArmyUIPalette.inputFillBottom],
+                        startPoint: .top,
+                        endPoint: .bottom
                     )
-            }
-            Text("\(value)")
-                .font(.system(size: 9.2 * u, weight: .heavy, design: .rounded))
-                .foregroundColor(Color.white)
-                .shadow(color: Color.black.opacity(0.85), radius: 0.8, x: 0.0, y: 1.0)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 9.0 * s, style: .continuous)
+                        .stroke(ArmyUIPalette.inputTopShadow.opacity(0.55), lineWidth: 1.2 * s)
+                )
+                .overlay(
+                    VStack {
+                        Spacer()
+                        Capsule()
+                            .fill(ArmyUIPalette.inputBottomLip.opacity(0.65))
+                            .frame(height: 1.0 * s)
+                            .padding(.horizontal, 7.0 * s)
+                    }
+                )
 
-            Spacer(minLength: 0.0)
+            if characterName.isEmpty {
+                Text("Tên nhân vật")
+                    .font(.system(size: 11.2 * s, weight: .semibold, design: .rounded))
+                    .foregroundColor(ArmyUIPalette.placeholderText)
+                    .padding(.horizontal, 10.0 * s)
+                    .allowsHitTesting(false)
+            }
+
+            TextField("", text: $characterName)
+                .font(.system(size: 11.2 * s, weight: .bold, design: .rounded))
+                .foregroundColor(ArmyUIPalette.darkText)
+                .tint(ArmyUIPalette.orangePressedMid)
+                .focused($isNameFocused)
+                .submitLabel(.done)
+                .onSubmit { isNameFocused = false }
+                .padding(.horizontal, 10.0 * s)
         }
-        .frame(width: 50.0 * u, height: 20.5 * u)
+        .frame(height: 26.5 * s)
     }
 }

@@ -2,7 +2,7 @@ import Foundation
 import UIKit
 import CoreGraphics
 
-// MARK: - Authentic Mobi Army 3 Data Models (CreateCharScr + CMapRPG)
+// MARK: - Authentic Mobi Army 3 Data Models (CreateCharScr + CMapRPG + Full Lobby NPCs)
 
 struct ClassicHairOption: Codable, Identifiable, Equatable {
     let id: Int
@@ -39,12 +39,22 @@ struct ClassicLobbyPropPlacement: Codable, Equatable {
     let propId: Int
 }
 
+struct ClassicLobbyNPCPlacement: Codable, Identifiable, Equatable {
+    let id: Int
+    let name: String
+    let col: Double
+    let sprite: String
+    let isGate: Bool
+    let facingRight: Bool
+}
+
 struct ClassicLobbyMapData: Codable {
     let cols: Int
     let rows: Int
     let tileSizeX1: Int
     let tiles: [Int]
     let props: [ClassicLobbyPropPlacement]
+    let npcs: [ClassicLobbyNPCPlacement]
     let hqLights: [[Int]]
     let hqRadarRect: [Int]
 }
@@ -65,37 +75,6 @@ struct ClassicRigBundle: Codable {
     let outfits: [ClassicOutfitOption]
     let weapons: [ClassicWeaponOption]
     let lobbyMap: ClassicLobbyMapData
-}
-
-enum LobbyThemeKind: String, CaseIterable, Equatable {
-    case city = "Thành Phố"
-    case base = "Căn Cứ"
-}
-
-enum LobbyTimeOfDay: Int, CaseIterable, Equatable {
-    case day = 0
-    case sunset = 1
-    case night = 2
-
-    var label: String {
-        switch self {
-        case .day: return "Ngày"
-        case .sunset: return "Chiều"
-        case .night: return "Đêm"
-        }
-    }
-
-    var suffix: String {
-        switch self {
-        case .day: return ""
-        case .sunset: return "_s"
-        case .night: return "_n"
-        }
-    }
-
-    var next: LobbyTimeOfDay {
-        LobbyTimeOfDay(rawValue: (rawValue + 1) % 3) ?? .day
-    }
 }
 
 struct ArmyClassicLoadout: Equatable {
@@ -147,7 +126,7 @@ struct ArmySpriteLayer {
     let dy: CGFloat
 }
 
-// MARK: - Asset & Sheet Store (Packaged Binary Assets: pack_core.bin + pack_city.bin)
+// MARK: - Packaged Binary Asset Store (pack_core.bin + pack_city.bin)
 
 final class Army3AssetStore {
     static let shared = Army3AssetStore()
@@ -158,6 +137,8 @@ final class Army3AssetStore {
     private var iconCache: [Int: UIImage] = [:]
     private var uiImageCache: [String: UIImage] = [:]
     private var lobbyImageCache: [String: UIImage] = [:]
+    private var npcImageCache: [String: UIImage] = [:]
+    private var npcSplitCache: [String: (upper: UIImage, lower: UIImage, splitY: Int)] = [:]
     private var fxFramesCache: [String: [UIImage]] = [:]
     private var tileSheetCache: [String: [UIImage]] = [:]
     private let lock = NSLock()
@@ -202,7 +183,6 @@ final class Army3AssetStore {
               raw.count >= 8 else {
             return
         }
-        // Check magic "A3PK"
         guard raw[0] == 0x41, raw[1] == 0x33, raw[2] == 0x50, raw[3] == 0x4B else {
             return
         }
@@ -275,6 +255,57 @@ final class Army3AssetStore {
         lobbyImageCache[filename] = img
         lock.unlock()
         return img
+    }
+
+    func npcImage(named filename: String) -> UIImage? {
+        lock.lock()
+        if let cached = npcImageCache[filename] {
+            lock.unlock()
+            return cached
+        }
+        lock.unlock()
+
+        guard let raw = packedAssets["npc/\(filename)"],
+              let img = UIImage(data: raw) else {
+            return nil
+        }
+
+        lock.lock()
+        npcImageCache[filename] = img
+        lock.unlock()
+        return img
+    }
+
+    /// Tách thân trên (70%) và chân dưới (30%) để chạy nhịp thở chuẩn $eCH.$CSU::$ikt (chân đứng yên, thân nhún nhẹ 600ms).
+    func npcSplitSprite(named filename: String) -> (upper: UIImage, lower: UIImage, splitY: Int)? {
+        lock.lock()
+        if let cached = npcSplitCache[filename] {
+            lock.unlock()
+            return cached
+        }
+        lock.unlock()
+
+        guard let img = npcImage(named: filename),
+              let cg = img.cgImage else {
+            return nil
+        }
+        let w = cg.width
+        let h = cg.height
+        let splitY = max(1, min(h - 1, (h * 7) / 10))
+        guard let upCg = cg.cropping(to: CGRect(x: 0, y: 0, width: w, height: splitY)),
+              let lowCg = cg.cropping(to: CGRect(x: 0, y: splitY, width: w, height: h - splitY)) else {
+            return nil
+        }
+        let pair = (
+            upper: UIImage(cgImage: upCg, scale: 1.0, orientation: .up),
+            lower: UIImage(cgImage: lowCg, scale: 1.0, orientation: .up),
+            splitY: splitY
+        )
+
+        lock.lock()
+        npcSplitCache[filename] = pair
+        lock.unlock()
+        return pair
     }
 
     func mapTiles(sheetName: String) -> [UIImage] {
@@ -459,16 +490,16 @@ struct ArmyPreviewSequencer {
         seq.append(ArmyTimedFrame(cf: 11, durationSec: 0.055))
         seq.append(ArmyTimedFrame(cf: 23, durationSec: 0.070))
         addIdle(3)
-        for cf in [10, 9, 8, 7] {
-            seq.append(ArmyTimedFrame(cf: cf, durationSec: 0.045))
+        for cf in [10, 7] {
+            seq.append(ArmyTimedFrame(cf: cf, durationSec: 0.025))
         }
         for _ in 0..<4 {
             for cf in [2, 3, 4, 5, 6] {
                 seq.append(ArmyTimedFrame(cf: cf, durationSec: 0.052))
             }
         }
-        for cf in [7, 8, 9, 10] {
-            seq.append(ArmyTimedFrame(cf: cf, durationSec: 0.045))
+        for cf in [7, 10] {
+            seq.append(ArmyTimedFrame(cf: cf, durationSec: 0.025))
         }
         addIdle(2)
         return ArmyPreviewSequencer(frames: seq)
