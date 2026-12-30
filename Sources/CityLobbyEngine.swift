@@ -94,10 +94,10 @@ final class CityLobbyEngine: ObservableObject {
     private var displayLink: CityLobbyDisplayLink?
 
     private let holsterFrames: [(Int, Double)] = [
-        (10, 0.018), (7, 0.018)
+        (10, 0.015), (9, 0.015), (8, 0.015), (7, 0.015)
     ]
     private let unholsterFrames: [(Int, Double)] = [
-        (7, 0.022), (10, 0.022)
+        (7, 0.017), (8, 0.017), (9, 0.017), (10, 0.017)
     ]
     private let runFrames: [(Int, Double)] = [
         (2, 0.052), (3, 0.052), (4, 0.052), (5, 0.052), (6, 0.052)

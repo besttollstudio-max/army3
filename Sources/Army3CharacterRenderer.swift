@@ -41,13 +41,18 @@ enum ArmyCharacterRenderer {
 
             for item in layers {
                 let resolved = layer.resolve(Image(uiImage: item.image))
-                let drawRect = CGRect(
-                    x: item.dx,
-                    y: item.dy,
-                    width: item.image.size.width,
-                    height: item.image.size.height
-                )
-                layer.draw(resolved, in: drawRect)
+                let w = item.image.size.width
+                let h = item.image.size.height
+                if item.useCenterAnchor {
+                    layer.drawLayer { sub in
+                        sub.translateBy(x: item.dx, y: item.dy)
+                        sub.rotate(by: Angle(degrees: item.rotationDeg))
+                        sub.draw(resolved, in: CGRect(x: -w * 0.5, y: -h * 0.5, width: w, height: h))
+                    }
+                } else {
+                    let drawRect = CGRect(x: item.dx, y: item.dy, width: w, height: h)
+                    layer.draw(resolved, in: drawRect)
+                }
             }
         }
     }

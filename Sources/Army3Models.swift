@@ -154,6 +154,8 @@ struct ArmySpriteLayer {
     let image: UIImage
     let dx: CGFloat
     let dy: CGFloat
+    var rotationDeg: Double = 0.0
+    var useCenterAnchor: Bool = false
 }
 
 // MARK: - Player Inventory & Live Equipment Store (Quân nhu + Hành trang)
@@ -170,9 +172,16 @@ struct BagItemEntry: Identifiable, Equatable {
     }
 }
 
+struct EquippedSlotDisplay: Identifiable {
+    let id: Int       // itype: 0..5
+    let label: String // Tóc, Quần, Áo, Nón, Balo, Súng
+    let item: ShopItemDef?
+}
+
 final class PlayerInventoryStore: ObservableObject {
     @Published var xu: Int = 2_870_000
     @Published var ngoc: Int = 9_850
+    @Published var bagCapacity: Int = 30
     @Published var equippedByType: [Int: Int] = [:] // itype (0..5) -> ShopItemDef.id
     @Published var bagEntries: [BagItemEntry] = []
     @Published var loadout: ArmyClassicLoadout
@@ -187,6 +196,8 @@ final class PlayerInventoryStore: ObservableObject {
             map[item.id] = item
         }
         self.catalogById = map
+
+        var starterBag: [BagItemEntry] = []
 
         // Map starter Character Select loadout to authentic ShopItemDef IDs
         if let data = Army3AssetStore.shared.data {
@@ -206,10 +217,14 @@ final class PlayerInventoryStore: ObservableObject {
             if let gunItem = catalog.first(where: { $0.itype == 5 && $0.partId == parts.gun }) {
                 equippedByType[5] = gunItem.id
             }
+            // Đặt sẵn Nón tân thủ theo bộ đã chọn trong hành trang để người chơi có thể bấm đội/tháo ngay
+            let starterOutfit = data.outfits[max(0, min(initialLoadout.outfitIndex, data.outfits.count - 1))]
+            if let hatItem = catalog.first(where: { $0.itype == 3 && $0.partId == starterOutfit.hat }) {
+                starterBag.append(BagItemEntry(itemId: hatItem.id, quantity: 1))
+            }
         }
 
         // Starter bag items matching authentic lobby inventory feel
-        var starterBag: [BagItemEntry] = []
         if map[477] != nil { starterBag.append(BagItemEntry(itemId: 477, quantity: 5)) } // Túi hành trang
         if map[349] != nil { starterBag.append(BagItemEntry(itemId: 349, quantity: 3)) } // Búa chuyên dụng
         if map[220] != nil { starterBag.append(BagItemEntry(itemId: 220, quantity: 2)) } // Cứu thương
@@ -220,20 +235,34 @@ final class PlayerInventoryStore: ObservableObject {
         catalogById[id]
     }
 
-    /// Thứ tự hiển thị đồ đang mặc chuẩn gốc: Tóc (0) -> Quần (1) -> Áo (2) -> Nón (3) -> Balo (4) -> Súng (5)
-    var orderedEquippedItems: [ShopItemDef] {
-        let order = [0, 1, 2, 3, 4, 5]
-        var list: [ShopItemDef] = []
-        for t in order {
-            if let id = equippedByType[t], let def = catalogById[id] {
-                list.append(def)
-            }
+    /// Đủ 6 ô trang bị chuẩn gốc (luôn hiển thị cả ô Nón dù chưa đội): Tóc (0) -> Quần (1) -> Áo (2) -> Nón (3) -> Balo (4) -> Súng (5)
+    var allEquippedSlots: [EquippedSlotDisplay] {
+        let specs: [(Int, String)] = [
+            (0, "Tóc"),
+            (1, "Quần"),
+            (2, "Áo"),
+            (3, "Nón"),
+            (4, "Balo"),
+            (5, "Súng")
+        ]
+        return specs.map { (itype, label) in
+            let item = equippedByType[itype].flatMap { catalogById[$0] }
+            return EquippedSlotDisplay(id: itype, label: label, item: item)
         }
-        return list
+    }
+
+    /// Danh sách các món đang mặc (bỏ qua ô trống)
+    var orderedEquippedItems: [ShopItemDef] {
+        allEquippedSlots.compactMap { $0.item }
     }
 
     @discardableResult
     func buy(_ item: ShopItemDef) -> String {
+        let needsNewSlot = !(item.stackable && bagEntries.contains(where: { $0.itemId == item.id }))
+        if needsNewSlot && bagEntries.count >= bagCapacity {
+            return "Hành trang đã đầy (\(bagEntries.count)/\(bagCapacity) ô)!"
+        }
+
         if item.isGem {
             guard ngoc >= item.price else {
                 return "Không đủ ngọc để mua \(item.name)."
@@ -278,10 +307,33 @@ final class PlayerInventoryStore: ObservableObject {
     @discardableResult
     func unequipHat() -> String {
         guard let hatId = equippedByType[3], let item = catalogById[hatId] else { return "" }
+        guard bagEntries.count < bagCapacity else {
+            return "Hành trang đầy, không thể tháo \(item.name)."
+        }
         equippedByType.removeValue(forKey: 3)
         bagEntries.insert(BagItemEntry(itemId: hatId, quantity: 1), at: 0)
         applyOverridesToLoadout()
         return "Đã tháo \(item.name)!"
+    }
+
+    @discardableResult
+    func useItem(entry: BagItemEntry) -> String {
+        guard let item = catalogById[entry.itemId],
+              let idx = bagEntries.firstIndex(where: { $0.id == entry.id }) else { return "" }
+
+        if item.id == 477 {
+            guard bagCapacity < 200 else {
+                return "Hành trang đã đạt tối đa 200 ô!"
+            }
+            bagCapacity = min(200, bagCapacity + 5)
+            if bagEntries[idx].quantity > 1 {
+                bagEntries[idx].quantity -= 1
+            } else {
+                bagEntries.remove(at: idx)
+            }
+            return "Đã mở thêm 5 ô hành trang (\(bagCapacity) ô)!"
+        }
+        return "\(item.name) dùng trong trận đấu hoặc nâng cấp."
     }
 
     @discardableResult
@@ -338,6 +390,11 @@ final class PlayerInventoryStore: ObservableObject {
 
 final class Army3AssetStore {
     static let shared = Army3AssetStore()
+
+    private static let gunFallbackAnglesDeg: [Double] = [0.0, -22.5, -45.0, -67.5, -90.0, 22.5, 45.0]
+    private static let gunFallbackCenterX1: [(CGFloat, CGFloat)] = [
+        (23.9, 5.9), (22.9, 10.9), (18.9, 14.7), (10.2, 20.2), (5.1, 18.2), (23.2, 11.9), (20.0, 20.8)
+    ]
 
     let data: ClassicRigBundle?
     private let packedAssets: [String: Data]
@@ -580,6 +637,22 @@ final class Army3AssetStore {
         return frames
     }
 
+    /// Hỗ trợ ảnh động 8 frame cho Đá thiên hà (8000..<8320, bước 8, 120ms/frame — $Hdm::$Kkp)
+    func isAnimatedGalaxyStone(_ iconId: Int) -> Bool {
+        iconId >= 8000 && iconId < 8320 && (iconId - 8000) % 8 == 0
+    }
+
+    func animatedIconId(for baseIconId: Int, nowMs: Int) -> Int {
+        if isAnimatedGalaxyStone(baseIconId) {
+            let step = (abs(nowMs) / 120) % 8
+            let candidate = baseIconId + step
+            if packedAssets["small/\(candidate).png"] != nil {
+                return candidate
+            }
+        }
+        return baseIconId
+    }
+
     /// Tra thống nhất cả Big0..Big4 (dataImage) lẫn 4Small* trong pack_shop.bin.
     func spriteImage(forIconId iconId: Int) -> UIImage? {
         lock.lock()
@@ -614,7 +687,7 @@ final class Army3AssetStore {
             }
         }
 
-        // 2. Check pack_shop.bin (4Small*)
+        // 2. Check pack_shop.bin (4Small* + pre-rotated gun frames)
         if let raw = packedAssets["small/\(iconId).png"],
            let img = UIImage(data: raw) {
             lock.lock()
@@ -626,7 +699,8 @@ final class Army3AssetStore {
         return nil
     }
 
-    /// Z-Order chuẩn 100% Mobi Army 3 ($ias::$RLY): S3 (Súng) -> S5 (Balo) -> S0 (Tóc) -> S4 (Nón) -> S1 (Quần) -> S2 (Áo/Tay)
+    /// Z-Order chuẩn 100% Mobi Army 3 ($ias::$RLY):
+    /// S3 (Súng) -> S5 (Balo) -> [Nếu đội Nón: S0 (Đầu trọc part 59) + S4 (Nón) | Không đội Nón: S0 (Tóc)] -> S1 (Quần) -> S2 (Áo/Tay)
     func resolveLayers(cf: Int, loadout: ArmyClassicLoadout) -> [ArmySpriteLayer] {
         guard let data = data, !data.charInfo.isEmpty else { return [] }
         let safeCf = max(0, min(cf, data.charInfo.count - 1))
@@ -636,11 +710,13 @@ final class Army3AssetStore {
 
         var drawPlan: [(slot: Int, partId: Int)] = [
             (3, pids.gun),
-            (5, pids.bag),
-            (0, pids.hair)
+            (5, pids.bag)
         ]
         if let hatPid = pids.hat {
+            drawPlan.append((0, data.baldHeadPartId))
             drawPlan.append((4, hatPid))
+        } else {
+            drawPlan.append((0, pids.hair))
         }
         drawPlan.append((1, pids.leg))
         drawPlan.append((2, pids.body))
@@ -673,8 +749,23 @@ final class Army3AssetStore {
                         dy: CGFloat(cDy + pDy) * z
                     )
                 )
+            } else if entry.slot == 3,
+                      let basePi = part.pi.first, basePi.count == 3,
+                      let baseImg = spriteImage(forIconId: basePi[0]) {
+                // Fallback xoay đúng góc theo tâm chuẩn AT4 nếu một khẩu súng nào thiếu frame góc
+                let safeIdx = max(0, min(piIdx, Self.gunFallbackAnglesDeg.count - 1))
+                let refC = Self.gunFallbackCenterX1[safeIdx]
+                layers.append(
+                    ArmySpriteLayer(
+                        image: baseImg,
+                        dx: (CGFloat(cDx) + refC.0) * z,
+                        dy: (CGFloat(cDy) + refC.1) * z,
+                        rotationDeg: Self.gunFallbackAnglesDeg[safeIdx],
+                        useCenterAnchor: true
+                    )
+                )
             } else {
-                // Fallback an toàn cho súng T4-T6 / tóc đặc biệt khi frame phụ không có trong 4Small
+                // Fallback an toàn cho tóc đặc biệt / áo thiếu frame phụ
                 for alt in part.pi where alt.count == 3 && alt[0] != 0 {
                     if let fallbackImg = spriteImage(forIconId: alt[0]) {
                         layers.append(
@@ -723,16 +814,16 @@ struct ArmyPreviewSequencer {
         seq.append(ArmyTimedFrame(cf: 11, durationSec: 0.055))
         seq.append(ArmyTimedFrame(cf: 23, durationSec: 0.070))
         addIdle(3)
-        for cf in [10, 7] {
-            seq.append(ArmyTimedFrame(cf: cf, durationSec: 0.025))
+        for cf in [10, 9, 8, 7] {
+            seq.append(ArmyTimedFrame(cf: cf, durationSec: 0.020))
         }
         for _ in 0..<4 {
             for cf in [2, 3, 4, 5, 6] {
                 seq.append(ArmyTimedFrame(cf: cf, durationSec: 0.052))
             }
         }
-        for cf in [7, 10] {
-            seq.append(ArmyTimedFrame(cf: cf, durationSec: 0.025))
+        for cf in [7, 8, 9, 10] {
+            seq.append(ArmyTimedFrame(cf: cf, durationSec: 0.020))
         }
         addIdle(2)
         return ArmyPreviewSequencer(frames: seq)
