@@ -241,21 +241,24 @@ final class CityLobbyEngine: ObservableObject {
             }
         }
 
-        // Cập nhật hoạt ảnh chuẩn 3 hàng x 4 frame khi đang mặc Skin biến hình toàn thân
-        if loadout.fullBodySkinId != nil {
+        // Cập nhật hoạt ảnh chuẩn 3 hàng x 8 frame (hoặc 4 frame) khi đang mặc Skin biến hình toàn thân
+        if let skinId = loadout.fullBodySkinId {
+            let cols = max(1, Army3AssetStore.shared.fullBodySkinFrames(skinId: skinId)?.colsPerRow ?? 8)
             if dir != 0 {
                 skinPlayingBurst = false
-                skinIdleCooldown = 4.8
+                skinIdleCooldown = 5.0
                 if fullBodySkinRow != 1 {
                     fullBodySkinRow = 1
                     fullBodySkinCol = 0
                     skinFrameTimer = 0.0
                 } else {
+                    let runStepDur: Double = (cols >= 8) ? 0.066 : 0.092
                     skinFrameTimer += dt
-                    if skinFrameTimer >= 0.092 {
-                        skinFrameTimer -= 0.092
-                        fullBodySkinCol = (fullBodySkinCol + 1) % 4
-                        if fullBodySkinCol == 0 || fullBodySkinCol == 3 {
+                    if skinFrameTimer >= runStepDur {
+                        skinFrameTimer -= runStepDur
+                        fullBodySkinCol = (fullBodySkinCol + 1) % cols
+                        if (cols >= 8 && (fullBodySkinCol == 4 || fullBodySkinCol == 6))
+                            || (cols < 8 && (fullBodySkinCol == 0 || fullBodySkinCol == 3)) {
                             spawnStepSmoke()
                         }
                     }
@@ -267,11 +270,25 @@ final class CityLobbyEngine: ObservableObject {
                     skinFrameTimer = 0.0
                 }
                 if skinPlayingBurst {
+                    // Nhịp gồng sét trong tay & đập đất có lực hơn ở các frame cao trào (cột 1..5)
+                    let burstDur: Double
+                    if cols >= 8 {
+                        switch fullBodySkinCol {
+                        case 1, 2, 3: burstDur = 0.145
+                        case 4, 5:    burstDur = 0.155
+                        default:      burstDur = 0.105
+                        }
+                    } else {
+                        burstDur = 0.125
+                    }
                     skinFrameTimer += dt
-                    if skinFrameTimer >= 0.125 {
-                        skinFrameTimer -= 0.125
+                    if skinFrameTimer >= burstDur {
+                        skinFrameTimer -= burstDur
                         fullBodySkinCol += 1
-                        if fullBodySkinCol >= 4 {
+                        if cols >= 8 && fullBodySkinCol == 4 {
+                            spawnStepSmoke()
+                        }
+                        if fullBodySkinCol >= cols {
                             skinPlayingBurst = false
                             fullBodySkinRow = 0
                             fullBodySkinCol = 0
@@ -280,10 +297,11 @@ final class CityLobbyEngine: ObservableObject {
                     }
                 } else {
                     fullBodySkinRow = 0
+                    let idleDur: Double = (cols >= 8) ? 0.115 : 0.140
                     skinFrameTimer += dt
-                    if skinFrameTimer >= 0.140 {
-                        skinFrameTimer -= 0.140
-                        fullBodySkinCol = (fullBodySkinCol + 1) % 4
+                    if skinFrameTimer >= idleDur {
+                        skinFrameTimer -= idleDur
+                        fullBodySkinCol = (fullBodySkinCol + 1) % cols
                     }
                     skinIdleCooldown -= dt
                     if skinIdleCooldown <= 0.0 {

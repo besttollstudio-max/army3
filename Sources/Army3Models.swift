@@ -409,8 +409,9 @@ struct ArmySpriteLayer {
 }
 
 struct FullBodySkinFrames {
-    let baseRows: [[UIImage]]   // 3 hàng (0=Idle, 1=Run/Leap, 2=Skill) x 4 cột
+    let baseRows: [[UIImage]]   // 3 hàng (0=Idle, 1=Move, 2=Skill) x N cột (4 hoặc 8)
     let glowRows: [[UIImage]]
+    var colsPerRow: Int { baseRows.first?.count ?? 4 }
 }
 
 // MARK: - Player Inventory & Live Equipment Store (Quân nhu + Hành trang chuẩn gốc)
@@ -1659,8 +1660,9 @@ final class Army3AssetStore {
             cgGlow = nil
         }
 
-        let cols = 4
         let rows = 3
+        let approxCellH = max(1, cgBase.height / rows)
+        let cols = max(1, Int((Double(cgBase.width) / Double(approxCellH)).rounded()))
         let cellW = cgBase.width / cols
         let cellH = cgBase.height / rows
         guard cellW > 0, cellH > 0 else { return nil }

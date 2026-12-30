@@ -48,15 +48,16 @@ enum ArmyCharacterRenderer {
                 let colsCount = max(1, skin.baseRows[resolvedRow].count)
                 resolvedCol = max(0, min(c, colsCount - 1))
             } else {
+                let colsCount = max(1, skin.colsPerRow)
                 if (2...6).contains(cf) {
                     resolvedRow = 1
-                    resolvedCol = Int(elapsedTime * 11.0) % 4
+                    resolvedCol = Int(elapsedTime * 14.5) % colsCount
                 } else if (11...29).contains(cf) {
                     resolvedRow = 2
-                    resolvedCol = Int(elapsedTime * 8.5) % 4
+                    resolvedCol = Int(elapsedTime * 8.5) % colsCount
                 } else {
                     resolvedRow = 0
-                    resolvedCol = Int(elapsedTime * 7.2) % 4
+                    resolvedCol = Int(elapsedTime * 8.5) % colsCount
                 }
             }
 
@@ -67,9 +68,10 @@ enum ArmyCharacterRenderer {
                 ? skin.glowRows[resolvedRow][resolvedCol]
                 : nil
 
-            // Tỉ lệ x4 chuẩn khớp nhân vật gốc (~1.11x chiều cao) & khóa chân chuẩn theo footY=269/288
-            let cellDraw: CGFloat = 186.0
-            let footRatio: CGFloat = 269.0 / 288.0
+            // Tỉ lệ x4 chuẩn khớp nhân vật gốc (~1.11x chiều cao) & khóa chân chuẩn lưới 216x216 (footY=188/216, chừa 28px cho sét đập đất)
+            let isEightColSheet = (skin.colsPerRow >= 8)
+            let cellDraw: CGFloat = isEightColSheet ? 218.0 : 186.0
+            let footRatio: CGFloat = isEightColSheet ? (188.0 / 216.0) : (269.0 / 288.0)
             let drawRect = CGRect(
                 x: -cellDraw * 0.5,
                 y: -cellDraw * footRatio,
@@ -311,16 +313,18 @@ struct ArmyCharacterPreviewView: View {
                 var previewSkinRow: Int? = nil
                 var previewSkinCol: Int? = nil
                 if isFullSkin {
-                    let cyc = elapsed.truncatingRemainder(dividingBy: 6.4)
-                    if cyc < 2.2 {
+                    let skinCols = loadout.fullBodySkinId
+                        .flatMap { Army3AssetStore.shared.fullBodySkinFrames(skinId: $0)?.colsPerRow } ?? 8
+                    let cyc = elapsed.truncatingRemainder(dividingBy: 6.6)
+                    if cyc < 2.0 {
                         previewSkinRow = 0
-                        previewSkinCol = Int(cyc / 0.14) % 4
+                        previewSkinCol = Int(cyc / 0.115) % max(1, skinCols)
                     } else if cyc < 4.2 {
                         previewSkinRow = 1
-                        previewSkinCol = Int((cyc - 2.2) / 0.10) % 4
+                        previewSkinCol = Int((cyc - 2.0) / 0.068) % max(1, skinCols)
                     } else {
                         previewSkinRow = 2
-                        previewSkinCol = Int((cyc - 4.2) / 0.14) % 4
+                        previewSkinCol = Int((cyc - 4.2) / 0.135) % max(1, skinCols)
                     }
                 }
 
