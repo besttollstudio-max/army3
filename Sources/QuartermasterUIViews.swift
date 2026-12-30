@@ -7,6 +7,22 @@ enum QuartermasterShopMode: Equatable {
     case phaHuy     // Phá hủy vật phẩm trong Hành trang
 }
 
+// MARK: - Scroll Overscroll Preference Keys (iOS 16 compatible)
+
+private struct ShopScrollBottomKey: PreferenceKey {
+    static var defaultValue: CGFloat = 9999.0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = nextValue()
+    }
+}
+
+private struct ShopScrollTopKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0.0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = nextValue()
+    }
+}
+
 // MARK: - 1. Khung Hội Thoại NPC & 6 Ô Menu Vàng Gốc (menu0.png / menu1.png)
 
 struct NPCDialogOverlay: View {
@@ -161,11 +177,9 @@ struct AuthenticScaledItemIcon: View {
     private var isGemShimmer: Bool { (7600...7649).contains(iconId) }
     private var isGalaxyAnim: Bool { Army3AssetStore.shared.isAnimatedGalaxyStone(iconId) }
 
-    /// Tính kích thước hiển thị chuẩn theo đúng pixel x4 thật của ảnh gốc (không ép vuông!)
     private func fittedSize(for img: UIImage) -> CGSize {
         let pxW = max(1.0, img.size.width)
         let pxH = max(1.0, img.size.height)
-        // Hệ số 0.265 biến 48px Ngọc -> ~12.7pt, 80px Vật phẩm -> ~21pt, 192x48 Súng -> ~51x12.7pt
         var w = pxW * 0.265 * scale
         var h = pxH * 0.265 * scale
 
@@ -248,7 +262,66 @@ struct AuthenticScaledItemIcon: View {
     }
 }
 
-// MARK: - 3. Giao Diện Đôi Cửa Hàng + Hành Trang Chuẩn Bản Gốc (Font thanh · Accordion xổ dọc · 7 ô mặc + 20 ô hành trang)
+// MARK: - 3. Nút Vàng Gốc tabshop0/tabshop1 Dùng Trong Khung Xổ Dọc (Mua / Mua vàng / Mua ngọc / Mua nhiều / Tháo ra)
+
+struct ClassicDrawerGoldButton: View {
+    let title: String
+    let width: CGFloat
+    let height: CGFloat
+    let scale: CGFloat
+    let isDanger: Bool
+    let onTap: () -> Void
+
+    @State private var isPressed: Bool = false
+
+    init(title: String, width: CGFloat, height: CGFloat, scale: CGFloat, isDanger: Bool = false, onTap: @escaping () -> Void) {
+        self.title = title
+        self.width = width
+        self.height = height
+        self.scale = scale
+        self.isDanger = isDanger
+        self.onTap = onTap
+    }
+
+    var body: some View {
+        Button(action: {
+            let impact = UIImpactFeedbackGenerator(style: .medium)
+            impact.impactOccurred()
+            onTap()
+        }) {
+            ZStack {
+                if isDanger {
+                    RoundedRectangle(cornerRadius: 5.0 * scale, style: .continuous)
+                        .fill(Color(red: 0.80, green: 0.22, blue: 0.16))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 5.0 * scale, style: .continuous)
+                                .stroke(Color(red: 0.42, green: 0.08, blue: 0.06), lineWidth: 1.0)
+                        )
+                } else if let img = Army3AssetStore.shared.uiImage(named: isPressed ? "tabshop1.png" : "tabshop0.png") {
+                    Image(uiImage: img)
+                        .resizable()
+                        .interpolation(.high)
+                        .frame(width: width, height: height)
+                } else {
+                    RoundedRectangle(cornerRadius: 5.0 * scale, style: .continuous)
+                        .fill(Color(red: 0.96, green: 0.72, blue: 0.18))
+                }
+
+                Text(title)
+                    .font(.system(size: 8.4 * scale, weight: .bold))
+                    .foregroundColor(isDanger ? Color.white : Color(red: 0.22, green: 0.08, blue: 0.01))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.72)
+                    .padding(.horizontal, 3.0 * scale)
+            }
+            .frame(width: width, height: height)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+// MARK: - 4. Giao Diện Đôi Cửa Hàng + Hành Trang Chuẩn Bản Gốc (Pull-Up Load Trang · Drawer Xám Xanh · Tháo Tóc & Balo)
 
 struct QuartermasterDualShopView: View {
     let mode: QuartermasterShopMode
@@ -257,6 +330,7 @@ struct QuartermasterDualShopView: View {
 
     @State private var selectedTabKey: String
     @State private var currentPage: Int = 1
+    @State private var isPageTurnLocked: Bool = false
     @State private var expandedShopItemId: Int? = nil
     @State private var bulkQtyPickerOpen: Bool = false
     @State private var selectedBulkQty: Int = 5
@@ -270,8 +344,8 @@ struct QuartermasterDualShopView: View {
     private let headerNavy = Color(red: 5.0 / 255.0, green: 51.0 / 255.0, blue: 86.0 / 255.0)
     private let subBarCyan = Color(red: 6.0 / 255.0, green: 152.0 / 255.0, blue: 214.0 / 255.0)
     private let rowBg = Color(red: 196.0 / 255.0, green: 235.0 / 255.0, blue: 250.0 / 255.0)
-    private let rowSelectedBg = Color(red: 8.0 / 255.0, green: 108.0 / 255.0, blue: 174.0 / 255.0)
-    private let detailDrawerBg = Color(red: 5.0 / 255.0, green: 42.0 / 255.0, blue: 72.0 / 255.0)
+    private let rowSelectedBg = Color(red: 43.0 / 255.0, green: 123.0 / 255.0, blue: 181.0 / 255.0)
+    private let detailDrawerBg = Color(red: 76.0 / 255.0, green: 117.0 / 255.0, blue: 150.0 / 255.0)
     private let rowDivider = Color(red: 142.0 / 255.0, green: 204.0 / 255.0, blue: 229.0 / 255.0)
     private let nameTextBlue = Color(red: 14.0 / 255.0, green: 62.0 / 255.0, blue: 102.0 / 255.0)
     private let equipGreen = Color(red: 58.0 / 255.0, green: 218.0 / 255.0, blue: 72.0 / 255.0)
@@ -368,7 +442,7 @@ struct QuartermasterDualShopView: View {
         .ignoresSafeArea(.all)
     }
 
-    // MARK: - Left Shop Panel (Chuẩn bản gốc + Accordion xổ dọc + Phân trang)
+    // MARK: - Left Shop Panel (Kéo lên tự load trang + Khung xổ dọc chuẩn gốc)
     @ViewBuilder
     private func leftShopPanel(width: CGFloat, scale s: CGFloat) -> some View {
         let items = pagedShopItems
@@ -421,7 +495,7 @@ struct QuartermasterDualShopView: View {
             .frame(height: 22.0 * s)
             .background(subBarCyan)
 
-            // 3. Danh sách vật phẩm + khung chi tiết xổ dọc ngay bên dưới món chọn
+            // 3. Danh sách vật phẩm + Pull-up/Pull-down tự động chuyển trang
             if mode == .phaHuy {
                 VStack(spacing: 8.0 * s) {
                     Spacer()
@@ -438,57 +512,116 @@ struct QuartermasterDualShopView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(rowBg)
             } else {
-                ScrollView(.vertical, showsIndicators: true) {
-                    LazyVStack(spacing: 0.0) {
-                        ForEach(items) { item in
-                            let isExpanded = (expandedShopItemId == item.id)
-                            shopRow(item: item, isSelected: isExpanded, scale: s)
-                                .onTapGesture {
-                                    let impact = UIImpactFeedbackGenerator(style: .light)
-                                    impact.impactOccurred()
-                                    if expandedShopItemId == item.id {
-                                        expandedShopItemId = nil
-                                        bulkQtyPickerOpen = false
-                                    } else {
-                                        expandedShopItemId = item.id
-                                        bulkQtyPickerOpen = false
-                                        selectedBulkQty = 5
+                GeometryReader { scrollGeo in
+                    let viewportH = scrollGeo.size.height
+                    ScrollViewReader { scrollProxy in
+                        ScrollView(.vertical, showsIndicators: true) {
+                            LazyVStack(spacing: 0.0) {
+                                // Mốc trên cùng để bắt kéo xuống (về trang trước) và cuộn về đầu trang
+                                Color.clear
+                                    .frame(height: 1.0)
+                                    .id("shop_top_anchor")
+                                    .background(
+                                        GeometryReader { g in
+                                            Color.clear.preference(
+                                                key: ShopScrollTopKey.self,
+                                                value: g.frame(in: .named("shopScroll")).minY
+                                            )
+                                        }
+                                    )
+
+                                if safePage > 1 {
+                                    HStack {
+                                        Spacer()
+                                        Text("↓ Kéo xuống hoặc chạm để về Trang \(safePage - 1)/\(totalPages)")
+                                            .font(.system(size: 8.2 * s, weight: .medium))
+                                            .foregroundColor(nameTextBlue.opacity(0.82))
+                                        Spacer()
+                                    }
+                                    .frame(height: 22.0 * s)
+                                    .background(rowBg)
+                                    .overlay(
+                                        VStack {
+                                            Spacer()
+                                            Rectangle().fill(rowDivider).frame(height: 0.6)
+                                        }
+                                    )
+                                    .contentShape(Rectangle())
+                                    .onTapGesture {
+                                        switchShopPage(to: safePage - 1, scrollProxy: scrollProxy)
                                     }
                                 }
 
-                            if isExpanded {
-                                shopInlineDetailDrawer(item: item, scale: s)
+                                ForEach(items) { item in
+                                    let isExpanded = (expandedShopItemId == item.id)
+                                    shopRow(item: item, isSelected: isExpanded, scale: s)
+                                        .onTapGesture {
+                                            let impact = UIImpactFeedbackGenerator(style: .light)
+                                            impact.impactOccurred()
+                                            if expandedShopItemId == item.id {
+                                                expandedShopItemId = nil
+                                                bulkQtyPickerOpen = false
+                                            } else {
+                                                expandedShopItemId = item.id
+                                                bulkQtyPickerOpen = false
+                                                selectedBulkQty = 5
+                                            }
+                                        }
+
+                                    if isExpanded {
+                                        shopInlineDetailDrawer(item: item, scale: s)
+                                    }
+                                }
+
+                                // Dòng "Kéo lên để cập nhật thêm" (hỗ trợ CẢ kéo lên quá đáy lẫn chạm trực tiếp)
+                                if safePage < totalPages {
+                                    HStack {
+                                        Spacer()
+                                        Text("Kéo lên để cập nhật thêm")
+                                            .font(.system(size: 8.8 * s, weight: .medium))
+                                            .foregroundColor(nameTextBlue)
+                                        Spacer()
+                                    }
+                                    .frame(height: 28.0 * s)
+                                    .background(rowBg)
+                                    .overlay(
+                                        VStack {
+                                            Spacer()
+                                            Rectangle().fill(rowDivider).frame(height: 0.6)
+                                        }
+                                    )
+                                    .contentShape(Rectangle())
+                                    .onTapGesture {
+                                        switchShopPage(to: safePage + 1, scrollProxy: scrollProxy)
+                                    }
+                                    .background(
+                                        GeometryReader { g in
+                                            Color.clear.preference(
+                                                key: ShopScrollBottomKey.self,
+                                                value: g.frame(in: .named("shopScroll")).maxY
+                                            )
+                                        }
+                                    )
+                                }
                             }
                         }
-
-                        // Thanh phân trang cuối danh sách chuẩn gốc: "Kéo lên để cập nhật thêm" / chuyển trang
-                        if totalPages > 1 {
-                            Button(action: {
-                                let impact = UIImpactFeedbackGenerator(style: .light)
-                                impact.impactOccurred()
-                                expandedShopItemId = nil
-                                bulkQtyPickerOpen = false
-                                currentPage = (safePage < totalPages) ? (safePage + 1) : 1
-                            }) {
-                                HStack(spacing: 4.0 * s) {
-                                    Spacer()
-                                    Text(safePage < totalPages
-                                         ? "Kéo lên để cập nhật thêm (Trang \(safePage + 1)/\(totalPages))"
-                                         : "Quay lại Trang 1/\(totalPages)")
-                                        .font(.system(size: 8.6 * s, weight: .medium))
-                                        .foregroundColor(nameTextBlue)
-                                    Spacer()
-                                }
-                                .frame(height: 26.0 * s)
-                                .background(rowBg.opacity(0.95))
-                                .overlay(
-                                    VStack {
-                                        Spacer()
-                                        Rectangle().fill(rowDivider).frame(height: 0.6)
-                                    }
-                                )
+                        .coordinateSpace(name: "shopScroll")
+                        .onPreferenceChange(ShopScrollBottomKey.self) { bottomMaxY in
+                            guard !isPageTurnLocked, safePage < totalPages, viewportH > 60.0 else { return }
+                            // Kéo vượt quá mép đáy >= 34pt -> tự chuyển sang trang tiếp theo (giống hệt video gốc!)
+                            if bottomMaxY < viewportH - 34.0 {
+                                switchShopPage(to: safePage + 1, scrollProxy: scrollProxy)
                             }
-                            .buttonStyle(.plain)
+                        }
+                        .onPreferenceChange(ShopScrollTopKey.self) { topMinY in
+                            guard !isPageTurnLocked, safePage > 1 else { return }
+                            // Kéo xuống quá mép đỉnh >= 44pt -> tự lùi về trang trước
+                            if topMinY > 44.0 {
+                                switchShopPage(to: safePage - 1, scrollProxy: scrollProxy)
+                            }
+                        }
+                        .onChange(of: selectedTabKey) { _ in
+                            scrollProxy.scrollTo("shop_top_anchor", anchor: .top)
                         }
                     }
                 }
@@ -506,6 +639,23 @@ struct QuartermasterDualShopView: View {
                 Rectangle().fill(headerNavy).frame(width: 1.5)
             }
         )
+    }
+
+    private func switchShopPage(to targetPage: Int, scrollProxy: ScrollViewProxy) {
+        let clamped = max(1, min(targetPage, totalPages))
+        guard clamped != currentPage else { return }
+        isPageTurnLocked = true
+        let impact = UIImpactFeedbackGenerator(style: .light)
+        impact.impactOccurred()
+        expandedShopItemId = nil
+        bulkQtyPickerOpen = false
+        currentPage = clamped
+        DispatchQueue.main.async {
+            scrollProxy.scrollTo("shop_top_anchor", anchor: .top)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) {
+            isPageTurnLocked = false
+        }
     }
 
     @ViewBuilder
@@ -527,13 +677,8 @@ struct QuartermasterDualShopView: View {
 
             Spacer(minLength: 2.0 * s)
 
-            // Hiển thị 1 giá hoặc 2 giá song song (Xu + Ngọc như Ngọc V trong video gốc!)
-            HStack(spacing: 4.5 * s) {
-                priceTagView(amount: item.price, isGem: item.isGem, scale: s)
-                if let gemAlt = item.altGemPrice {
-                    priceTagView(amount: gemAlt, isGem: true, scale: s)
-                }
-            }
+            // Chuẩn gốc video 00:20–00:24: trên dòng chính hiện giá Xu (giá Ngọc thứ 2 nằm trong khung xổ dọc!)
+            priceTagView(amount: item.price, isGem: item.isGem, scale: s)
         }
         .padding(.horizontal, 5.5 * s)
         .frame(height: 26.5 * s)
@@ -541,104 +686,125 @@ struct QuartermasterDualShopView: View {
         .overlay(
             VStack {
                 Spacer()
-                Rectangle().fill(isSelected ? Color.white.opacity(0.22) : rowDivider).frame(height: 0.65)
+                Rectangle().fill(isSelected ? Color.white.opacity(0.28) : rowDivider).frame(height: 0.65)
             }
         )
     }
 
+    /// Khung xổ dọc chuẩn 100% video gốc (00:06, 00:14, 00:16, 00:22, 00:24):
+    /// Nền xanh xám #4C7596 · Chỉ số + Cấp độ yêu cầu (trái) · Giá Ngọc thứ 2 (phải) · Đường kẻ trắng · Mô tả căn giữa · Nút vàng tabshop0 căn giữa
     @ViewBuilder
     private func shopInlineDetailDrawer(item: ShopItemDef, scale s: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: 3.5 * s) {
-            // Dòng chỉ số (nếu có)
-            ForEach(item.statSummaryLines, id: \.self) { line in
-                Text(line)
-                    .font(.system(size: 8.6 * s, weight: .semibold))
-                    .foregroundColor(Color(red: 0.50, green: 0.96, blue: 0.62))
+        let hasDual = (item.altGemPrice != nil)
+        let btnW: CGFloat = (hasDual ? 55.0 : 62.0) * s
+        let btnH: CGFloat = 25.5 * s
+
+        VStack(spacing: 4.5 * s) {
+            // 1. Phần trên: chỉ số & cấp độ yêu cầu bên trái + giá ngọc phụ bên phải (như Ngọc V 18 ngọc)
+            HStack(alignment: .top, spacing: 6.0 * s) {
+                VStack(alignment: .leading, spacing: 1.8 * s) {
+                    ForEach(item.statSummaryLines, id: \.self) { line in
+                        Text(line)
+                            .font(.system(size: 8.6 * s, weight: .medium))
+                            .foregroundColor(Color(red: 0.90, green: 0.95, blue: 1.0))
+                    }
+                    Text("Cấp độ yêu cầu: \(item.requiredLevel)")
+                        .font(.system(size: 8.4 * s, weight: .regular))
+                        .foregroundColor(Color(red: 0.86, green: 0.92, blue: 0.97))
+                }
+                Spacer(minLength: 4.0 * s)
+                if let gemAlt = item.altGemPrice {
+                    priceTagView(amount: gemAlt, isGem: true, scale: s)
+                }
             }
 
-            // Cấp độ yêu cầu
-            Text("Cấp độ yêu cầu: \(item.requiredLevel)")
-                .font(.system(size: 8.4 * s, weight: .medium))
-                .foregroundColor(Color(red: 1.0, green: 0.86, blue: 0.36))
+            // 2. Đường kẻ ngang mảnh màu trắng chuẩn gốc
+            Rectangle()
+                .fill(Color.white.opacity(0.45))
+                .frame(height: 0.75)
 
-            // Mô tả chi tiết
+            // 3. Mô tả căn giữa màu trắng
             if !item.desc.isEmpty {
                 Text(item.desc)
-                    .font(.system(size: 8.3 * s, weight: .regular))
-                    .foregroundColor(Color.white.opacity(0.92))
+                    .font(.system(size: 8.5 * s, weight: .medium))
+                    .foregroundColor(Color.white)
+                    .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 4.0 * s)
             }
 
-            // Thanh chọn số lượng khi bấm "Mua nhiều"
+            // 4. Chọn nhanh số lượng khi bấm "Mua nhiều"
             if bulkQtyPickerOpen {
                 HStack(spacing: 4.0 * s) {
                     Text("SL:")
-                        .font(.system(size: 8.2 * s, weight: .medium))
-                        .foregroundColor(Color.white.opacity(0.85))
+                        .font(.system(size: 8.0 * s, weight: .semibold))
+                        .foregroundColor(Color.white)
                     ForEach([2, 5, 10, 20], id: \.self) { qty in
                         Button(action: { selectedBulkQty = qty }) {
                             Text("x\(qty)")
-                                .font(.system(size: 8.0 * s, weight: .semibold))
-                                .foregroundColor(selectedBulkQty == qty ? Color(red: 0.16, green: 0.06, blue: 0.0) : Color.white)
-                                .padding(.horizontal, 5.5 * s)
+                                .font(.system(size: 8.0 * s, weight: .bold))
+                                .foregroundColor(selectedBulkQty == qty ? Color(red: 0.22, green: 0.08, blue: 0.0) : Color.white)
+                                .padding(.horizontal, 5.0 * s)
                                 .padding(.vertical, 2.0 * s)
                                 .background(
                                     RoundedRectangle(cornerRadius: 3.0 * s)
-                                        .fill(selectedBulkQty == qty ? Color(red: 1.0, green: 0.78, blue: 0.20) : Color.white.opacity(0.14))
+                                        .fill(selectedBulkQty == qty ? Color(red: 1.0, green: 0.80, blue: 0.22) : Color.black.opacity(0.25))
                                 )
                         }
                         .buttonStyle(.plain)
                     }
-                    Spacer(minLength: 2.0 * s)
-                    sharpActionButton(title: "Xác nhận", isAccent: true, scale: s) {
+                    ClassicDrawerGoldButton(title: "OK", width: 32.0 * s, height: 19.0 * s, scale: s) {
                         let msg = inventory.buy(item, quantity: selectedBulkQty, useAltGem: false)
                         bulkQtyPickerOpen = false
                         showToast(msg)
                     }
                 }
-                .padding(.top, 2.0 * s)
+                .padding(.top, 1.0 * s)
             }
 
-            // Hàng nút Mua chuẩn bản gốc (1 giá: Mua + Mua nhiều | 2 giá: Mua vàng + Mua ngọc + Mua nhiều)
-            HStack(spacing: 5.0 * s) {
+            // 5. Hàng nút vàng tabshop0 căn giữa chuẩn gốc
+            HStack(spacing: 6.0 * s) {
                 Spacer(minLength: 0.0)
-                if item.altGemPrice != nil {
-                    sharpActionButton(title: "Mua vàng", isAccent: true, scale: s) {
+                if hasDual {
+                    ClassicDrawerGoldButton(title: "Mua vàng", width: btnW, height: btnH, scale: s) {
                         showToast(inventory.buy(item, quantity: 1, useAltGem: false))
                     }
-                    sharpActionButton(title: "Mua ngọc", isAccent: true, scale: s) {
+                    ClassicDrawerGoldButton(title: "Mua ngọc", width: btnW, height: btnH, scale: s) {
                         showToast(inventory.buy(item, quantity: 1, useAltGem: true))
                     }
+                    ClassicDrawerGoldButton(title: "Mua\nnhiều", width: btnW, height: btnH, scale: s) {
+                        bulkQtyPickerOpen.toggle()
+                    }
                 } else {
-                    sharpActionButton(title: "Mua", isAccent: true, scale: s) {
+                    ClassicDrawerGoldButton(title: "Mua", width: btnW, height: btnH, scale: s) {
                         showToast(inventory.buy(item, quantity: 1, useAltGem: false))
                     }
+                    ClassicDrawerGoldButton(title: "Mua\nnhiều", width: btnW, height: btnH, scale: s) {
+                        bulkQtyPickerOpen.toggle()
+                    }
                 }
-                sharpActionButton(title: "Mua nhiều", isAccent: false, scale: s) {
-                    bulkQtyPickerOpen.toggle()
-                }
+                Spacer(minLength: 0.0)
             }
-            .padding(.top, 2.5 * s)
+            .padding(.top, 1.5 * s)
         }
-        .padding(.horizontal, 8.0 * s)
+        .padding(.horizontal, 7.0 * s)
         .padding(.vertical, 6.5 * s)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity)
         .background(detailDrawerBg)
         .overlay(
             VStack {
                 Spacer()
-                Rectangle().fill(Color.white.opacity(0.25)).frame(height: 0.8)
+                Rectangle().fill(Color.white.opacity(0.32)).frame(height: 0.8)
             }
         )
     }
 
-    // MARK: - Right Bag Panel (7 ô trang bị + 20 ô hành trang trống sẵn chuẩn gốc)
+    // MARK: - Right Bag Panel (7 ô mặc + 20 ô hành trang cố định · Tháo được Tóc & Balo)
     @ViewBuilder
     private func rightBagPanel(width: CGFloat, scale s: CGFloat) -> some View {
         let slots = inventory.allEquippedSlots
 
         VStack(spacing: 0.0) {
-            // 1. Tiêu đề Hành trang phẳng gọn (không có nút tròn hoạt hình)
             ZStack {
                 Text("Hành trang")
                     .font(.system(size: 10.6 * s, weight: .bold))
@@ -663,7 +829,6 @@ struct QuartermasterDualShopView: View {
             .frame(height: 35.0 * s)
             .background(headerNavy)
 
-            // 2. Thanh phụ cyan chuẩn gốc
             HStack {
                 Spacer()
                 Text("Chọn một vật phẩm (\(inventory.bagEntries.count)/\(inventory.bagCapacity))")
@@ -676,10 +841,9 @@ struct QuartermasterDualShopView: View {
             .frame(height: 22.0 * s)
             .background(subBarCyan)
 
-            // 3. Danh sách cố định: 7 ô trang bị trên người + bagCapacity (mặc định 20) ô hành trang
             ScrollView(.vertical, showsIndicators: true) {
                 LazyVStack(spacing: 0.0) {
-                    // 7 ô trang bị (0: Tóc, 1: Quần, 2: Áo, 3: Nón, 4: Balo, 5: Súng, 6: Huy chương)
+                    // 7 ô trang bị trên người (0: Tóc, 1: Quần, 2: Áo, 3: Nón, 4: Balo, 5: Súng, 6: Huy chương)
                     ForEach(slots) { slot in
                         let isExp = (expandedEquippedSlot == slot.id)
                         if let item = slot.item {
@@ -705,7 +869,7 @@ struct QuartermasterDualShopView: View {
                         }
                     }
 
-                    // Cố định đúng bagCapacity (mặc định 20) ô hành trang — ô trống vẫn hiện sẵn ngay từ đầu!
+                    // Cố định đúng bagCapacity (mặc định 20) ô hành trang trống sẵn
                     ForEach(0..<inventory.bagCapacity, id: \.self) { slotIdx in
                         if let entry = inventory.bagEntry(at: slotIdx),
                            let item = inventory.itemDef(forId: entry.itemId) {
@@ -735,7 +899,6 @@ struct QuartermasterDualShopView: View {
             }
             .background(rowBg)
 
-            // 4. Thanh tiền Xu / Ngọc dưới đáy
             currencyFooterBar(scale: s)
         }
         .frame(width: width)
@@ -750,87 +913,111 @@ struct QuartermasterDualShopView: View {
 
     @ViewBuilder
     private func equippedInlineDetailDrawer(slot: EquippedSlotDisplay, item: ShopItemDef, scale s: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: 3.5 * s) {
-            ForEach(item.statSummaryLines, id: \.self) { line in
-                Text(line)
-                    .font(.system(size: 8.5 * s, weight: .semibold))
-                    .foregroundColor(Color(red: 0.50, green: 0.96, blue: 0.62))
+        let canUnequip = (slot.id == 0 || slot.id == 4) // Chuẩn gốc: tháo được Tóc (0) và Balo (4)
+
+        VStack(spacing: 4.5 * s) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 1.8 * s) {
+                    ForEach(item.statSummaryLines, id: \.self) { line in
+                        Text(line)
+                            .font(.system(size: 8.5 * s, weight: .medium))
+                            .foregroundColor(Color(red: 0.90, green: 0.95, blue: 1.0))
+                    }
+                    Text("Cấp độ yêu cầu: \(item.requiredLevel)")
+                        .font(.system(size: 8.2 * s, weight: .regular))
+                        .foregroundColor(Color(red: 0.86, green: 0.92, blue: 0.97))
+                }
+                Spacer(minLength: 0.0)
             }
+
+            Rectangle()
+                .fill(Color.white.opacity(0.45))
+                .frame(height: 0.75)
+
             if !item.desc.isEmpty {
                 Text(item.desc)
-                    .font(.system(size: 8.2 * s, weight: .regular))
-                    .foregroundColor(Color.white.opacity(0.90))
+                    .font(.system(size: 8.4 * s, weight: .medium))
+                    .foregroundColor(Color.white)
+                    .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            HStack(spacing: 5.0 * s) {
-                if slot.id == 0 {
-                    // Chuẩn gốc: chỉ Tóc mới có nút Tháo ra để lộ Nón!
-                    Text("Tháo tóc để hiển thị nón")
-                        .font(.system(size: 7.8 * s, weight: .regular))
-                        .foregroundColor(Color.white.opacity(0.70))
-                        .lineLimit(1)
-                    Spacer(minLength: 4.0 * s)
-                    sharpActionButton(title: "Tháo ra", isAccent: false, scale: s) {
-                        let msg = inventory.unequipHair()
+            if canUnequip {
+                HStack {
+                    Spacer()
+                    ClassicDrawerGoldButton(title: "Tháo ra", width: 64.0 * s, height: 24.5 * s, scale: s) {
+                        let msg = (slot.id == 0) ? inventory.unequipHair() : inventory.unequipBag()
                         expandedEquippedSlot = nil
                         showToast(msg)
                     }
-                } else {
-                    // Quần / Áo / Nón / Balo / Súng đang mặc trên người không tự tháo ra được, chỉ đổi đồ khác
-                    Text("Đang trang bị · Chọn món khác bên dưới để đổi")
-                        .font(.system(size: 7.8 * s, weight: .regular))
-                        .foregroundColor(Color.white.opacity(0.75))
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 0.0)
+                    Spacer()
                 }
+                .padding(.top, 1.0 * s)
+            } else {
+                Text("Đang trang bị · Chọn món khác bên dưới để đổi")
+                    .font(.system(size: 7.9 * s, weight: .regular))
+                    .foregroundColor(Color.white.opacity(0.82))
+                    .multilineTextAlignment(.center)
             }
-            .padding(.top, 2.0 * s)
         }
-        .padding(.horizontal, 8.0 * s)
-        .padding(.vertical, 6.0 * s)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 7.0 * s)
+        .padding(.vertical, 6.5 * s)
+        .frame(maxWidth: .infinity)
         .background(detailDrawerBg)
         .overlay(
             VStack {
                 Spacer()
-                Rectangle().fill(Color.white.opacity(0.25)).frame(height: 0.8)
+                Rectangle().fill(Color.white.opacity(0.32)).frame(height: 0.8)
             }
         )
     }
 
     @ViewBuilder
     private func bagInlineDetailDrawer(entry: BagItemEntry, item: ShopItemDef, scale s: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: 3.5 * s) {
-            ForEach(item.statSummaryLines, id: \.self) { line in
-                Text(line)
-                    .font(.system(size: 8.5 * s, weight: .semibold))
-                    .foregroundColor(Color(red: 0.50, green: 0.96, blue: 0.62))
+        VStack(spacing: 4.5 * s) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 1.8 * s) {
+                    ForEach(item.statSummaryLines, id: \.self) { line in
+                        Text(line)
+                            .font(.system(size: 8.5 * s, weight: .medium))
+                            .foregroundColor(Color(red: 0.90, green: 0.95, blue: 1.0))
+                    }
+                    Text("Cấp độ yêu cầu: \(item.requiredLevel)")
+                        .font(.system(size: 8.2 * s, weight: .regular))
+                        .foregroundColor(Color(red: 0.86, green: 0.92, blue: 0.97))
+                }
+                Spacer(minLength: 0.0)
             }
+
+            Rectangle()
+                .fill(Color.white.opacity(0.45))
+                .frame(height: 0.75)
+
             if !item.desc.isEmpty {
                 Text(item.desc)
-                    .font(.system(size: 8.2 * s, weight: .regular))
-                    .foregroundColor(Color.white.opacity(0.90))
+                    .font(.system(size: 8.4 * s, weight: .medium))
+                    .foregroundColor(Color.white)
+                    .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            HStack(spacing: 5.0 * s) {
+            HStack(spacing: 6.0 * s) {
                 Spacer(minLength: 0.0)
                 if mode == .phaHuy {
-                    sharpActionButton(title: "Phá hủy", isAccent: false, isDanger: true, scale: s) {
+                    ClassicDrawerGoldButton(title: "Phá hủy", width: 64.0 * s, height: 24.5 * s, scale: s, isDanger: true) {
                         let msg = inventory.destroy(entry: entry)
                         expandedBagSlotIndex = nil
                         showToast(msg)
                     }
                 } else {
                     if (0...5).contains(item.itype) && item.partId >= 0 {
-                        sharpActionButton(title: "Trang bị", isAccent: true, scale: s) {
+                        ClassicDrawerGoldButton(title: "Trang bị", width: 62.0 * s, height: 24.5 * s, scale: s) {
                             let msg = inventory.equip(entry: entry)
                             expandedBagSlotIndex = nil
                             showToast(msg)
                         }
                     } else if item.id == 477 {
-                        sharpActionButton(title: "Sử dụng", isAccent: true, scale: s) {
+                        ClassicDrawerGoldButton(title: "Sử dụng", width: 62.0 * s, height: 24.5 * s, scale: s) {
                             let msg = inventory.useItem(entry: entry)
                             if inventory.bagEntries.first(where: { $0.id == entry.id }) == nil {
                                 expandedBagSlotIndex = nil
@@ -838,7 +1025,7 @@ struct QuartermasterDualShopView: View {
                             showToast(msg)
                         }
                     }
-                    sharpActionButton(title: "Bán", isAccent: false, scale: s) {
+                    ClassicDrawerGoldButton(title: "Bán", width: 54.0 * s, height: 24.5 * s, scale: s) {
                         let msg = inventory.sell(entry: entry)
                         if inventory.bagEntries.first(where: { $0.id == entry.id }) == nil {
                             expandedBagSlotIndex = nil
@@ -846,17 +1033,18 @@ struct QuartermasterDualShopView: View {
                         showToast(msg)
                     }
                 }
+                Spacer(minLength: 0.0)
             }
-            .padding(.top, 2.0 * s)
+            .padding(.top, 1.0 * s)
         }
-        .padding(.horizontal, 8.0 * s)
-        .padding(.vertical, 6.0 * s)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 7.0 * s)
+        .padding(.vertical, 6.5 * s)
+        .frame(maxWidth: .infinity)
         .background(detailDrawerBg)
         .overlay(
             VStack {
                 Spacer()
-                Rectangle().fill(Color.white.opacity(0.25)).frame(height: 0.8)
+                Rectangle().fill(Color.white.opacity(0.32)).frame(height: 0.8)
             }
         )
     }
@@ -928,7 +1116,7 @@ struct QuartermasterDualShopView: View {
         .overlay(
             VStack {
                 Spacer()
-                Rectangle().fill(isSelected ? Color.white.opacity(0.22) : rowDivider).frame(height: 0.65)
+                Rectangle().fill(isSelected ? Color.white.opacity(0.28) : rowDivider).frame(height: 0.65)
             }
         )
     }
@@ -988,41 +1176,6 @@ struct QuartermasterDualShopView: View {
         .padding(.horizontal, 9.0 * s)
         .frame(height: 24.0 * s)
         .background(headerNavy)
-    }
-
-    @ViewBuilder
-    private func sharpActionButton(
-        title: String,
-        isAccent: Bool,
-        isDanger: Bool = false,
-        scale s: CGFloat,
-        action: @escaping () -> Void
-    ) -> some View {
-        let fillCol: Color = isDanger
-            ? Color(red: 0.78, green: 0.22, blue: 0.16)
-            : (isAccent ? Color(red: 0.96, green: 0.72, blue: 0.14) : Color(red: 0.10, green: 0.56, blue: 0.84))
-        let txtCol: Color = isAccent ? Color(red: 0.20, green: 0.08, blue: 0.0) : Color.white
-
-        Button(action: {
-            let impact = UIImpactFeedbackGenerator(style: .medium)
-            impact.impactOccurred()
-            action()
-        }) {
-            Text(title)
-                .font(.system(size: 8.2 * s, weight: .bold))
-                .foregroundColor(txtCol)
-                .padding(.horizontal, 7.5 * s)
-                .padding(.vertical, 3.2 * s)
-                .background(
-                    RoundedRectangle(cornerRadius: 3.5 * s, style: .continuous)
-                        .fill(fillCol)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 3.5 * s, style: .continuous)
-                                .stroke(Color.white.opacity(0.32), lineWidth: 0.7)
-                        )
-                )
-        }
-        .buttonStyle(.plain)
     }
 
     private func showToast(_ msg: String) {

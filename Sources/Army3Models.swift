@@ -95,7 +95,7 @@ struct ShopItemDef: Codable, Identifiable, Equatable {
     }
 
     var statSummaryLines: [String] {
-        // Ngọc thường I..V (299..323)
+        // Ngọc thường I..V (299..323) — chuẩn 100% bản gốc ($hsr::$tBo + video)
         if itype == 12 && (299...323).contains(id) {
             let pct = max(1, min(tier, 10))
             if name.contains("Hồng ngọc") { return ["HP +\(pct)%"] }
@@ -103,6 +103,14 @@ struct ShopItemDef: Codable, Identifiable, Equatable {
             if name.contains("Hoàng ngọc") { return ["May mắn +\(pct)%"] }
             if name.contains("Lục bảo") { return ["Đồng đội +\(pct)%"] }
             if name.contains("Thạch anh") { return ["Tấn công +\(pct)%"] }
+        }
+        // Đá thiên hà V..VI (543..550) — chuẩn mô tả dataItem
+        if itype == 12 && (543...550).contains(id) {
+            let pct = (id >= 547) ? 6 : 5
+            if name.contains("Lưu Tinh") { return ["Giảm thời gian nạp đạn \(pct)%"] }
+            if name.contains("Phá Quân") { return ["Xuyên giáp \(pct)%"] }
+            if name.contains("Huyết Nguyệt") { return ["Hút máu \(pct)% sát thương gây ra"] }
+            if name.contains("Phượng Hoàng") { return ["Hồi \(pct)% sát thương nhận vào"] }
         }
         // Vũ khí (itype == 5)
         if itype == 5 {
@@ -137,22 +145,25 @@ struct ShopItemDef: Codable, Identifiable, Equatable {
                 "Đạn: \(bullets)  ·  Thời gian nạp đạn: \(reload)"
             ]
         }
-        // Quần / Áo / Nón / Balo (itype 1..4)
-        if (1...4).contains(itype) {
+        // Balo (itype == 4): tăng ngăn chứa theo bậc
+        if itype == 4 {
+            let t = max(1, tier)
+            return ["Ngăn chứa +\(t + 1)"]
+        }
+        // Quần / Áo / Nón (itype 1..3): chuẩn theo mô tả bộ gốc dataItem
+        if (1...3).contains(itype) {
             let t = max(1, tier)
             let upper = name.uppercased()
             if upper.contains("SWAT") {
-                return ["HP +\(t * 150)", "Giáp +\(t * 8)"]
+                return t == 1 ? ["HP +100"] : ["HP +\(t * 100)", "Giáp +\((t - 1) * 5)"]
             } else if upper.contains("SAS") {
-                return ["Tấn công +\(t * 25)", "HP +\(t * 80)"]
+                return t == 1 ? ["Tấn công +10"] : ["Tấn công +\(t * 10)", "HP +\((t - 1) * 60)"]
             } else if upper.contains("SEAL") {
-                return ["Giáp +\(t * 20)", "HP +\(t * 100)"]
+                return t == 1 ? ["Giáp +10"] : ["Giáp +\(t * 10)", "HP +\((t - 1) * 60)"]
             } else if upper.contains("DELTA") {
-                return ["May mắn +\(t * 35)", "Tấn công +\(t * 15)"]
+                return t == 1 ? ["May mắn +15"] : ["May mắn +\(t * 15)", "Tấn công +\((t - 1) * 8)"]
             } else if upper.contains("CYBER") {
-                return ["Đồng đội +\(t * 35)", "Tốc độ +\(t * 10)"]
-            } else if itype == 4 {
-                return ["Ngăn chứa +\(t * 2)"]
+                return t == 1 ? ["Đồng đội +15"] : ["Đồng đội +\(t * 15)", "Tốc độ +\((t - 1) * 5)"]
             }
         }
         return []
@@ -180,6 +191,8 @@ struct ArmyClassicLoadout: Equatable {
 
     // True khi người chơi bấm "Tháo ra" trên ô Tóc -> lộ đầu trọc (part 59) + Nón chuẩn $ias::$RLY
     var hairRemoved: Bool = false
+    // True khi người chơi bấm "Tháo ra" trên ô Balo -> ẩn Balo chuẩn $ias::$RLY ($dyg == -1)
+    var bagRemoved: Bool = false
 
     // Live overrides when equipping items from Hành trang in the lobby
     var overrideHairPartId: Int? = nil
@@ -195,18 +208,19 @@ struct ArmyClassicLoadout: Equatable {
         weaponIndex: 0   // AT
     )
 
-    func resolvedParts(using data: ClassicRigBundle) -> (hair: Int?, body: Int, leg: Int, hat: Int?, bag: Int, gun: Int) {
+    func resolvedParts(using data: ClassicRigBundle) -> (hair: Int?, body: Int, leg: Int, hat: Int?, bag: Int?, gun: Int) {
         let h = data.hairs[max(0, min(hairIndex, data.hairs.count - 1))]
         let o = data.outfits[max(0, min(outfitIndex, data.outfits.count - 1))]
         let w = data.weapons[max(0, min(weaponIndex, data.weapons.count - 1))]
         let finalHair: Int? = hairRemoved ? nil : (overrideHairPartId ?? h.partId)
         let finalHat: Int? = overrideHatPartId ?? o.hat
+        let finalBag: Int? = bagRemoved ? nil : (overrideBagPartId ?? o.bag)
         return (
             hair: finalHair,
             body: overrideBodyPartId ?? o.body,
             leg: overrideLegPartId ?? o.leg,
             hat: finalHat,
-            bag: overrideBagPartId ?? o.bag,
+            bag: finalBag,
             gun: overrideGunPartId ?? w.partId
         )
     }
@@ -288,7 +302,7 @@ final class PlayerInventoryStore: ObservableObject {
     init(playerName: String = "", initialLoadout: ArmyClassicLoadout) {
         self.loadout = initialLoadout
         let cleanName = playerName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        self.saveKey = "army3_v7_inv_\(cleanName.isEmpty ? "default" : cleanName)"
+        self.saveKey = "army3_v8_inv_\(cleanName.isEmpty ? "default" : cleanName)"
 
         let catalog = Army3AssetStore.shared.data?.shopCatalog ?? []
         var map: [Int: ShopItemDef] = [:]
@@ -319,7 +333,8 @@ final class PlayerInventoryStore: ObservableObject {
                let hatItem = catalog.first(where: { $0.itype == 3 && $0.partId == hatPid }) {
                 equippedByType[3] = hatItem.id
             }
-            if let bagItem = catalog.first(where: { $0.itype == 4 && $0.partId == parts.bag }) {
+            if let bagPid = parts.bag,
+               let bagItem = catalog.first(where: { $0.itype == 4 && $0.partId == bagPid }) {
                 equippedByType[4] = bagItem.id
             }
             if let gunItem = catalog.first(where: { $0.itype == 5 && $0.partId == parts.gun }) {
@@ -440,7 +455,7 @@ final class PlayerInventoryStore: ObservableObject {
         return "Đã trang bị \(item.name)!"
     }
 
-    /// Chuẩn gốc Army 3: chỉ Tóc (ô 0) mới tháo ra được để lộ đầu trọc + Nón; quần/áo/nón/balo/súng chỉ đổi sang món khác
+    /// Chuẩn gốc Army 3 ($ias::$RLY): tháo được Tóc (ô 0 -> lộ đầu trọc + Nón) và Balo (ô 4 -> ẩn balo)
     @discardableResult
     func unequipHair() -> String {
         guard let hairId = equippedByType[0], let item = catalogById[hairId] else { return "" }
@@ -449,6 +464,19 @@ final class PlayerInventoryStore: ObservableObject {
         }
         equippedByType.removeValue(forKey: 0)
         bagEntries.insert(BagItemEntry(itemId: hairId, quantity: 1), at: 0)
+        applyOverridesToLoadout()
+        saveState()
+        return "Đã tháo \(item.name)!"
+    }
+
+    @discardableResult
+    func unequipBag() -> String {
+        guard let bagId = equippedByType[4], let item = catalogById[bagId] else { return "" }
+        guard bagEntries.count < bagCapacity else {
+            return "Hành trang đã đầy, không thể tháo \(item.name)."
+        }
+        equippedByType.removeValue(forKey: 4)
+        bagEntries.insert(BagItemEntry(itemId: bagId, quantity: 1), at: 0)
         applyOverridesToLoadout()
         saveState()
         return "Đã tháo \(item.name)!"
@@ -537,7 +565,13 @@ final class PlayerInventoryStore: ObservableObject {
         if let id = equippedByType[1], let it = catalogById[id], it.partId >= 0 { next.overrideLegPartId = it.partId }
         if let id = equippedByType[2], let it = catalogById[id], it.partId >= 0 { next.overrideBodyPartId = it.partId }
         if let id = equippedByType[3], let it = catalogById[id], it.partId >= 0 { next.overrideHatPartId = it.partId }
-        if let id = equippedByType[4], let it = catalogById[id], it.partId >= 0 { next.overrideBagPartId = it.partId }
+        if let id = equippedByType[4], let it = catalogById[id], it.partId >= 0 {
+            next.bagRemoved = false
+            next.overrideBagPartId = it.partId
+        } else {
+            next.bagRemoved = true
+            next.overrideBagPartId = nil
+        }
         if let id = equippedByType[5], let it = catalogById[id], it.partId >= 0 { next.overrideGunPartId = it.partId }
         loadout = next
     }
@@ -911,9 +945,11 @@ final class Army3AssetStore {
         let z = CGFloat(data.zoom)
 
         var drawPlan: [(slot: Int, partId: Int)] = [
-            (3, pids.gun),
-            (5, pids.bag)
+            (3, pids.gun)
         ]
+        if let bagPid = pids.bag {
+            drawPlan.append((5, bagPid))
+        }
         if let hairPid = pids.hair {
             drawPlan.append((0, hairPid))
         } else {
