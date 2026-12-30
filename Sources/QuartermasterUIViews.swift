@@ -4,6 +4,7 @@ import UIKit
 enum QuartermasterShopMode: Equatable {
     case quanDung   // Vật Phẩm + Ngọc
     case quanTrang  // Súng + Tóc + Áo + Quần + Nón + Balo
+    case nangCap    // Cộng điểm Tiềm năng (6 chỉ số gốc)
     case phaHuy     // Phá hủy vật phẩm trong Hành trang
 }
 
@@ -92,7 +93,7 @@ struct NPCDialogOverlay: View {
                             onOpenShop(.quanTrang)
                         }
                         NPCMenuTileButton(title: "Nâng cấp", scale: s) {
-                            dialogMessage = "Chức năng Nâng cấp sẽ mở ở bản tiếp theo nhé đồng chí!"
+                            onOpenShop(.nangCap)
                         }
                         NPCMenuTileButton(title: "Mở rộng\nhành trang", scale: s) {
                             dialogMessage = onExpandBag()
@@ -378,6 +379,8 @@ struct QuartermasterDualShopView: View {
                 ("non", "Nón"),
                 ("balo", "Balo")
             ]
+        case .nangCap:
+            return []
         case .phaHuy:
             return [
                 ("phahuy", "Phá\nhủy")
@@ -386,7 +389,7 @@ struct QuartermasterDualShopView: View {
     }
 
     private var allItemsInCurrentTab: [ShopItemDef] {
-        guard mode != .phaHuy else { return [] }
+        guard mode != .phaHuy && mode != .nangCap else { return [] }
         let all = Army3AssetStore.shared.data?.shopCatalog ?? []
         return all.filter {
             $0.category == selectedTabKey && !PlayerInventoryStore.hiddenShopItemIds.contains($0.id)
@@ -1034,7 +1037,7 @@ struct QuartermasterDualShopView: View {
                             expandedBagSlotIndex = nil
                             showToast(msg)
                         }
-                    } else if item.id == 477 {
+                    } else if item.id == 477 || item.id == 256 {
                         ClassicDrawerGoldButton(title: "Sử dụng", width: 62.0 * s, height: 24.5 * s, scale: s) {
                             let msg = inventory.useItem(entry: entry)
                             if inventory.bagEntries.first(where: { $0.id == entry.id }) == nil {
@@ -1244,5 +1247,443 @@ struct ShopTabPillButton: View {
             .frame(width: w, height: h)
         }
         .buttonStyle(.plain)
+    }
+}
+
+
+// MARK: - 5. Giao Diện Nâng Cấp Tiềm Năng Chuẩn Gốc ($hsr::$IOG / $hsr::$adt / $hsr::$PBd — Video 00:02..00:08)
+
+struct PotentialUpgradePanelView: View {
+    @ObservedObject var inventory: PlayerInventoryStore
+    let onClose: () -> Void
+
+    @State private var selectedStatIndex: Int? = nil
+    @State private var inputDialogStatIndex: Int? = nil
+    @State private var inputText: String = ""
+    @State private var inputError: String? = nil
+    @State private var statusBanner: String? = nil
+    @FocusState private var isInputFocused: Bool
+
+    private let headerNavy = Color(red: 5.0 / 255.0, green: 51.0 / 255.0, blue: 86.0 / 255.0)
+    private let subBarCyan = Color(red: 6.0 / 255.0, green: 152.0 / 255.0, blue: 214.0 / 255.0)
+    private let rowBg = Color(red: 196.0 / 255.0, green: 235.0 / 255.0, blue: 250.0 / 255.0)
+    private let rowSelectedBg = Color(red: 0.0 / 255.0, green: 96.0 / 255.0, blue: 149.0 / 255.0)
+    private let detailDrawerBg = Color(red: 76.0 / 255.0, green: 117.0 / 255.0, blue: 150.0 / 255.0)
+    private let rowDivider = Color(red: 142.0 / 255.0, green: 204.0 / 255.0, blue: 229.0 / 255.0)
+    private let nameTextBlue = Color(red: 14.0 / 255.0, green: 62.0 / 255.0, blue: 102.0 / 255.0)
+    private let priceYellow = Color(red: 1.0, green: 0.92, blue: 0.22)
+
+    private let dialogPaperTop = Color(red: 216.0 / 255.0, green: 201.0 / 255.0, blue: 170.0 / 255.0)
+    private let dialogPaperBottom = Color(red: 194.0 / 255.0, green: 177.0 / 255.0, blue: 144.0 / 255.0)
+    private let dialogBorder = Color(red: 59.0 / 255.0, green: 40.0 / 255.0, blue: 20.0 / 255.0)
+    private let dialogBtnTop = Color(red: 228.0 / 255.0, green: 216.0 / 255.0, blue: 186.0 / 255.0)
+    private let dialogBtnBottom = Color(red: 188.0 / 255.0, green: 171.0 / 255.0, blue: 136.0 / 255.0)
+
+    var body: some View {
+        GeometryReader { proxy in
+            let s = min(max(proxy.size.height / 390.0, 0.78), 1.32)
+            let panelW = min(max(proxy.size.width * 0.276, 198.0 * s), 238.0 * s)
+
+            ZStack {
+                // Vùng bố cục chính: chỉ 1 bảng bên trái, bên phải trong suốt nhìn rõ toàn sảnh
+                HStack(spacing: 0.0) {
+                    leftPotentialPanel(width: panelW, scale: s)
+
+                    ZStack(alignment: .bottom) {
+                        Color.clear
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                if inputDialogStatIndex != nil {
+                                    isInputFocused = false
+                                } else {
+                                    onClose()
+                                }
+                            }
+
+                        if let msg = statusBanner {
+                            Text(msg)
+                                .font(.system(size: 9.6 * s, weight: .semibold))
+                                .foregroundColor(Color.white)
+                                .padding(.horizontal, 10.0 * s)
+                                .padding(.vertical, 5.0 * s)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 4.0 * s, style: .continuous)
+                                        .fill(Color.black.opacity(0.78))
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 4.0 * s, style: .continuous)
+                                                .stroke(Color.yellow.opacity(0.65), lineWidth: 0.8)
+                                        )
+                                )
+                                .padding(.bottom, 12.0 * s)
+                                .allowsHitTesting(false)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+
+                // Hộp thoại "Nhập số" chuẩn tông retro Army 3 (giống khung xác nhận trong video gốc)
+                if let targetIdx = inputDialogStatIndex {
+                    potentialAmountDialog(statIndex: targetIdx, scale: s)
+                        .transition(.opacity)
+                }
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height)
+        }
+        .ignoresSafeArea(.all)
+    }
+
+    @ViewBuilder
+    private func leftPotentialPanel(width: CGFloat, scale s: CGFloat) -> some View {
+        VStack(spacing: 0.0) {
+            // 1. Header xanh đậm: "Tiềm năng: X điểm"
+            ZStack {
+                Text("Tiềm năng: \(inventory.potentialPoints) điểm")
+                    .font(.system(size: 10.4 * s, weight: .bold))
+                    .foregroundColor(Color.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.78)
+                    .padding(.horizontal, 20.0 * s)
+
+                HStack {
+                    Spacer()
+                    Button(action: {
+                        let impact = UIImpactFeedbackGenerator(style: .light)
+                        impact.impactOccurred()
+                        onClose()
+                    }) {
+                        Text("✕")
+                            .font(.system(size: 10.6 * s, weight: .semibold))
+                            .foregroundColor(Color.white.opacity(0.82))
+                            .padding(.horizontal, 7.0 * s)
+                            .padding(.vertical, 4.0 * s)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .frame(height: 35.0 * s)
+            .background(headerNavy)
+
+            // 2. Thanh phụ xanh cyan: logo 12+ và "Chọn tiềm năng"
+            HStack(spacing: 5.0 * s) {
+                if let badge12 = Army3AssetStore.shared.uiImage(named: "12+.png") {
+                    Image(uiImage: badge12)
+                        .resizable()
+                        .interpolation(.high)
+                        .scaledToFit()
+                        .frame(width: 15.0 * s, height: 15.0 * s)
+                }
+                Text("Chọn tiềm năng")
+                    .font(.system(size: 9.2 * s, weight: .semibold))
+                    .foregroundColor(Color.white)
+                    .lineLimit(1)
+                Spacer(minLength: 0.0)
+            }
+            .padding(.horizontal, 6.0 * s)
+            .frame(height: 22.0 * s)
+            .background(subBarCyan)
+
+            // 3. 6 dòng chỉ số cố định + khung xổ 2 nút "Tăng" / "Nhập số"
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(spacing: 0.0) {
+                    ForEach(PlayerInventoryStore.potentialSpecs) { spec in
+                        let isSelected = (selectedStatIndex == spec.id)
+                        potentialRow(spec: spec, isSelected: isSelected, scale: s)
+                            .onTapGesture {
+                                handleStatRowTap(statIndex: spec.id)
+                            }
+
+                        if isSelected {
+                            potentialActionDrawer(statIndex: spec.id, scale: s)
+                        }
+                    }
+                }
+            }
+            .background(rowBg)
+
+            // 4. Thanh tiền Xu / Ngọc dưới đáy
+            HStack(spacing: 8.0 * s) {
+                HStack(spacing: 4.0 * s) {
+                    if let xuImg = Army3AssetStore.shared.uiImage(named: "imgMoney.png") {
+                        Image(uiImage: xuImg)
+                            .resizable()
+                            .interpolation(.high)
+                            .scaledToFit()
+                            .frame(width: 14.0 * s, height: 14.0 * s)
+                    }
+                    Text(PlayerInventoryStore.formatCurrency(inventory.xu))
+                        .font(.system(size: 9.2 * s, weight: .bold))
+                        .foregroundColor(priceYellow)
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 4.0 * s)
+
+                HStack(spacing: 4.0 * s) {
+                    if let gemImg = Army3AssetStore.shared.uiImage(named: "imgDiamond.png") {
+                        Image(uiImage: gemImg)
+                            .resizable()
+                            .interpolation(.high)
+                            .scaledToFit()
+                            .frame(width: 14.0 * s, height: 14.0 * s)
+                    }
+                    Text(PlayerInventoryStore.formatCurrency(inventory.ngoc))
+                        .font(.system(size: 9.2 * s, weight: .bold))
+                        .foregroundColor(Color(red: 0.72, green: 0.94, blue: 1.0))
+                        .lineLimit(1)
+                }
+            }
+            .padding(.horizontal, 9.0 * s)
+            .frame(height: 24.0 * s)
+            .background(headerNavy)
+        }
+        .frame(width: width)
+        .frame(maxHeight: .infinity)
+        .overlay(
+            HStack {
+                Spacer()
+                Rectangle().fill(headerNavy).frame(width: 1.5)
+            }
+        )
+    }
+
+    @ViewBuilder
+    private func potentialRow(spec: PotentialStatSpec, isSelected: Bool, scale s: CGFloat) -> some View {
+        let currentVal = inventory.potentialStatValue(at: spec.id)
+
+        HStack(spacing: 7.0 * s) {
+            if let iconImg = Army3AssetStore.shared.uiImage(named: spec.iconFilename) {
+                Image(uiImage: iconImg)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFit()
+                    .frame(width: 21.0 * s, height: 21.0 * s)
+            } else {
+                Color.clear.frame(width: 21.0 * s, height: 21.0 * s)
+            }
+
+            Text(spec.name)
+                .font(.system(size: 9.8 * s, weight: isSelected ? .semibold : .medium))
+                .foregroundColor(isSelected ? Color.white : nameTextBlue)
+                .lineLimit(1)
+
+            Spacer(minLength: 4.0 * s)
+
+            Text("\(currentVal) (+\(spec.stepPerPoint))")
+                .font(.system(size: 9.4 * s, weight: isSelected ? .semibold : .medium))
+                .foregroundColor(isSelected ? Color.white : nameTextBlue)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 8.0 * s)
+        .frame(height: 31.0 * s)
+        .background(isSelected ? rowSelectedBg : rowBg)
+        .overlay(
+            VStack {
+                Spacer()
+                Rectangle()
+                    .fill(isSelected ? Color.white.opacity(0.28) : rowDivider)
+                    .frame(height: 0.7)
+            }
+        )
+    }
+
+    @ViewBuilder
+    private func potentialActionDrawer(statIndex: Int, scale s: CGFloat) -> some View {
+        HStack(spacing: 12.0 * s) {
+            Spacer(minLength: 0.0)
+            ClassicDrawerGoldButton(title: "Tăng", width: 62.0 * s, height: 25.0 * s, scale: s) {
+                let res = inventory.allocatePotential(statIndex: statIndex, amount: 1)
+                if res.ok {
+                    if inventory.potentialPoints <= 0 {
+                        selectedStatIndex = nil
+                    }
+                } else {
+                    selectedStatIndex = nil
+                    showToast(res.message)
+                }
+            }
+
+            ClassicDrawerGoldButton(title: "Nhập số", width: 62.0 * s, height: 25.0 * s, scale: s) {
+                guard inventory.potentialPoints > 0 else {
+                    selectedStatIndex = nil
+                    showToast("Bạn hãy tiếp tục chiến đấu để có thêm điểm tiềm năng.")
+                    return
+                }
+                inputText = ""
+                inputError = nil
+                inputDialogStatIndex = statIndex
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                    isInputFocused = true
+                }
+            }
+            Spacer(minLength: 0.0)
+        }
+        .padding(.vertical, 8.5 * s)
+        .frame(maxWidth: .infinity)
+        .background(detailDrawerBg)
+        .overlay(
+            VStack {
+                Spacer()
+                Rectangle().fill(Color.white.opacity(0.32)).frame(height: 0.8)
+            }
+        )
+    }
+
+    @ViewBuilder
+    private func potentialAmountDialog(statIndex: Int, scale s: CGFloat) -> some View {
+        let spec = PlayerInventoryStore.potentialSpecs[statIndex]
+        let maxPts = inventory.potentialPoints
+
+        ZStack {
+            Color.black.opacity(0.42)
+                .ignoresSafeArea(.all)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    isInputFocused = false
+                }
+
+            VStack(spacing: 8.0 * s) {
+                Text("Nhập số điểm muốn cộng (1 - \(maxPts)):")
+                    .font(.system(size: 10.6 * s, weight: .bold))
+                    .foregroundColor(dialogBorder)
+                    .multilineTextAlignment(.center)
+
+                Text("\(spec.name) · Mỗi điểm +\(spec.stepPerPoint)")
+                    .font(.system(size: 8.8 * s, weight: .medium))
+                    .foregroundColor(dialogBorder.opacity(0.82))
+
+                TextField("1 - \(maxPts)", text: $inputText)
+                    .keyboardType(.numberPad)
+                    .focused($isInputFocused)
+                    .submitLabel(.done)
+                    .onSubmit {
+                        confirmInputAllocation(statIndex: statIndex)
+                    }
+                    .font(.system(size: 11.5 * s, weight: .bold))
+                    .foregroundColor(Color(red: 0.14, green: 0.09, blue: 0.04))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 10.0 * s)
+                    .frame(width: 140.0 * s, height: 28.0 * s)
+                    .background(
+                        RoundedRectangle(cornerRadius: 4.5 * s, style: .continuous)
+                            .fill(Color.white.opacity(0.92))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 4.5 * s, style: .continuous)
+                                    .stroke(dialogBorder.opacity(0.75), lineWidth: 1.2 * s)
+                            )
+                    )
+
+                if let err = inputError {
+                    Text(err)
+                        .font(.system(size: 8.4 * s, weight: .semibold))
+                        .foregroundColor(Color(red: 0.72, green: 0.12, blue: 0.08))
+                        .multilineTextAlignment(.center)
+                }
+
+                HStack(spacing: 16.0 * s) {
+                    dialogButton(title: "OK", scale: s) {
+                        confirmInputAllocation(statIndex: statIndex)
+                    }
+                    dialogButton(title: "Hủy", scale: s) {
+                        isInputFocused = false
+                        inputDialogStatIndex = nil
+                        inputError = nil
+                    }
+                }
+                .padding(.top, 2.0 * s)
+            }
+            .padding(.horizontal, 18.0 * s)
+            .padding(.vertical, 14.0 * s)
+            .frame(width: min(290.0 * s, UIScreen.main.bounds.width * 0.62))
+            .background(
+                RoundedRectangle(cornerRadius: 8.0 * s, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [dialogPaperTop, dialogPaperBottom],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8.0 * s, style: .continuous)
+                            .stroke(dialogBorder, lineWidth: 1.8 * s)
+                    )
+            )
+            .shadow(color: Color.black.opacity(0.50), radius: 6.0 * s, x: 0.0, y: 3.0 * s)
+            .offset(y: isInputFocused ? -48.0 * s : 0.0)
+            .animation(.easeOut(duration: 0.18), value: isInputFocused)
+        }
+    }
+
+    @ViewBuilder
+    private func dialogButton(title: String, scale s: CGFloat, action: @escaping () -> Void) -> some View {
+        Button(action: {
+            let impact = UIImpactFeedbackGenerator(style: .light)
+            impact.impactOccurred()
+            action()
+        }) {
+            Text(title)
+                .font(.system(size: 10.0 * s, weight: .bold))
+                .foregroundColor(dialogBorder)
+                .frame(width: 78.0 * s, height: 26.0 * s)
+                .background(
+                    RoundedRectangle(cornerRadius: 4.5 * s, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [dialogBtnTop, dialogBtnBottom],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 4.5 * s, style: .continuous)
+                                .stroke(dialogBorder.opacity(0.85), lineWidth: 1.2 * s)
+                        )
+                )
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func handleStatRowTap(statIndex: Int) {
+        let impact = UIImpactFeedbackGenerator(style: .light)
+        impact.impactOccurred()
+        if inventory.potentialPoints <= 0 {
+            selectedStatIndex = nil
+            showToast("Bạn hãy tiếp tục chiến đấu để có thêm điểm tiềm năng.")
+            return
+        }
+        if selectedStatIndex == statIndex {
+            selectedStatIndex = nil
+        } else {
+            selectedStatIndex = statIndex
+        }
+    }
+
+    private func confirmInputAllocation(statIndex: Int) {
+        let trimmed = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let amount = Int(trimmed), amount >= 1, amount <= inventory.potentialPoints else {
+            inputError = "Số điểm không hợp lệ (1 - \(inventory.potentialPoints))."
+            return
+        }
+        let res = inventory.allocatePotential(statIndex: statIndex, amount: amount)
+        if res.ok {
+            isInputFocused = false
+            inputDialogStatIndex = nil
+            inputError = nil
+            if inventory.potentialPoints <= 0 {
+                selectedStatIndex = nil
+            }
+            showToast(res.message)
+        } else {
+            inputError = res.message
+        }
+    }
+
+    private func showToast(_ msg: String) {
+        statusBanner = msg
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+            if statusBanner == msg {
+                statusBanner = nil
+            }
+        }
     }
 }

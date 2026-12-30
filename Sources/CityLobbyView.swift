@@ -133,16 +133,26 @@ struct CityLobbyView: View {
                     .transition(.opacity)
                 }
 
-                // 6. Giao diện đôi Cửa hàng Quân nhu + Hành trang (IMG_9789)
+                // 6. Giao diện NPC Quân nhu: Nâng cấp Tiềm năng (1 bảng trái) hoặc Cửa hàng + Hành trang
                 if let shopMode = activeShopMode {
-                    QuartermasterDualShopView(
-                        mode: shopMode,
-                        inventory: inventory,
-                        onClose: {
-                            activeShopMode = nil
-                        }
-                    )
-                    .transition(.opacity)
+                    if shopMode == .nangCap {
+                        PotentialUpgradePanelView(
+                            inventory: inventory,
+                            onClose: {
+                                activeShopMode = nil
+                            }
+                        )
+                        .transition(.opacity)
+                    } else {
+                        QuartermasterDualShopView(
+                            mode: shopMode,
+                            inventory: inventory,
+                            onClose: {
+                                activeShopMode = nil
+                            }
+                        )
+                        .transition(.opacity)
+                    }
                 }
             }
             .frame(width: size.width, height: size.height)

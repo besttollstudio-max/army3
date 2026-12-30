@@ -33,8 +33,8 @@ targets:
       path: Resources/Info.plist
       properties:
         CFBundleDisplayName: Army3
-        CFBundleShortVersionString: "1.8"
-        CFBundleVersion: "9"
+        CFBundleShortVersionString: "1.9"
+        CFBundleVersion: "10"
         UIUserInterfaceStyle: Dark
         UIRequiresFullScreen: true
         UIStatusBarHidden: true

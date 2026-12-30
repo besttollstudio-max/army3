@@ -278,22 +278,43 @@ struct EquippedSlotDisplay: Identifiable {
     let item: ShopItemDef?
 }
 
+struct PotentialStatSpec: Identifiable {
+    let id: Int
+    let name: String
+    let iconFilename: String
+    let baseValue: Int
+    let stepPerPoint: Int
+}
+
 private struct InventorySaveSnapshot: Codable {
     let xu: Int
     let ngoc: Int
     let bagCapacity: Int
     let equippedByType: [String: Int]
     let bagEntries: [BagItemEntry]
+    let potentialPoints: Int?
+    let allocatedPotential: [Int]?
 }
 
 final class PlayerInventoryStore: ObservableObject {
     static let hiddenShopItemIds: Set<Int> = [295, 400, 401, 493, 504] // 5 súng biến hình 4x4 tạm ẩn chờ làm skin nguyên bộ
+    static let defaultPotentialPoints: Int = 100
+    static let potentialSpecs: [PotentialStatSpec] = [
+        PotentialStatSpec(id: 0, name: "Sinh lực",  iconFilename: "stat_0.png", baseValue: 1000, stepPerPoint: 10),
+        PotentialStatSpec(id: 1, name: "Phòng thủ", iconFilename: "stat_1.png", baseValue: 0,    stepPerPoint: 1),
+        PotentialStatSpec(id: 2, name: "Tấn công",  iconFilename: "stat_2.png", baseValue: 0,    stepPerPoint: 1),
+        PotentialStatSpec(id: 3, name: "May mắn",   iconFilename: "stat_3.png", baseValue: 0,    stepPerPoint: 1),
+        PotentialStatSpec(id: 4, name: "Đồng đội",  iconFilename: "stat_4.png", baseValue: 0,    stepPerPoint: 1),
+        PotentialStatSpec(id: 5, name: "Tốc độ",    iconFilename: "stat_5.png", baseValue: 0,    stepPerPoint: 1)
+    ]
 
     @Published var xu: Int = 2_870_000
     @Published var ngoc: Int = 9_850
     @Published var bagCapacity: Int = 20 // Mặc định 20 ô hành trang tân thủ (mỗi Túi hành trang +5 ô, tối đa 200)
     @Published var equippedByType: [Int: Int] = [:] // itype (0..6) -> ShopItemDef.id
     @Published var bagEntries: [BagItemEntry] = []
+    @Published var potentialPoints: Int = 100
+    @Published var allocatedPotential: [Int] = [0, 0, 0, 0, 0, 0]
     @Published var loadout: ArmyClassicLoadout
 
     private let catalogById: [Int: ShopItemDef]
@@ -482,6 +503,39 @@ final class PlayerInventoryStore: ObservableObject {
         return "Đã tháo \(item.name)!"
     }
 
+    var totalSpentPotential: Int {
+        allocatedPotential.reduce(0, +)
+    }
+
+    func potentialStatValue(at index: Int) -> Int {
+        guard index >= 0 && index < Self.potentialSpecs.count else { return 0 }
+        let spec = Self.potentialSpecs[index]
+        let spent = index < allocatedPotential.count ? allocatedPotential[index] : 0
+        return spec.baseValue + spent * spec.stepPerPoint
+    }
+
+    @discardableResult
+    func allocatePotential(statIndex: Int, amount: Int) -> (ok: Bool, message: String) {
+        guard statIndex >= 0 && statIndex < Self.potentialSpecs.count else {
+            return (false, "Chỉ số không hợp lệ.")
+        }
+        guard potentialPoints > 0 else {
+            return (false, "Bạn hãy tiếp tục chiến đấu để có thêm điểm tiềm năng.")
+        }
+        guard amount >= 1 && amount <= potentialPoints else {
+            return (false, "Số điểm không hợp lệ (1 - \(potentialPoints)).")
+        }
+        if allocatedPotential.count != Self.potentialSpecs.count {
+            allocatedPotential = Array(repeating: 0, count: Self.potentialSpecs.count)
+        }
+        let spec = Self.potentialSpecs[statIndex]
+        potentialPoints -= amount
+        allocatedPotential[statIndex] += amount
+        saveState()
+        let gain = amount * spec.stepPerPoint
+        return (true, "Đã tăng +\(gain) \(spec.name)!")
+    }
+
     @discardableResult
     func useItem(entry: BagItemEntry) -> String {
         guard let item = catalogById[entry.itemId],
@@ -500,6 +554,24 @@ final class PlayerInventoryStore: ObservableObject {
             saveState()
             return "Đã mở thêm 5 ô hành trang (\(bagCapacity) ô)!"
         }
+
+        // Thuốc tẩy điểm (id 256): hoàn lại toàn bộ điểm tiềm năng đã cộng về quỹ điểm
+        if item.id == 256 {
+            let refunded = totalSpentPotential
+            guard refunded > 0 else {
+                return "Chưa có điểm tiềm năng nào đã cộng để tẩy."
+            }
+            potentialPoints += refunded
+            allocatedPotential = Array(repeating: 0, count: Self.potentialSpecs.count)
+            if bagEntries[idx].quantity > 1 {
+                bagEntries[idx].quantity -= 1
+            } else {
+                bagEntries.remove(at: idx)
+            }
+            saveState()
+            return "Đã tẩy điểm tiềm năng (hoàn lại \(refunded) điểm)!"
+        }
+
         return "\(item.name) dùng trong trận đấu hoặc nâng cấp."
     }
 
@@ -584,7 +656,9 @@ final class PlayerInventoryStore: ObservableObject {
             ngoc: ngoc,
             bagCapacity: bagCapacity,
             equippedByType: strMap,
-            bagEntries: bagEntries
+            bagEntries: bagEntries,
+            potentialPoints: potentialPoints,
+            allocatedPotential: allocatedPotential
         )
         if let encoded = try? JSONEncoder().encode(snap) {
             UserDefaults.standard.set(encoded, forKey: saveKey)
@@ -607,6 +681,16 @@ final class PlayerInventoryStore: ObservableObject {
         }
         self.equippedByType = intMap
         self.bagEntries = snap.bagEntries.filter { catalogById[$0.itemId] != nil }
+        if let savedPts = snap.potentialPoints {
+            self.potentialPoints = max(0, savedPts)
+        } else {
+            self.potentialPoints = Self.defaultPotentialPoints
+        }
+        if let savedAlloc = snap.allocatedPotential, savedAlloc.count == Self.potentialSpecs.count {
+            self.allocatedPotential = savedAlloc.map { max(0, $0) }
+        } else {
+            self.allocatedPotential = Array(repeating: 0, count: Self.potentialSpecs.count)
+        }
         return true
     }
 
