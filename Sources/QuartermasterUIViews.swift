@@ -331,6 +331,10 @@ struct QuartermasterDualShopView: View {
     @State private var selectedTabKey: String
     @State private var currentPage: Int = 1
     @State private var isPageTurnLocked: Bool = false
+    @State private var pageEnteredAt: Double = Date().timeIntervalSinceReferenceDate
+    @State private var lastTopMinY: CGFloat = 0.0
+    @State private var pullNextArmed: Bool = false
+    @State private var pullPrevArmed: Bool = false
     @State private var expandedShopItemId: Int? = nil
     @State private var bulkQtyPickerOpen: Bool = false
     @State private var selectedBulkQty: Int = 5
@@ -459,6 +463,10 @@ struct QuartermasterDualShopView: View {
                             currentPage = 1
                             expandedShopItemId = nil
                             bulkQtyPickerOpen = false
+                            pullNextArmed = false
+                            pullPrevArmed = false
+                            lastTopMinY = 0.0
+                            pageEnteredAt = Date().timeIntervalSinceReferenceDate
                         }
                     }
                 }
@@ -514,31 +522,32 @@ struct QuartermasterDualShopView: View {
             } else {
                 GeometryReader { scrollGeo in
                     let viewportH = scrollGeo.size.height
-                    ScrollViewReader { scrollProxy in
-                        ScrollView(.vertical, showsIndicators: true) {
-                            LazyVStack(spacing: 0.0) {
-                                // Mốc trên cùng để bắt kéo xuống (về trang trước) và cuộn về đầu trang
-                                Color.clear
-                                    .frame(height: 1.0)
-                                    .id("shop_top_anchor")
-                                    .background(
-                                        GeometryReader { g in
-                                            Color.clear.preference(
-                                                key: ShopScrollTopKey.self,
-                                                value: g.frame(in: .named("shopScroll")).minY
-                                            )
-                                        }
-                                    )
+                    ScrollView(.vertical, showsIndicators: true) {
+                        // Dùng VStack thường (tối đa 20 món/trang) để đo tọa độ chính xác 100%, không bị LazyVStack báo sai đáy gây nhảy nhiều trang
+                        VStack(spacing: 0.0) {
+                            Color.clear
+                                .frame(height: 1.0)
+                                .background(
+                                    GeometryReader { g in
+                                        Color.clear.preference(
+                                            key: ShopScrollTopKey.self,
+                                            value: g.frame(in: .named("shopScroll")).minY
+                                        )
+                                    }
+                                )
 
-                                if safePage > 1 {
+                            if safePage > 1 {
+                                Button(action: {
+                                    switchShopPage(to: safePage - 1)
+                                }) {
                                     HStack {
                                         Spacer()
-                                        Text("↓ Kéo xuống hoặc chạm để về Trang \(safePage - 1)/\(totalPages)")
-                                            .font(.system(size: 8.2 * s, weight: .medium))
-                                            .foregroundColor(nameTextBlue.opacity(0.82))
+                                        Text("◀ Quay lại Trang \(safePage - 1)/\(totalPages)")
+                                            .font(.system(size: 8.3 * s, weight: .semibold))
+                                            .foregroundColor(nameTextBlue.opacity(0.88))
                                         Spacer()
                                     }
-                                    .frame(height: 22.0 * s)
+                                    .frame(height: 24.0 * s)
                                     .background(rowBg)
                                     .overlay(
                                         VStack {
@@ -546,35 +555,37 @@ struct QuartermasterDualShopView: View {
                                             Rectangle().fill(rowDivider).frame(height: 0.6)
                                         }
                                     )
-                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(isPageTurnLocked)
+                            }
+
+                            ForEach(items) { item in
+                                let isExpanded = (expandedShopItemId == item.id)
+                                shopRow(item: item, isSelected: isExpanded, scale: s)
                                     .onTapGesture {
-                                        switchShopPage(to: safePage - 1, scrollProxy: scrollProxy)
-                                    }
-                                }
-
-                                ForEach(items) { item in
-                                    let isExpanded = (expandedShopItemId == item.id)
-                                    shopRow(item: item, isSelected: isExpanded, scale: s)
-                                        .onTapGesture {
-                                            let impact = UIImpactFeedbackGenerator(style: .light)
-                                            impact.impactOccurred()
-                                            if expandedShopItemId == item.id {
-                                                expandedShopItemId = nil
-                                                bulkQtyPickerOpen = false
-                                            } else {
-                                                expandedShopItemId = item.id
-                                                bulkQtyPickerOpen = false
-                                                selectedBulkQty = 5
-                                            }
+                                        let impact = UIImpactFeedbackGenerator(style: .light)
+                                        impact.impactOccurred()
+                                        if expandedShopItemId == item.id {
+                                            expandedShopItemId = nil
+                                            bulkQtyPickerOpen = false
+                                        } else {
+                                            expandedShopItemId = item.id
+                                            bulkQtyPickerOpen = false
+                                            selectedBulkQty = 5
                                         }
-
-                                    if isExpanded {
-                                        shopInlineDetailDrawer(item: item, scale: s)
                                     }
-                                }
 
-                                // Dòng "Kéo lên để cập nhật thêm" (hỗ trợ CẢ kéo lên quá đáy lẫn chạm trực tiếp)
-                                if safePage < totalPages {
+                                if isExpanded {
+                                    shopInlineDetailDrawer(item: item, scale: s)
+                                }
+                            }
+
+                            // Dòng "Kéo lên để cập nhật thêm" — mỗi lần chạm hoặc kéo chỉ đổi ĐÚNG 1 trang
+                            if safePage < totalPages {
+                                Button(action: {
+                                    switchShopPage(to: safePage + 1)
+                                }) {
                                     HStack {
                                         Spacer()
                                         Text("Kéo lên để cập nhật thêm")
@@ -590,38 +601,43 @@ struct QuartermasterDualShopView: View {
                                             Rectangle().fill(rowDivider).frame(height: 0.6)
                                         }
                                     )
-                                    .contentShape(Rectangle())
-                                    .onTapGesture {
-                                        switchShopPage(to: safePage + 1, scrollProxy: scrollProxy)
-                                    }
-                                    .background(
-                                        GeometryReader { g in
-                                            Color.clear.preference(
-                                                key: ShopScrollBottomKey.self,
-                                                value: g.frame(in: .named("shopScroll")).maxY
-                                            )
-                                        }
-                                    )
                                 }
+                                .buttonStyle(.plain)
+                                .disabled(isPageTurnLocked)
+                                .background(
+                                    GeometryReader { g in
+                                        Color.clear.preference(
+                                            key: ShopScrollBottomKey.self,
+                                            value: g.frame(in: .named("shopScroll")).maxY
+                                        )
+                                    }
+                                )
                             }
                         }
-                        .coordinateSpace(name: "shopScroll")
-                        .onPreferenceChange(ShopScrollBottomKey.self) { bottomMaxY in
-                            guard !isPageTurnLocked, safePage < totalPages, viewportH > 60.0 else { return }
-                            // Kéo vượt quá mép đáy >= 34pt -> tự chuyển sang trang tiếp theo (giống hệt video gốc!)
-                            if bottomMaxY < viewportH - 34.0 {
-                                switchShopPage(to: safePage + 1, scrollProxy: scrollProxy)
-                            }
+                    }
+                    // Reset mới hoàn toàn ScrollView mỗi khi đổi trang để triệt tiêu quán tính kéo cũ & đứng gọn tại đỉnh trang mới
+                    .id("\(selectedTabKey)_\(safePage)")
+                    .coordinateSpace(name: "shopScroll")
+                    .onPreferenceChange(ShopScrollTopKey.self) { topMinY in
+                        lastTopMinY = topMinY
+                        let elapsed = Date().timeIntervalSinceReferenceDate - pageEnteredAt
+                        guard !isPageTurnLocked, safePage > 1, elapsed > 0.65 else { return }
+                        if abs(topMinY) <= 8.0 {
+                            pullPrevArmed = true
+                        } else if pullPrevArmed && topMinY > 56.0 {
+                            pullPrevArmed = false
+                            switchShopPage(to: safePage - 1)
                         }
-                        .onPreferenceChange(ShopScrollTopKey.self) { topMinY in
-                            guard !isPageTurnLocked, safePage > 1 else { return }
-                            // Kéo xuống quá mép đỉnh >= 44pt -> tự lùi về trang trước
-                            if topMinY > 44.0 {
-                                switchShopPage(to: safePage - 1, scrollProxy: scrollProxy)
-                            }
-                        }
-                        .onChange(of: selectedTabKey) { _ in
-                            scrollProxy.scrollTo("shop_top_anchor", anchor: .top)
+                    }
+                    .onPreferenceChange(ShopScrollBottomKey.self) { bottomMaxY in
+                        let elapsed = Date().timeIntervalSinceReferenceDate - pageEnteredAt
+                        guard !isPageTurnLocked, safePage < totalPages, viewportH > 60.0, elapsed > 0.65 else { return }
+                        // Chỉ kích hoạt kéo lên khi trang thật sự dài hơn khung (đã cuộn xuống) và người dùng đã dừng ở vùng đáy rồi mới kéo quá 46pt
+                        if lastTopMinY < -18.0 && bottomMaxY >= viewportH - 10.0 && bottomMaxY <= viewportH + 40.0 {
+                            pullNextArmed = true
+                        } else if pullNextArmed && lastTopMinY < -24.0 && bottomMaxY < viewportH - 46.0 {
+                            pullNextArmed = false
+                            switchShopPage(to: safePage + 1)
                         }
                     }
                 }
@@ -641,19 +657,21 @@ struct QuartermasterDualShopView: View {
         )
     }
 
-    private func switchShopPage(to targetPage: Int, scrollProxy: ScrollViewProxy) {
+    private func switchShopPage(to targetPage: Int) {
+        guard !isPageTurnLocked else { return }
         let clamped = max(1, min(targetPage, totalPages))
         guard clamped != currentPage else { return }
         isPageTurnLocked = true
+        pullNextArmed = false
+        pullPrevArmed = false
+        lastTopMinY = 0.0
+        pageEnteredAt = Date().timeIntervalSinceReferenceDate
         let impact = UIImpactFeedbackGenerator(style: .light)
         impact.impactOccurred()
         expandedShopItemId = nil
         bulkQtyPickerOpen = false
         currentPage = clamped
-        DispatchQueue.main.async {
-            scrollProxy.scrollTo("shop_top_anchor", anchor: .top)
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.65) {
             isPageTurnLocked = false
         }
     }
