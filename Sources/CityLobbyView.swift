@@ -11,6 +11,10 @@ struct CityLobbyView: View {
     @StateObject private var inventory: PlayerInventoryStore
     @State private var activeDialogNPC: ClassicLobbyNPCPlacement? = nil
     @State private var activeShopMode: QuartermasterShopMode? = nil
+    @State private var activeDoctorTab: DoctorWorkshopTab? = nil
+    @State private var showLobbyMenu: Bool = false
+    @State private var showCharacterProfile: Bool = false
+    @State private var showStandaloneBag: Bool = false
 
     init(playerName: String, loadout: ArmyClassicLoadout, onExitToSelect: @escaping () -> Void) {
         self.playerName = playerName
@@ -20,8 +24,12 @@ struct CityLobbyView: View {
         _inventory = StateObject(wrappedValue: PlayerInventoryStore(playerName: playerName, initialLoadout: loadout))
     }
 
+    private var isFullPanelOpen: Bool {
+        activeShopMode != nil || activeDoctorTab != nil || showCharacterProfile || showStandaloneBag
+    }
+
     private var isOverlayOpen: Bool {
-        activeDialogNPC != nil || activeShopMode != nil
+        activeDialogNPC != nil || showLobbyMenu || isFullPanelOpen
     }
 
     var body: some View {
@@ -60,40 +68,46 @@ struct CityLobbyView: View {
                     handleWorldTap(at: location, viewMinX: viewMinX, worldScale: s, floorScreenY: floorScreenY)
                 }
 
-                // 3. Thanh trên cùng (ẩn khi đang mở bảng Cửa hàng + Hành trang)
-                if activeShopMode == nil {
-                    VStack {
-                        HStack {
-                            Button(action: {
-                                let impact = UIImpactFeedbackGenerator(style: .light)
-                                impact.impactOccurred()
-                                if activeDialogNPC != nil {
-                                    activeDialogNPC = nil
-                                } else {
-                                    onExitToSelect()
-                                }
-                            }) {
-                                RetroBackArrowIcon(scale: uiScale)
+                // 3. Thanh Menu & Thông Tin Sảnh (ẩn khi đang mở bảng toàn màn hình)
+                if !isFullPanelOpen {
+                    LobbyTopHUDView(
+                        playerName: playerName,
+                        inventory: inventory,
+                        scale: uiScale,
+                        topLeadPad: topLeadPad,
+                        topTrailPad: trailPad,
+                        onBack: {
+                            if activeDialogNPC != nil {
+                                activeDialogNPC = nil
+                            } else if showLobbyMenu {
+                                showLobbyMenu = false
+                            } else {
+                                onExitToSelect()
                             }
-                            .buttonStyle(ArmyBackButtonStyle(scale: uiScale))
-                            .padding(.leading, topLeadPad)
-
-                            Spacer()
+                        },
+                        onOpenProfile: {
+                            engine.inputMoveDir = 0
+                            activeDialogNPC = nil
+                            showLobbyMenu = false
+                            showCharacterProfile = true
+                        },
+                        onToggleMenu: {
+                            engine.inputMoveDir = 0
+                            activeDialogNPC = nil
+                            showLobbyMenu.toggle()
                         }
-                        .padding(.top, 10.0 * uiScale)
-
-                        Spacer()
-                    }
+                    )
                 }
 
-                // 4. Cụm nút điều khiển sảnh: Trái/Phải (moveB) + Nút tròn phải trỏ & mở NPC (shotB — KHÔNG BẮN!)
-                if activeShopMode == nil {
+                // 4. Cụm nút điều khiển sảnh: Trái/Phải (moveB) + Nút tròn phải trỏ & mở NPC (shotB)
+                if !isFullPanelOpen {
                     VStack {
                         Spacer()
                         HStack(alignment: .center) {
                             CyberDirectionArrowsPad(scale: uiScale) { dir in
-                                if activeDialogNPC != nil && dir != 0 {
+                                if (activeDialogNPC != nil || showLobbyMenu) && dir != 0 {
                                     activeDialogNPC = nil
+                                    showLobbyMenu = false
                                 }
                                 engine.inputMoveDir = dir
                             }
@@ -104,6 +118,7 @@ struct CityLobbyView: View {
                                 scale: uiScale,
                                 hasTarget: engine.targetedNPCId != nil
                             ) {
+                                showLobbyMenu = false
                                 interactWithNearestNPC()
                             }
                         }
@@ -113,8 +128,31 @@ struct CityLobbyView: View {
                     }
                 }
 
-                // 5. Hộp thoại & 6 ô menu vàng gốc cho NPC (IMG_9788)
-                if let npc = activeDialogNPC, activeShopMode == nil {
+                // 5. Menu nhanh ngoài sảnh (Hành trang / Thông tin cá nhân / Tiềm năng)
+                if showLobbyMenu && !isFullPanelOpen {
+                    LobbyQuickMenuOverlay(
+                        scale: uiScale,
+                        onOpenBag: {
+                            showLobbyMenu = false
+                            showStandaloneBag = true
+                        },
+                        onOpenProfile: {
+                            showLobbyMenu = false
+                            showCharacterProfile = true
+                        },
+                        onOpenPotential: {
+                            showLobbyMenu = false
+                            activeShopMode = .nangCap
+                        },
+                        onDismiss: {
+                            showLobbyMenu = false
+                        }
+                    )
+                    .transition(.opacity)
+                }
+
+                // 6. Hộp thoại & 6 ô menu vàng gốc cho NPC (Quân nhu & Tiến sĩ)
+                if let npc = activeDialogNPC, !isFullPanelOpen {
                     NPCDialogOverlay(
                         npc: npc,
                         scale: uiScale,
@@ -122,6 +160,11 @@ struct CityLobbyView: View {
                             engine.inputMoveDir = 0
                             activeDialogNPC = nil
                             activeShopMode = mode
+                        },
+                        onOpenDoctor: { tab in
+                            engine.inputMoveDir = 0
+                            activeDialogNPC = nil
+                            activeDoctorTab = tab
                         },
                         onExpandBag: {
                             inventory.expandBagDirectWithGem()
@@ -133,7 +176,7 @@ struct CityLobbyView: View {
                     .transition(.opacity)
                 }
 
-                // 6. Giao diện NPC Quân nhu: Nâng cấp Tiềm năng (1 bảng trái) hoặc Cửa hàng + Hành trang
+                // 7. Giao diện NPC Quân nhu: Nâng cấp Tiềm năng hoặc Cửa hàng + Hành trang
                 if let shopMode = activeShopMode {
                     if shopMode == .nangCap {
                         PotentialUpgradePanelView(
@@ -153,6 +196,45 @@ struct CityLobbyView: View {
                         )
                         .transition(.opacity)
                     }
+                }
+
+                // 8. Giao diện NPC Tiến sĩ (Đục lỗ · Đính ngọc · Nhập ngọc · Tháo ngọc)
+                if let docTab = activeDoctorTab {
+                    DoctorWorkshopView(
+                        initialTab: docTab,
+                        inventory: inventory,
+                        onClose: {
+                            activeDoctorTab = nil
+                        }
+                    )
+                    .transition(.opacity)
+                }
+
+                // 9. Bảng THÔNG TIN CÁ NHÂN
+                if showCharacterProfile {
+                    CharacterProfileView(
+                        playerName: playerName,
+                        inventory: inventory,
+                        onOpenPotential: {
+                            showCharacterProfile = false
+                            activeShopMode = .nangCap
+                        },
+                        onClose: {
+                            showCharacterProfile = false
+                        }
+                    )
+                    .transition(.opacity)
+                }
+
+                // 10. Hành trang mở nhanh từ Menu sảnh
+                if showStandaloneBag {
+                    StandaloneBagOverlayView(
+                        inventory: inventory,
+                        onClose: {
+                            showStandaloneBag = false
+                        }
+                    )
+                    .transition(.opacity)
                 }
             }
             .frame(width: size.width, height: size.height)

@@ -168,6 +168,99 @@ struct ShopItemDef: Codable, Identifiable, Equatable {
         }
         return []
     }
+
+    /// Trả về bộ 6 chỉ số cộng phẳng (HP, Tấn công, Phòng thủ, May mắn, Đồng đội, Tốc độ) của trang bị/vũ khí
+    func flatStatBonuses() -> (hp: Int, atk: Int, def: Int, luck: Int, team: Int, speed: Int, bullets: Int, reload: Int) {
+        if itype == 5 {
+            let baseDmg: Int
+            let bullets: Int
+            let reload: Int
+            let lower = name.lowercased()
+            if lower.contains("k98") || lower.contains("garand") || lower.contains("carbine") || lower.contains("dragunov") || lower.contains("mg36") {
+                baseDmg = 125; bullets = 2; reload = 250
+            } else if lower.contains("mg42") || lower.contains("mg60") || lower.contains("m134") || lower.contains("vulcan") || lower.contains("xm196") || lower.contains("m61") {
+                baseDmg = 70; bullets = 3; reload = 350
+            } else if lower.contains("chuối") {
+                baseDmg = 140; bullets = 2; reload = 280
+            } else if lower.contains("flint") || lower.contains("rm-870") || lower.contains("leone") || lower.contains("gp-30") || lower.contains("m1216") {
+                baseDmg = 110; bullets = 3; reload = 300
+            } else if lower.contains("cối") || lower.contains("rocket") {
+                baseDmg = 260; bullets = 1; reload = 290
+            } else if lower.contains("gà") {
+                baseDmg = 155; bullets = 2; reload = 270
+            } else if lower.contains("rìu") || lower.contains("apache") {
+                baseDmg = 240; bullets = 1; reload = 260
+            } else if lower.contains("boomerang") {
+                baseDmg = 210; bullets = 1; reload = 240
+            } else if lower.contains("lazer") {
+                baseDmg = 250; bullets = 1; reload = 280
+            } else {
+                baseDmg = 280; bullets = 1; reload = 280
+            }
+            let scaledDmg = baseDmg + max(0, tier - 1) * 45
+            return (0, scaledDmg, 0, 0, 0, 0, bullets, reload)
+        }
+        if (1...3).contains(itype) {
+            let t = max(1, tier)
+            let upper = name.uppercased()
+            if upper.contains("SWAT") {
+                return (t * 100, 0, t == 1 ? 0 : (t - 1) * 5, 0, 0, 0, 0, 0)
+            } else if upper.contains("SAS") {
+                return (t == 1 ? 0 : (t - 1) * 60, t * 10, 0, 0, 0, 0, 0, 0)
+            } else if upper.contains("SEAL") {
+                return (t == 1 ? 0 : (t - 1) * 60, 0, t * 10, 0, 0, 0, 0, 0)
+            } else if upper.contains("DELTA") {
+                return (0, t == 1 ? 0 : (t - 1) * 8, 0, t * 15, 0, 0, 0, 0)
+            } else if upper.contains("CYBER") {
+                return (0, 0, 0, 0, t * 15, t == 1 ? 0 : (t - 1) * 5, 0, 0)
+            }
+        }
+        return (0, 0, 0, 0, 0, 0, 0, 0)
+    }
+
+    var isRegularGem: Bool { itype == 12 && (299...348).contains(id) }
+    var isGalaxyStone: Bool { itype == 12 && (543...550).contains(id) }
+    var isHammer: Bool { itype == 13 && (id == 349 || id == 469) }
+    var isLuckStone: Bool { itype == 14 && (350...352).contains(id) }
+    var isInsurance: Bool { itype == 15 && id == 353 }
+    var isSocketableEquipment: Bool { (0...5).contains(itype) && partId >= 0 }
+
+    /// Ngọc thường: (statIdx: 0=HP, 1=Phòng thủ, 2=Tấn công, 3=May mắn, 4=Đồng đội, pct)
+    func regularGemBonus() -> (statIndex: Int, pct: Int)? {
+        guard isRegularGem else { return nil }
+        let pct = max(1, min(tier, 10))
+        if name.contains("Hồng ngọc") { return (0, pct) }
+        if name.contains("Lam ngọc") { return (1, pct) }
+        if name.contains("Thạch anh") { return (2, pct) }
+        if name.contains("Hoàng ngọc") { return (3, pct) }
+        if name.contains("Lục bảo") { return (4, pct) }
+        return nil
+    }
+
+    /// Đá thiên hà lỗ 4: loại đồ cho phép + hiệu ứng %
+    func galaxyStoneAllowedTypes() -> Set<Int> {
+        switch id {
+        case 543, 547: return [5]       // Đá Lưu Tinh -> Vũ khí
+        case 544, 548: return [1, 2]    // Đá Phá Quân -> Quần, Áo
+        case 545, 549: return [0]       // Đá Huyết Nguyệt -> Tóc
+        case 546, 550: return [3, 4]    // Đá Phượng Hoàng -> Nón, Balo
+        default: return []
+        }
+    }
+
+    var galaxyStonePct: Int {
+        guard isGalaxyStone else { return 0 }
+        return id >= 547 ? 6 : 5
+    }
+
+    var luckStoneBonusPct: Int {
+        switch id {
+        case 350: return 20
+        case 351: return 30
+        case 352: return 40
+        default: return 0
+        }
+    }
 }
 
 struct ClassicRigBundle: Codable {
@@ -260,15 +353,81 @@ struct ArmySpriteLayer {
 
 // MARK: - Player Inventory & Live Equipment Store (Quân nhu + Hành trang chuẩn gốc)
 
+struct ItemSocketMeta: Codable, Equatable {
+    var holes: Int
+    var gemIds: [Int]
+
+    static let empty = ItemSocketMeta(holes: 0, gemIds: [])
+
+    var emptyHoleCount: Int {
+        max(0, holes - gemIds.count)
+    }
+}
+
+enum EquipmentRef: Equatable, Hashable {
+    case equipped(slot: Int)
+    case bag(entryId: UUID)
+}
+
+struct CharacterStatRow: Identifiable {
+    let id: Int
+    let name: String
+    let iconFilename: String
+    let baseValue: Int
+    let bonusFlat: Int
+    let bonusPct: Int
+    let totalValue: Int
+}
+
+struct CharacterCombatSummary {
+    let rankName: String
+    let rankIconId: Int
+    let rows: [CharacterStatRow]
+    let maxHP: Int
+    let damage: Int
+    let defReductionPct: Double
+    let defOverflow: Int
+    let luckPct: Double
+    let luckOverflow: Int
+    let reloadTime: Int
+    let bullets: Int
+    let movePx: Int
+    let reloadReducePct: Int
+    let piercePct: Int
+    let lifestealPct: Int
+    let regenPct: Int
+}
+
 struct BagItemEntry: Codable, Identifiable, Equatable {
     let id: UUID
     let itemId: Int
     var quantity: Int
+    var holes: Int
+    var socketedGemIds: [Int]
 
-    init(id: UUID = UUID(), itemId: Int, quantity: Int = 1) {
+    init(id: UUID = UUID(), itemId: Int, quantity: Int = 1, holes: Int = 0, socketedGemIds: [Int] = []) {
         self.id = id
         self.itemId = itemId
         self.quantity = quantity
+        self.holes = holes
+        self.socketedGemIds = socketedGemIds
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, itemId, quantity, holes, socketedGemIds
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try c.decode(UUID.self, forKey: .id)
+        self.itemId = try c.decode(Int.self, forKey: .itemId)
+        self.quantity = try c.decode(Int.self, forKey: .quantity)
+        self.holes = (try? c.decode(Int.self, forKey: .holes)) ?? 0
+        self.socketedGemIds = (try? c.decode([Int].self, forKey: .socketedGemIds)) ?? []
+    }
+
+    var socketMeta: ItemSocketMeta {
+        ItemSocketMeta(holes: holes, gemIds: socketedGemIds)
     }
 }
 
@@ -276,6 +435,7 @@ struct EquippedSlotDisplay: Identifiable {
     let id: Int       // 0: Tóc, 1: Quần, 2: Áo, 3: Nón, 4: Balo, 5: Súng, 6: Huy chương
     let label: String
     let item: ShopItemDef?
+    let socketMeta: ItemSocketMeta
 }
 
 struct PotentialStatSpec: Identifiable {
@@ -291,13 +451,14 @@ private struct InventorySaveSnapshot: Codable {
     let ngoc: Int
     let bagCapacity: Int
     let equippedByType: [String: Int]
+    let equippedMetaByType: [String: ItemSocketMeta]?
     let bagEntries: [BagItemEntry]
     let potentialPoints: Int?
     let allocatedPotential: [Int]?
 }
 
 final class PlayerInventoryStore: ObservableObject {
-    static let hiddenShopItemIds: Set<Int> = [295, 400, 401, 493, 504] // 5 súng biến hình 4x4 tạm ẩn chờ làm skin nguyên bộ
+    static let hiddenShopItemIds: Set<Int> = Set([295, 400, 401, 493, 504] + Array(324...348)) // Ẩn 5 súng biến hình 4x4 & Ngọc VI..X (chỉ ghép tại Tiến sĩ)
     static let defaultPotentialPoints: Int = 100
     static let potentialSpecs: [PotentialStatSpec] = [
         PotentialStatSpec(id: 0, name: "Sinh lực",  iconFilename: "stat_0.png", baseValue: 1000, stepPerPoint: 10),
@@ -312,6 +473,7 @@ final class PlayerInventoryStore: ObservableObject {
     @Published var ngoc: Int = 9_850
     @Published var bagCapacity: Int = 20 // Mặc định 20 ô hành trang tân thủ (mỗi Túi hành trang +5 ô, tối đa 200)
     @Published var equippedByType: [Int: Int] = [:] // itype (0..6) -> ShopItemDef.id
+    @Published var equippedMetaByType: [Int: ItemSocketMeta] = [:] // itype (0..5) -> lỗ & ngọc đã khảm
     @Published var bagEntries: [BagItemEntry] = []
     @Published var potentialPoints: Int = 100
     @Published var allocatedPotential: [Int] = [0, 0, 0, 0, 0, 0]
@@ -389,7 +551,8 @@ final class PlayerInventoryStore: ObservableObject {
         ]
         return specs.map { (itype, label) in
             let item = equippedByType[itype].flatMap { catalogById[$0] }
-            return EquippedSlotDisplay(id: itype, label: label, item: item)
+            let meta = equippedMetaByType[itype] ?? .empty
+            return EquippedSlotDisplay(id: itype, label: label, item: item, socketMeta: meta)
         }
     }
 
@@ -460,11 +623,18 @@ final class PlayerInventoryStore: ObservableObject {
         guard let bagIdx = bagEntries.firstIndex(where: { $0.id == entry.id }) else { return "" }
 
         let oldEquippedId = equippedByType[item.itype]
+        let oldEquippedMeta = equippedMetaByType[item.itype] ?? .empty
+        let incomingMeta = bagEntries[bagIdx].socketMeta
+
         equippedByType[item.itype] = item.id
+        equippedMetaByType[item.itype] = incomingMeta
 
         bagEntries.remove(at: bagIdx)
-        if let oldId = oldEquippedId, oldId != item.id {
-            bagEntries.insert(BagItemEntry(itemId: oldId, quantity: 1), at: min(bagIdx, bagEntries.count))
+        if let oldId = oldEquippedId {
+            bagEntries.insert(
+                BagItemEntry(itemId: oldId, quantity: 1, holes: oldEquippedMeta.holes, socketedGemIds: oldEquippedMeta.gemIds),
+                at: min(bagIdx, bagEntries.count)
+            )
         }
 
         applyOverridesToLoadout()
@@ -483,8 +653,9 @@ final class PlayerInventoryStore: ObservableObject {
         guard bagEntries.count < bagCapacity else {
             return "Hành trang đã đầy, không thể tháo \(item.name)."
         }
+        let meta = equippedMetaByType.removeValue(forKey: 0) ?? .empty
         equippedByType.removeValue(forKey: 0)
-        bagEntries.insert(BagItemEntry(itemId: hairId, quantity: 1), at: 0)
+        bagEntries.insert(BagItemEntry(itemId: hairId, quantity: 1, holes: meta.holes, socketedGemIds: meta.gemIds), at: 0)
         applyOverridesToLoadout()
         saveState()
         return "Đã tháo \(item.name)!"
@@ -496,8 +667,9 @@ final class PlayerInventoryStore: ObservableObject {
         guard bagEntries.count < bagCapacity else {
             return "Hành trang đã đầy, không thể tháo \(item.name)."
         }
+        let meta = equippedMetaByType.removeValue(forKey: 4) ?? .empty
         equippedByType.removeValue(forKey: 4)
-        bagEntries.insert(BagItemEntry(itemId: bagId, quantity: 1), at: 0)
+        bagEntries.insert(BagItemEntry(itemId: bagId, quantity: 1, holes: meta.holes, socketedGemIds: meta.gemIds), at: 0)
         applyOverridesToLoadout()
         saveState()
         return "Đã tháo \(item.name)!"
@@ -625,6 +797,375 @@ final class PlayerInventoryStore: ObservableObject {
         return "Đã phá hủy \(item.name)!"
     }
 
+    // MARK: - Tổng Hợp Chỉ Số Nhân Vật (Chuẩn $hsr::$cgo: Gốc + Trang bị + Ngọc + Đá thiên hà)
+
+    func computedCombatSummary() -> CharacterCombatSummary {
+        // Thứ tự hiển thị $hsr::$cgo: 0=Sinh lực, 1=Tấn công, 2=Phòng thủ, 3=May mắn, 4=Đồng đội, 5=Tốc độ
+        // Lưu ý potentialSpecs order: 0=Sinh lực, 1=Phòng thủ, 2=Tấn công, 3=May mắn, 4=Đồng đội, 5=Tốc độ
+        var flatBonus = [0, 0, 0, 0, 0, 0] // indexed by potentialSpecs (0=HP,1=Def,2=Atk,3=Luck,4=Team,5=Speed)
+        var pctBonus = [0, 0, 0, 0, 0, 0]
+        var weaponReload = 280
+        var weaponBullets = 1
+        var reloadReducePct = 0
+        var piercePct = 0
+        var lifestealPct = 0
+        var regenPct = 0
+
+        for slot in 0...5 {
+            guard let itemId = equippedByType[slot], let def = catalogById[itemId] else { continue }
+            let fb = def.flatStatBonuses()
+            flatBonus[0] += fb.hp
+            flatBonus[1] += fb.def
+            flatBonus[2] += fb.atk
+            flatBonus[3] += fb.luck
+            flatBonus[4] += fb.team
+            flatBonus[5] += fb.speed
+            if slot == 5 && fb.reload > 0 {
+                weaponReload = fb.reload
+                weaponBullets = max(1, fb.bullets)
+            }
+
+            let meta = equippedMetaByType[slot] ?? .empty
+            for gid in meta.gemIds {
+                guard let gdef = catalogById[gid] else { continue }
+                if let rb = gdef.regularGemBonus() {
+                    pctBonus[rb.statIndex] += rb.pct
+                } else if gdef.isGalaxyStone {
+                    let p = gdef.galaxyStonePct
+                    if gdef.name.contains("Lưu Tinh") { reloadReducePct += p }
+                    else if gdef.name.contains("Phá Quân") { piercePct += p }
+                    else if gdef.name.contains("Huyết Nguyệt") { lifestealPct += p }
+                    else if gdef.name.contains("Phượng Hoàng") { regenPct += p }
+                }
+            }
+        }
+
+        // Bảng hiển thị 6 dòng theo đúng thứ tự Thông tin cá nhân: HP, Tấn công, Phòng thủ, May mắn, Đồng đội, Tốc độ
+        let displayOrder = [0, 2, 1, 3, 4, 5]
+        var rows: [CharacterStatRow] = []
+        var totalsByPotentialIdx = [0, 0, 0, 0, 0, 0]
+
+        for pIdx in displayOrder {
+            let spec = Self.potentialSpecs[pIdx]
+            let baseVal = potentialStatValue(at: pIdx)
+            let bFlat = flatBonus[pIdx]
+            let bPct = pctBonus[pIdx]
+            let rawSum = baseVal + bFlat
+            let totalVal = Int((Double(rawSum) * (1.0 + Double(bPct) / 100.0)).rounded())
+            totalsByPotentialIdx[pIdx] = totalVal
+            rows.append(
+                CharacterStatRow(
+                    id: pIdx,
+                    name: spec.name,
+                    iconFilename: spec.iconFilename,
+                    baseValue: baseVal,
+                    bonusFlat: bFlat,
+                    bonusPct: bPct,
+                    totalValue: totalVal
+                )
+            )
+        }
+
+        let totalHP = totalsByPotentialIdx[0]
+        let totalDef = totalsByPotentialIdx[1]
+        let totalAtk = totalsByPotentialIdx[2]
+        let totalLuck = totalsByPotentialIdx[3]
+        let totalSpeed = totalsByPotentialIdx[5]
+
+        // Công thức chuẩn $hsr::$cgo: Phòng thủ 500 = 50% max; May mắn 750 = 75% max
+        let defReductionPct = min(50.0, Double(totalDef) * 0.1)
+        let defOverflow = max(0, totalDef - 500)
+        let luckPct = min(75.0, Double(totalLuck) * 0.1)
+        let luckOverflow = max(0, totalLuck - 750)
+        let finalReload = max(100, Int((Double(weaponReload) * (1.0 - Double(reloadReducePct) / 100.0)).rounded()))
+        let movePx = 60 + totalSpeed * 2
+
+        return CharacterCombatSummary(
+            rankName: "Tân binh",
+            rankIconId: 1300,
+            rows: rows,
+            maxHP: totalHP,
+            damage: totalAtk,
+            defReductionPct: defReductionPct,
+            defOverflow: defOverflow,
+            luckPct: luckPct,
+            luckOverflow: luckOverflow,
+            reloadTime: finalReload,
+            bullets: weaponBullets,
+            movePx: movePx,
+            reloadReducePct: reloadReducePct,
+            piercePct: piercePct,
+            lifestealPct: lifestealPct,
+            regenPct: regenPct
+        )
+    }
+
+    // MARK: - NPC Tiến Sĩ (Đục lỗ · Đính ngọc · Nhập ngọc · Tháo ngọc / Hủy lỗ)
+
+    func itemDef(for target: EquipmentRef) -> ShopItemDef? {
+        switch target {
+        case .equipped(let slot):
+            guard let id = equippedByType[slot] else { return nil }
+            return catalogById[id]
+        case .bag(let entryId):
+            guard let entry = bagEntries.first(where: { $0.id == entryId }) else { return nil }
+            return catalogById[entry.itemId]
+        }
+    }
+
+    func socketMeta(for target: EquipmentRef) -> ItemSocketMeta {
+        switch target {
+        case .equipped(let slot):
+            return equippedMetaByType[slot] ?? .empty
+        case .bag(let entryId):
+            guard let entry = bagEntries.first(where: { $0.id == entryId }) else { return .empty }
+            return entry.socketMeta
+        }
+    }
+
+    private func setSocketMeta(_ meta: ItemSocketMeta, for target: EquipmentRef) {
+        switch target {
+        case .equipped(let slot):
+            equippedMetaByType[slot] = meta
+        case .bag(let entryId):
+            if let idx = bagEntries.firstIndex(where: { $0.id == entryId }) {
+                bagEntries[idx].holes = meta.holes
+                bagEntries[idx].socketedGemIds = meta.gemIds
+            }
+        }
+    }
+
+    private func consumeBagEntry(id: UUID, amount: Int = 1) -> Bool {
+        guard let idx = bagEntries.firstIndex(where: { $0.id == id }),
+              bagEntries[idx].quantity >= amount else { return false }
+        if bagEntries[idx].quantity > amount {
+            bagEntries[idx].quantity -= amount
+        } else {
+            bagEntries.remove(at: idx)
+        }
+        return true
+    }
+
+    private func addStackableToBag(itemId: Int, quantity: Int) -> Bool {
+        if let idx = bagEntries.firstIndex(where: { $0.itemId == itemId }) {
+            bagEntries[idx].quantity += quantity
+            return true
+        }
+        guard bagEntries.count < bagCapacity else { return false }
+        bagEntries.append(BagItemEntry(itemId: itemId, quantity: quantity))
+        return true
+    }
+
+    func punchHoleRate(currentHoles: Int) -> Int {
+        switch currentHoles {
+        case 0: return 90
+        case 1: return 65
+        case 2: return 40
+        case 3: return 30
+        default: return 0
+        }
+    }
+
+    func requiredHammerId(forCurrentHoles holes: Int) -> Int {
+        holes >= 3 ? 469 : 349 // Lỗ 1-3: Búa chuyên dụng (349); Lỗ 4: Búa hợp kim (469)
+    }
+
+    func punchHole(target: EquipmentRef, hammerEntryId: UUID) -> (ok: Bool, message: String) {
+        guard let equipDef = itemDef(for: target), equipDef.isSocketableEquipment else {
+            return (false, "Chọn trang bị hoặc vũ khí hợp lệ để đục lỗ.")
+        }
+        var meta = socketMeta(for: target)
+        guard meta.holes < 4 else {
+            return (false, "\(equipDef.name) đã có tối đa 4 lỗ.")
+        }
+        guard let hEntry = bagEntries.first(where: { $0.id == hammerEntryId }),
+              let hammerDef = catalogById[hEntry.itemId], hammerDef.isHammer else {
+            return (false, "Hãy bỏ búa vào ô thứ 2.")
+        }
+        let reqId = requiredHammerId(forCurrentHoles: meta.holes)
+        if hammerDef.id != reqId {
+            let needName = (reqId == 469) ? "Búa hợp kim (cho lỗ thứ 4)" : "Búa chuyên dụng (cho lỗ 1-3)"
+            return (false, "Lỗ thứ \(meta.holes + 1) cần \(needName).")
+        }
+
+        let rate = punchHoleRate(currentHoles: meta.holes)
+        _ = consumeBagEntry(id: hammerEntryId, amount: 1) // Thất bại cũng mất búa chuẩn gốc
+
+        let roll = Int.random(in: 1...100)
+        if roll <= rate {
+            meta.holes += 1
+            setSocketMeta(meta, for: target)
+            saveState()
+            return (true, "Đục lỗ thành công! \(equipDef.name) hiện có \(meta.holes)/4 lỗ.")
+        } else {
+            saveState()
+            return (false, "Đục lỗ thất bại (tỉ lệ \(rate)%) — đã tiêu hao 1 \(hammerDef.name).")
+        }
+    }
+
+    func canSocket(gemItem: ShopItemDef, into target: EquipmentRef) -> (ok: Bool, reason: String) {
+        guard let equipDef = itemDef(for: target), equipDef.isSocketableEquipment else {
+            return (false, "Trang bị không hợp lệ.")
+        }
+        let meta = socketMeta(for: target)
+        guard meta.emptyHoleCount > 0 else {
+            return (false, "\(equipDef.name) chưa có lỗ trống (sang tab Đục lỗ trước).")
+        }
+        let nextHoleIdx = meta.gemIds.count + 1
+        if nextHoleIdx <= 3 {
+            guard gemItem.isRegularGem else {
+                return (false, "Lỗ 1-3 chỉ đính được ngọc thường (Hồng, Lam, Hoàng, Lục bảo, Thạch anh).")
+            }
+            return (true, "Đính vào lỗ \(nextHoleIdx)/\(meta.holes) · Thành công 100%.")
+        } else {
+            guard gemItem.isGalaxyStone else {
+                return (false, "Lỗ thứ 4 chỉ đính được Đá thiên hà.")
+            }
+            let allowed = gemItem.galaxyStoneAllowedTypes()
+            guard allowed.contains(equipDef.itype) else {
+                return (false, "\(gemItem.name) không hợp lớp đồ của \(equipDef.name).")
+            }
+            return (true, "Đính vào lỗ 4/4 · Thành công 100%.")
+        }
+    }
+
+    func socketGem(target: EquipmentRef, gemEntryId: UUID) -> (ok: Bool, message: String) {
+        guard let gEntry = bagEntries.first(where: { $0.id == gemEntryId }),
+              let gemDef = catalogById[gEntry.itemId] else {
+            return (false, "Hãy chọn viên ngọc muốn đính.")
+        }
+        let check = canSocket(gemItem: gemDef, into: target)
+        guard check.ok else { return (false, check.reason) }
+        guard let equipDef = itemDef(for: target) else { return (false, "Trang bị không tồn tại.") }
+
+        var meta = socketMeta(for: target)
+        guard consumeBagEntry(id: gemEntryId, amount: 1) else {
+            return (false, "Không đủ ngọc trong hành trang.")
+        }
+        meta.gemIds.append(gemDef.id)
+        setSocketMeta(meta, for: target)
+        saveState()
+        return (true, "Đã đính \(gemDef.name) vào \(equipDef.name)!")
+    }
+
+    func mergeGemInfo(gemItem: ShopItemDef, luckStoneItemId: Int?) -> (nextItem: ShopItemDef?, baseRate: Int, finalRate: Int) {
+        let nextId: Int?
+        let baseRate: Int
+        if gemItem.isRegularGem && gemItem.tier < 10 {
+            nextId = gemItem.id + 5
+            switch gemItem.tier {
+            case 1: baseRate = 85
+            case 2: baseRate = 70
+            case 3: baseRate = 55
+            case 4: baseRate = 40
+            case 5: baseRate = 30
+            case 6: baseRate = 22
+            case 7: baseRate = 16
+            case 8: baseRate = 12
+            default: baseRate = 8
+            }
+        } else if (543...546).contains(gemItem.id) {
+            nextId = gemItem.id + 4 // Đá thiên hà V -> VI
+            baseRate = 35
+        } else {
+            return (nil, 0, 0)
+        }
+        let nextDef = nextId.flatMap { catalogById[$0] }
+        let luckBonus = luckStoneItemId.flatMap { catalogById[$0]?.luckStoneBonusPct } ?? 0
+        let finalRate = min(100, baseRate + luckBonus)
+        return (nextDef, baseRate, finalRate)
+    }
+
+    func mergeGems(gemEntryId: UUID, luckStoneEntryId: UUID?, insuranceEntryId: UUID?) -> (ok: Bool, message: String) {
+        guard let gEntry = bagEntries.first(where: { $0.id == gemEntryId }),
+              let gemDef = catalogById[gEntry.itemId] else {
+            return (false, "Chọn ngọc hoặc Đá thiên hà muốn ghép (cần ít nhất 5 viên).")
+        }
+        guard gEntry.quantity >= 5 else {
+            return (false, "Cần ít nhất 5 viên \(gemDef.name) để ghép (hiện có \(gEntry.quantity)).")
+        }
+        let luckId = luckStoneEntryId.flatMap { lid in bagEntries.first(where: { $0.id == lid })?.itemId }
+        let info = mergeGemInfo(gemItem: gemDef, luckStoneItemId: luckId)
+        guard let nextDef = info.nextItem else {
+            return (false, "\(gemDef.name) đã đạt cấp tối đa, không ghép tiếp được.")
+        }
+
+        // Kiểm tra còn chỗ cho viên ngọc cấp mới nếu chưa có sẵn trong hành trang
+        let hasResultStack = bagEntries.contains(where: { $0.itemId == nextDef.id })
+        let willFreeSourceSlot = (gEntry.quantity == 5)
+        if !hasResultStack && !willFreeSourceSlot && bagEntries.count >= bagCapacity {
+            return (false, "Hành trang cần ít nhất 1 ô trống cho \(nextDef.name).")
+        }
+
+        // Tiêu hao Đá may mắn & Bảo hiểm (nếu có bỏ vào)
+        if let lid = luckStoneEntryId {
+            _ = consumeBagEntry(id: lid, amount: 1)
+        }
+        var hasInsurance = false
+        if let iid = insuranceEntryId {
+            hasInsurance = consumeBagEntry(id: iid, amount: 1)
+        }
+
+        let roll = Int.random(in: 1...100)
+        if roll <= info.finalRate {
+            _ = consumeBagEntry(id: gemEntryId, amount: 5)
+            _ = addStackableToBag(itemId: nextDef.id, quantity: 1)
+            saveState()
+            return (true, "Ghép thành công! Nhận 1 \(nextDef.name) (tỉ lệ \(info.finalRate)%).")
+        } else {
+            if hasInsurance {
+                saveState()
+                return (false, "Ghép thất bại (tỉ lệ \(info.finalRate)%) — Bảo hiểm đã giữ lại ngọc!")
+            } else {
+                _ = consumeBagEntry(id: gemEntryId, amount: 1) // Chuẩn gốc $hsr::$KZL: thất bại mất 1 viên
+                saveState()
+                return (false, "Ghép thất bại (tỉ lệ \(info.finalRate)%) — mất 1 viên \(gemDef.name).")
+            }
+        }
+    }
+
+    func removeGems(target: EquipmentRef) -> (ok: Bool, message: String) {
+        guard let equipDef = itemDef(for: target) else {
+            return (false, "Chọn trang bị đã đính ngọc để tháo.")
+        }
+        var meta = socketMeta(for: target)
+        guard !meta.gemIds.isEmpty else {
+            return (false, "\(equipDef.name) chưa đính ngọc nào.")
+        }
+        // Đếm số ô trống mới cần thiết cho các loại ngọc chưa có sẵn trong hành trang
+        let uniqueNewTypes = Set(meta.gemIds).filter { gid in
+            !bagEntries.contains(where: { $0.itemId == gid })
+        }
+        guard bagEntries.count + uniqueNewTypes.count <= bagCapacity else {
+            return (false, "Hành trang cần thêm \(uniqueNewTypes.count) ô trống để chứa ngọc tháo ra.")
+        }
+        let removedCount = meta.gemIds.count
+        for gid in meta.gemIds {
+            _ = addStackableToBag(itemId: gid, quantity: 1)
+        }
+        meta.gemIds = []
+        setSocketMeta(meta, for: target)
+        saveState()
+        return (true, "Tháo ngọc thành công! Đã trả \(removedCount) viên ngọc về hành trang.")
+    }
+
+    func clearEmptyHoles(target: EquipmentRef) -> (ok: Bool, message: String) {
+        guard let equipDef = itemDef(for: target) else {
+            return (false, "Chọn trang bị cần hủy lỗ.")
+        }
+        var meta = socketMeta(for: target)
+        guard meta.holes > 0 else {
+            return (false, "\(equipDef.name) chưa có lỗ nào.")
+        }
+        guard meta.gemIds.isEmpty else {
+            return (false, "Cần tháo hết ngọc trước khi hủy lỗ.")
+        }
+        meta.holes = 0
+        setSocketMeta(meta, for: target)
+        saveState()
+        return (true, "Đã hủy toàn bộ lỗ trống của \(equipDef.name)!")
+    }
+
     private func applyOverridesToLoadout() {
         var next = loadout
         if let id = equippedByType[0], let it = catalogById[id], it.partId >= 0 {
@@ -651,11 +1192,14 @@ final class PlayerInventoryStore: ObservableObject {
     private func saveState() {
         var strMap: [String: Int] = [:]
         for (k, v) in equippedByType { strMap[String(k)] = v }
+        var metaStrMap: [String: ItemSocketMeta] = [:]
+        for (k, v) in equippedMetaByType { metaStrMap[String(k)] = v }
         let snap = InventorySaveSnapshot(
             xu: xu,
             ngoc: ngoc,
             bagCapacity: bagCapacity,
             equippedByType: strMap,
+            equippedMetaByType: metaStrMap,
             bagEntries: bagEntries,
             potentialPoints: potentialPoints,
             allocatedPotential: allocatedPotential
@@ -680,6 +1224,15 @@ final class PlayerInventoryStore: ObservableObject {
             }
         }
         self.equippedByType = intMap
+        var metaIntMap: [Int: ItemSocketMeta] = [:]
+        if let savedMeta = snap.equippedMetaByType {
+            for (k, v) in savedMeta {
+                if let ik = Int(k) {
+                    metaIntMap[ik] = v
+                }
+            }
+        }
+        self.equippedMetaByType = metaIntMap
         self.bagEntries = snap.bagEntries.filter { catalogById[$0.itemId] != nil }
         if let savedPts = snap.potentialPoints {
             self.potentialPoints = max(0, savedPts)

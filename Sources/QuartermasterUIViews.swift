@@ -1,11 +1,39 @@
 import SwiftUI
 import UIKit
 
+enum DoctorWorkshopTab: String, CaseIterable, Equatable, Identifiable {
+    case ducLo = "duclo"
+    case dinhNgoc = "dinhngoc"
+    case nhapNgoc = "nhapngoc"
+    case thaoNgoc = "thaongoc"
+
+    var id: String { rawValue }
+
+    var tabLabel: String {
+        switch self {
+        case .ducLo: return "Đục lỗ"
+        case .dinhNgoc: return "Đính\nngọc"
+        case .nhapNgoc: return "Nhập\nngọc"
+        case .thaoNgoc: return "Tháo\nngọc"
+        }
+    }
+
+    var headerTitle: String {
+        switch self {
+        case .ducLo: return "ĐỤC LỖ VẬT PHẨM"
+        case .dinhNgoc: return "ĐÍNH NGỌC"
+        case .nhapNgoc: return "NHẬP NGỌC"
+        case .thaoNgoc: return "THÁO NGỌC"
+        }
+    }
+}
+
 enum QuartermasterShopMode: Equatable {
-    case quanDung   // Vật Phẩm + Ngọc
-    case quanTrang  // Súng + Tóc + Áo + Quần + Nón + Balo
-    case nangCap    // Cộng điểm Tiềm năng (6 chỉ số gốc)
-    case phaHuy     // Phá hủy vật phẩm trong Hành trang
+    case quanDung    // Vật Phẩm + Ngọc
+    case quanTrang   // Súng + Tóc + Áo + Quần + Nón + Balo
+    case tienSiShop  // Cửa hàng NPC Tiến sĩ (Búa, Đá may mắn, Bảo hiểm, Đá thiên hà)
+    case nangCap     // Cộng điểm Tiềm năng (6 chỉ số gốc)
+    case phaHuy      // Phá hủy vật phẩm trong Hành trang
 }
 
 // MARK: - Scroll Overscroll Preference Keys (iOS 16 compatible)
@@ -30,6 +58,7 @@ struct NPCDialogOverlay: View {
     let npc: ClassicLobbyNPCPlacement
     let scale: CGFloat
     let onOpenShop: (QuartermasterShopMode) -> Void
+    let onOpenDoctor: (DoctorWorkshopTab) -> Void
     let onExpandBag: () -> String
     let onDismiss: () -> Void
 
@@ -39,6 +68,9 @@ struct NPCDialogOverlay: View {
         if !dialogMessage.isEmpty { return dialogMessage }
         if npc.id == 0 {
             return "Đồng chí cần gì không?"
+        }
+        if npc.id == 4 {
+            return "Trang bị cần đục lỗ hay khảm ngọc gì không?"
         }
         return "Chào đồng chí! Chức năng của \(npc.name) đang chờ thiết lập."
     }
@@ -103,6 +135,27 @@ struct NPCDialogOverlay: View {
                         }
                         NPCMenuTileButton(title: "Phá hủy\nvật phẩm", scale: s) {
                             onOpenShop(.phaHuy)
+                        }
+                    }
+                } else if npc.id == 4 {
+                    HStack(spacing: 5.0 * s) {
+                        NPCMenuTileButton(title: "Cửa hàng", scale: s) {
+                            onOpenShop(.tienSiShop)
+                        }
+                        NPCMenuTileButton(title: "Đục lỗ", scale: s) {
+                            onOpenDoctor(.ducLo)
+                        }
+                        NPCMenuTileButton(title: "Đính ngọc", scale: s) {
+                            onOpenDoctor(.dinhNgoc)
+                        }
+                        NPCMenuTileButton(title: "Nhập ngọc", scale: s) {
+                            onOpenDoctor(.nhapNgoc)
+                        }
+                        NPCMenuTileButton(title: "Tháo ngọc", scale: s) {
+                            onOpenDoctor(.thaoNgoc)
+                        }
+                        NPCMenuTileButton(title: "Ghép Găng\nvô cực", scale: s) {
+                            dialogMessage = "Chức năng Ghép Găng vô cực sẽ mở ở bản tiếp theo!"
                         }
                     }
                 } else {
@@ -360,7 +413,14 @@ struct QuartermasterDualShopView: View {
         self.mode = mode
         self.inventory = inventory
         self.onClose = onClose
-        _selectedTabKey = State(initialValue: mode == .quanTrang ? "sung" : "vatpham")
+        let initKey: String
+        switch mode {
+        case .quanTrang: initKey = "sung"
+        case .tienSiShop: initKey = "tiensi"
+        case .phaHuy: initKey = "phahuy"
+        default: initKey = "vatpham"
+        }
+        _selectedTabKey = State(initialValue: initKey)
     }
 
     private var tabs: [(key: String, label: String)] {
@@ -379,6 +439,10 @@ struct QuartermasterDualShopView: View {
                 ("non", "Nón"),
                 ("balo", "Balo")
             ]
+        case .tienSiShop:
+            return [
+                ("tiensi", "Tiến sĩ")
+            ]
         case .nangCap:
             return []
         case .phaHuy:
@@ -391,6 +455,12 @@ struct QuartermasterDualShopView: View {
     private var allItemsInCurrentTab: [ShopItemDef] {
         guard mode != .phaHuy && mode != .nangCap else { return [] }
         let all = Army3AssetStore.shared.data?.shopCatalog ?? []
+        if mode == .tienSiShop {
+            // Cửa hàng NPC Tiến sĩ: Búa chuyên dụng, Búa hợp kim, Đá may mắn 20/30/40%, Bảo hiểm, Đá thiên hà V-VI
+            return all.filter {
+                $0.isHammer || $0.isLuckStone || $0.isInsurance || $0.isGalaxyStone
+            }
+        }
         return all.filter {
             $0.category == selectedTabKey && !PlayerInventoryStore.hiddenShopItemIds.contains($0.id)
         }
@@ -871,6 +941,7 @@ struct QuartermasterDualShopView: View {
                             bagRow(
                                 item: item,
                                 quantity: nil,
+                                socketMeta: slot.socketMeta,
                                 isEquipped: true,
                                 isSelected: isExp,
                                 scale: s
@@ -898,6 +969,7 @@ struct QuartermasterDualShopView: View {
                             bagRow(
                                 item: item,
                                 quantity: entry.quantity > 1 ? entry.quantity : nil,
+                                socketMeta: entry.socketMeta,
                                 isEquipped: false,
                                 isSelected: isExp,
                                 scale: s
@@ -947,6 +1019,9 @@ struct QuartermasterDualShopView: View {
                     Text("Cấp độ yêu cầu: \(item.requiredLevel)")
                         .font(.system(size: 8.2 * s, weight: .regular))
                         .foregroundColor(Color(red: 0.86, green: 0.92, blue: 0.97))
+                    if slot.socketMeta.holes > 0 {
+                        socketSummaryBadge(meta: slot.socketMeta, scale: s)
+                    }
                 }
                 Spacer(minLength: 0.0)
             }
@@ -1006,6 +1081,9 @@ struct QuartermasterDualShopView: View {
                     Text("Cấp độ yêu cầu: \(item.requiredLevel)")
                         .font(.system(size: 8.2 * s, weight: .regular))
                         .foregroundColor(Color(red: 0.86, green: 0.92, blue: 0.97))
+                    if entry.holes > 0 {
+                        socketSummaryBadge(meta: entry.socketMeta, scale: s)
+                    }
                 }
                 Spacer(minLength: 0.0)
             }
@@ -1084,9 +1162,26 @@ struct QuartermasterDualShopView: View {
     }
 
     @ViewBuilder
+    private func socketSummaryBadge(meta: ItemSocketMeta, scale s: CGFloat) -> some View {
+        let names = meta.gemIds.compactMap { inventory.itemDef(forId: $0)?.name }
+        VStack(alignment: .leading, spacing: 1.5 * s) {
+            Text("Lỗ khảm: \(meta.gemIds.count)/\(meta.holes)")
+                .font(.system(size: 8.2 * s, weight: .semibold))
+                .foregroundColor(Color(red: 0.56, green: 0.95, blue: 1.0))
+            if !names.isEmpty {
+                Text(names.joined(separator: " · "))
+                    .font(.system(size: 7.8 * s, weight: .medium))
+                    .foregroundColor(Color(red: 1.0, green: 0.92, blue: 0.45))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    @ViewBuilder
     private func bagRow(
         item: ShopItemDef,
         quantity: Int?,
+        socketMeta: ItemSocketMeta,
         isEquipped: Bool,
         isSelected: Bool,
         scale s: CGFloat
@@ -1116,7 +1211,12 @@ struct QuartermasterDualShopView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
 
-                Spacer(minLength: 6.0 * s)
+                Spacer(minLength: 4.0 * s)
+
+                if socketMeta.holes > 0 {
+                    SocketPipsRow(meta: socketMeta, scale: s)
+                        .padding(.trailing, isEquipped ? 7.0 * s : 2.0 * s)
+                }
             }
             .padding(.horizontal, 5.5 * s)
             .frame(height: 26.5 * s)
