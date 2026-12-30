@@ -2,10 +2,10 @@ import SwiftUI
 
 enum ArmyScreenRoute: Equatable {
     case characterSelect
-    case classicLobby(playerName: String, loadout: ArmyClassicLoadout)
+    case cityLobby(playerName: String, loadout: ArmyClassicLoadout)
 }
 
-struct GameFullScreenView: View {
+struct RootGameView: View {
     @State private var route: ArmyScreenRoute = .characterSelect
 
     var body: some View {
@@ -16,14 +16,14 @@ struct GameFullScreenView: View {
             switch route {
             case .characterSelect:
                 GeometryReader { proxy in
-                    let s = max(proxy.size.height / ClassicLobbyEngine.virtualHeight, 0.01)
+                    let s = max(proxy.size.height / CityLobbyEngine.virtualHeight, 0.01)
                     ZStack {
-                        ArmyOriginalCityBgView(scrollX: 0.0, worldScale: s)
+                        ArmyClassicBaseBgView(scrollX: 0.0, worldScale: s)
                             .ignoresSafeArea(.all)
 
-                        CharacterSelectOverlay { enteredName, chosenLoadout in
+                        CharacterSelectView { enteredName, chosenLoadout in
                             withAnimation(.easeInOut(duration: 0.22)) {
-                                route = .classicLobby(playerName: enteredName, loadout: chosenLoadout)
+                                route = .cityLobby(playerName: enteredName, loadout: chosenLoadout)
                             }
                         }
                         .ignoresSafeArea(.all)
@@ -32,8 +32,8 @@ struct GameFullScreenView: View {
                 .ignoresSafeArea(.all)
                 .transition(.opacity)
 
-            case .classicLobby(let playerName, let loadout):
-                ClassicLobbyView(playerName: playerName, loadout: loadout) {
+            case .cityLobby(let playerName, let loadout):
+                CityLobbyView(playerName: playerName, loadout: loadout) {
                     withAnimation(.easeInOut(duration: 0.22)) {
                         route = .characterSelect
                     }

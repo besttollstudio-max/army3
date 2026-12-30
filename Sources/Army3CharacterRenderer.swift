@@ -1,12 +1,12 @@
 import SwiftUI
 import UIKit
 
-/// Bộ vẽ nhân vật Mobi Army 3 chuẩn 100% công thức tọa độ gốc ($ias::$Tvd + dataPart + dataImage × 4).
+/// Bộ vẽ nhân vật Mobi Army 3 chuẩn 100% tọa độ gốc ($ias::$Tvd + dataPart + dataImage × 4 + bóng gốc bong.png).
 enum ArmyCharacterRenderer {
     static let previewCanvasW: CGFloat = 212.0
     static let previewCanvasH: CGFloat = 208.0
-    static let previewAnchorX: CGFloat = 86.0
-    static let previewAnchorY: CGFloat = 196.0
+    static let previewAnchorX: CGFloat = 88.0
+    static let previewAnchorY: CGFloat = 194.0
 
     static func draw(
         in context: inout GraphicsContext,
@@ -19,34 +19,26 @@ enum ArmyCharacterRenderer {
         facingRight: Bool,
         showGroundShadow: Bool = true
     ) {
-        let layers = ArmyClassicAssetStore.shared.resolveLayers(cf: cf, loadout: loadout)
+        let store = Army3AssetStore.shared
+        let layers = store.resolveLayers(cf: cf, loadout: loadout)
         guard !layers.isEmpty else { return }
 
+        // Bóng chân nguyên bản từ x4/gui2/bong.png (92×28)
         if showGroundShadow {
-            let shadowRx: CGFloat = 42.0 * scale
-            let shadowRy: CGFloat = 10.5 * scale
-            let shadowCx = footX
-            let shadowCy = groundY + 1.0 * scale
-            let shadowRect = CGRect(
-                x: shadowCx - shadowRx,
-                y: shadowCy - shadowRy,
-                width: shadowRx * 2.0,
-                height: shadowRy * 2.0
-            )
-            let grad = Gradient(stops: [
-                .init(color: Color.black.opacity(0.42), location: 0.0),
-                .init(color: Color.black.opacity(0.24), location: 0.62),
-                .init(color: Color.clear, location: 1.0)
-            ])
-            context.fill(
-                Path(ellipseIn: shadowRect),
-                with: .radialGradient(
-                    grad,
-                    center: CGPoint(x: shadowCx, y: shadowCy),
-                    startRadius: 1.0,
-                    endRadius: max(2.0, shadowRx)
+            if let shadowImg = store.uiImage(named: "bong.png") {
+                let sw = shadowImg.size.width * scale * 0.96
+                let sh = shadowImg.size.height * scale * 0.96
+                let rect = CGRect(
+                    x: footX - sw * 0.5,
+                    y: groundY - sh * 0.42,
+                    width: sw,
+                    height: sh
                 )
-            )
+                context.draw(context.resolve(Image(uiImage: shadowImg)), in: rect)
+            } else {
+                let shadowRect = CGRect(x: footX - 38.0 * scale, y: groundY - 9.0 * scale, width: 76.0 * scale, height: 18.0 * scale)
+                context.fill(Path(ellipseIn: shadowRect), with: .color(Color.black.opacity(0.35)))
+            }
         }
 
         context.drawLayer { layer in
@@ -67,7 +59,7 @@ enum ArmyCharacterRenderer {
     }
 }
 
-/// Khung xem trước nhân vật 30-frame gốc trong ô xanh biển của màn Chọn Nhân Vật.
+/// Khung xem trước nhân vật 30-frame gốc đặt trực tiếp trên khung xanh của màn Chọn Nhân Vật.
 struct ArmyCharacterPreviewView: View {
     let loadout: ArmyClassicLoadout
     var facingRight: Bool = true
@@ -83,7 +75,7 @@ struct ArmyCharacterPreviewView: View {
             Canvas { context, size in
                 let rigW = ArmyCharacterRenderer.previewCanvasW
                 let rigH = ArmyCharacterRenderer.previewCanvasH
-                let fitScale = min(size.width / rigW, size.height / rigH) * 0.96
+                let fitScale = min(size.width / rigW, size.height / rigH) * 0.98
                 let originX = (size.width - rigW * fitScale) * 0.5
                 let originY = (size.height - rigH * fitScale) * 0.5
 

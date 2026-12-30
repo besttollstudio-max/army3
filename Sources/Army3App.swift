@@ -11,12 +11,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 }
 
 @main
-struct ArmyRebornApp: App {
+struct Army3App: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     var body: some Scene {
         WindowGroup {
-            GameFullScreenView()
+            RootGameView()
         }
     }
 }

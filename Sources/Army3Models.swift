@@ -2,7 +2,7 @@ import Foundation
 import UIKit
 import CoreGraphics
 
-// MARK: - 100% Original CreateCharScr + CMapRPG Data Models
+// MARK: - Authentic Mobi Army 3 Data Models (CreateCharScr + CMapRPG)
 
 struct ClassicHairOption: Codable, Identifiable, Equatable {
     let id: Int
@@ -51,7 +51,6 @@ struct ClassicLobbyMapData: Codable {
 
 struct ClassicPartDef: Codable {
     let type: Int
-    /// [iconId, p_dx_x1, p_dy_x1] từ dataPart gốc
     let pi: [[Int]]
 }
 
@@ -59,11 +58,8 @@ struct ClassicRigBundle: Codable {
     let version: String
     let zoom: Int
     let baldHeadPartId: Int
-    /// CharInfo[30][7][3] trích nguyên bản từ GameLogic.dll ($ias::$Tvd)
     let charInfo: [[[Int]]]
-    /// dataImage[iconId] = [bigId, x1, y1, w1, h1]
     let images: [String: [Int]]
-    /// dataPart[partId] = { type, pi }
     let parts: [String: ClassicPartDef]
     let hairs: [ClassicHairOption]
     let outfits: [ClassicOutfitOption]
@@ -71,17 +67,46 @@ struct ClassicRigBundle: Codable {
     let lobbyMap: ClassicLobbyMapData
 }
 
-// MARK: - Classic Starter Character Loadout (5 Tóc · 5 Đồ Tân Thủ · 3 Súng Tân Thủ)
+enum LobbyThemeKind: String, CaseIterable, Equatable {
+    case city = "Thành Phố"
+    case base = "Căn Cứ"
+}
+
+enum LobbyTimeOfDay: Int, CaseIterable, Equatable {
+    case day = 0
+    case sunset = 1
+    case night = 2
+
+    var label: String {
+        switch self {
+        case .day: return "Ngày"
+        case .sunset: return "Chiều"
+        case .night: return "Đêm"
+        }
+    }
+
+    var suffix: String {
+        switch self {
+        case .day: return ""
+        case .sunset: return "_s"
+        case .night: return "_n"
+        }
+    }
+
+    var next: LobbyTimeOfDay {
+        LobbyTimeOfDay(rawValue: (rawValue + 1) % 3) ?? .day
+    }
+}
 
 struct ArmyClassicLoadout: Equatable {
-    var hairIndex: Int   // 0..4: Tóc xanh, Tóc đen, Tóc cam, Tóc lá cây, Tóc xanh dạ
-    var outfitIndex: Int // 0..4: SWAT, SAS, SEAL, DELTA, CYBER
-    var weaponIndex: Int // 0..2: AT, K98, MG42
+    var hairIndex: Int
+    var outfitIndex: Int
+    var weaponIndex: Int
 
     static let defaultStarter = ArmyClassicLoadout(
-        hairIndex: 3,    // Tóc lá cây (partId 16)
-        outfitIndex: 0,  // SWAT (body 8, leg 7, bag 10)
-        weaponIndex: 0   // AT (partId 57)
+        hairIndex: 3,    // Tóc lá cây
+        outfitIndex: 0,  // SWAT
+        weaponIndex: 0   // AT
     )
 
     func resolvedParts(using data: ClassicRigBundle) -> (hair: Int, body: Int, leg: Int, bag: Int, gun: Int) {
@@ -91,7 +116,6 @@ struct ArmyClassicLoadout: Equatable {
         return (h.partId, o.body, o.leg, o.bag, w.partId)
     }
 
-    /// Công thức chỉ số nguyên bản 100% từ CreateCharScr ($kfj::$DDJ + $LQZ + $ZkN + $YDB)
     func computedStats(using data: ClassicRigBundle) -> ArmyClassicStats {
         let o = data.outfits[max(0, min(outfitIndex, data.outfits.count - 1))]
         let w = data.weapons[max(0, min(weaponIndex, data.weapons.count - 1))]
@@ -123,31 +147,38 @@ struct ArmySpriteLayer {
     let dy: CGFloat
 }
 
-// MARK: - Asset & Sheet Store (Big0..Big4 + Map Sảnh Chính t1 + bgId=18 + Hiệu ứng gốc)
+// MARK: - Asset & Sheet Store (Packaged Binary Assets: pack_core.bin + pack_city.bin)
 
-final class ArmyClassicAssetStore {
-    static let shared = ArmyClassicAssetStore()
+final class Army3AssetStore {
+    static let shared = Army3AssetStore()
 
     let data: ClassicRigBundle?
+    private let packedAssets: [String: Data]
     private let bigSheets: [CGImage?]
     private var iconCache: [Int: UIImage] = [:]
+    private var uiImageCache: [String: UIImage] = [:]
     private var lobbyImageCache: [String: UIImage] = [:]
     private var fxFramesCache: [String: [UIImage]] = [:]
-    private var mapT1Tiles: [UIImage] = []
+    private var tileSheetCache: [String: [UIImage]] = [:]
     private let lock = NSLock()
 
     private init() {
         var loaded: ClassicRigBundle? = nil
-        if let url = Self.resourceURL(subpath: "GameData/army3_classic_data.json"),
+        if let url = Self.resourceURL(subpath: "GameData/army3_data.json"),
            let raw = try? Data(contentsOf: url) {
             loaded = try? JSONDecoder().decode(ClassicRigBundle.self, from: raw)
         }
         self.data = loaded
 
+        var index: [String: Data] = [:]
+        Self.loadPack(named: "pack_core.bin", into: &index)
+        Self.loadPack(named: "pack_city.bin", into: &index)
+        self.packedAssets = index
+
         var sheets: [CGImage?] = []
         for idx in 0..<5 {
-            if let url = Self.resourceURL(subpath: "GameData/sheets/Big\(idx).png"),
-               let ui = UIImage(contentsOfFile: url.path),
+            if let raw = index["sheets/Big\(idx).png"],
+               let ui = UIImage(data: raw),
                let cg = ui.cgImage {
                 sheets.append(cg)
             } else {
@@ -155,21 +186,42 @@ final class ArmyClassicAssetStore {
             }
         }
         self.bigSheets = sheets
+    }
 
-        // Cắt sẵn 9 ô gạch 96x96 từ map_t1.png gốc (96x864)
-        if let url = Self.resourceURL(subpath: "GameData/lobby/map_t1.png"),
-           let ui = UIImage(contentsOfFile: url.path),
-           let cg = ui.cgImage {
-            let tileSize = cg.width
-            let count = cg.height / max(1, tileSize)
-            var tiles: [UIImage] = []
-            for i in 0..<count {
-                let rect = CGRect(x: 0, y: i * tileSize, width: tileSize, height: tileSize)
-                if let sub = cg.cropping(to: rect) {
-                    tiles.append(UIImage(cgImage: sub, scale: 1.0, orientation: .up))
-                }
+    private static func readUInt32LE(_ data: Data, at offset: Int) -> UInt32 {
+        let b0 = UInt32(data[offset])
+        let b1 = UInt32(data[offset + 1]) << 8
+        let b2 = UInt32(data[offset + 2]) << 16
+        let b3 = UInt32(data[offset + 3]) << 24
+        return b0 | b1 | b2 | b3
+    }
+
+    private static func loadPack(named filename: String, into dict: inout [String: Data]) {
+        guard let url = Self.resourceURL(subpath: "GameData/\(filename)"),
+              let raw = try? Data(contentsOf: url),
+              raw.count >= 8 else {
+            return
+        }
+        // Check magic "A3PK"
+        guard raw[0] == 0x41, raw[1] == 0x33, raw[2] == 0x50, raw[3] == 0x4B else {
+            return
+        }
+        let count = Int(readUInt32LE(raw, at: 4))
+        var offset = 8
+        for _ in 0..<count {
+            guard offset + 4 <= raw.count else { break }
+            let nameLen = Int(readUInt32LE(raw, at: offset))
+            offset += 4
+            guard offset + nameLen + 4 <= raw.count else { break }
+            let nameData = raw.subdata(in: offset..<(offset + nameLen))
+            offset += nameLen
+            let dataLen = Int(readUInt32LE(raw, at: offset))
+            offset += 4
+            guard offset + dataLen <= raw.count else { break }
+            if let key = String(data: nameData, encoding: .utf8) {
+                dict[key] = raw.subdata(in: offset..<(offset + dataLen))
             }
-            self.mapT1Tiles = tiles
+            offset += dataLen
         }
     }
 
@@ -187,6 +239,25 @@ final class ArmyClassicAssetStore {
             ?? Bundle.main.url(forResource: name, withExtension: ext)
     }
 
+    func uiImage(named filename: String) -> UIImage? {
+        lock.lock()
+        if let cached = uiImageCache[filename] {
+            lock.unlock()
+            return cached
+        }
+        lock.unlock()
+
+        guard let raw = packedAssets["ui/\(filename)"],
+              let img = UIImage(data: raw) else {
+            return nil
+        }
+
+        lock.lock()
+        uiImageCache[filename] = img
+        lock.unlock()
+        return img
+    }
+
     func lobbyImage(named filename: String) -> UIImage? {
         lock.lock()
         if let cached = lobbyImageCache[filename] {
@@ -195,8 +266,8 @@ final class ArmyClassicAssetStore {
         }
         lock.unlock()
 
-        guard let url = Self.resourceURL(subpath: "GameData/lobby/\(filename)"),
-              let img = UIImage(contentsOfFile: url.path) else {
+        guard let raw = packedAssets["lobby/\(filename)"],
+              let img = UIImage(data: raw) else {
             return nil
         }
 
@@ -204,6 +275,36 @@ final class ArmyClassicAssetStore {
         lobbyImageCache[filename] = img
         lock.unlock()
         return img
+    }
+
+    func mapTiles(sheetName: String) -> [UIImage] {
+        lock.lock()
+        if let cached = tileSheetCache[sheetName] {
+            lock.unlock()
+            return cached
+        }
+        lock.unlock()
+
+        guard let ui = lobbyImage(named: sheetName),
+              let cg = ui.cgImage else {
+            return []
+        }
+
+        let tileSize = cg.width
+        let count = cg.height / max(1, tileSize)
+        var tiles: [UIImage] = []
+        tiles.reserveCapacity(count)
+        for i in 0..<count {
+            let rect = CGRect(x: 0, y: i * tileSize, width: tileSize, height: tileSize)
+            if let sub = cg.cropping(to: rect) {
+                tiles.append(UIImage(cgImage: sub, scale: 1.0, orientation: .up))
+            }
+        }
+
+        lock.lock()
+        tileSheetCache[sheetName] = tiles
+        lock.unlock()
+        return tiles
     }
 
     func effectFrames(named filename: String, count: Int) -> [UIImage] {
@@ -238,11 +339,6 @@ final class ArmyClassicAssetStore {
         fxFramesCache[key] = frames
         lock.unlock()
         return frames
-    }
-
-    func mapTile(index: Int) -> UIImage? {
-        guard index >= 0 && index < mapT1Tiles.count else { return nil }
-        return mapT1Tiles[index]
     }
 
     func spriteImage(forIconId iconId: Int) -> UIImage? {
@@ -283,8 +379,7 @@ final class ArmyClassicAssetStore {
         return img
     }
 
-    /// Giải lớp vẽ chuẩn 100% Z-Order & tọa độ gốc Mobi Army 3 ($ias::$RLY + $ias::$MWa):
-    /// S3 (Súng) -> S5 (Balo) -> S0 (Tóc) -> S1 (Quần) -> S2 (Áo/Tay).
+    /// Z-Order chuẩn 100% Mobi Army 3 ($ias::$RLY): S3 (Súng) -> S5 (Balo) -> S0 (Tóc) -> S1 (Quần) -> S2 (Áo/Tay)
     func resolveLayers(cf: Int, loadout: ArmyClassicLoadout) -> [ArmySpriteLayer] {
         guard let data = data, !data.charInfo.isEmpty else { return [] }
         let safeCf = max(0, min(cf, data.charInfo.count - 1))
@@ -334,7 +429,7 @@ final class ArmyClassicAssetStore {
     }
 }
 
-// MARK: - 30-Frame Authentic Preview Animation Sequencer (Idle -> Aim 7 Angles + Recoil -> Holster -> 5-Frame Run -> Unholster)
+// MARK: - Authentic 30-Frame Preview Animation Sequencer
 
 struct ArmyTimedFrame {
     let cf: Int
@@ -354,7 +449,6 @@ struct ArmyPreviewSequencer {
             }
         }
         addIdle(3)
-        // Quét 7 góc ngắm gốc: -45(17) -> -22(16) -> 0(11) -> +22(12) -> +45(13) -> +68(14) -> +90(15)
         for cf in [17, 16, 11, 12, 13, 14, 15] {
             seq.append(ArmyTimedFrame(cf: cf, durationSec: 0.055))
         }
@@ -365,7 +459,6 @@ struct ArmyPreviewSequencer {
         seq.append(ArmyTimedFrame(cf: 11, durationSec: 0.055))
         seq.append(ArmyTimedFrame(cf: 23, durationSec: 0.070))
         addIdle(3)
-        // Cất súng -> Chạy 5 pha chuẩn gốc (2..6) -> Rút súng
         for cf in [10, 9, 8, 7] {
             seq.append(ArmyTimedFrame(cf: cf, durationSec: 0.045))
         }

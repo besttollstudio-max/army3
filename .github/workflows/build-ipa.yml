@@ -1,4 +1,4 @@
-name: Build ArmyReborn Unsigned IPA
+name: Build Army3 Unsigned IPA
 
 on:
   push:
@@ -28,8 +28,8 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild \
-            -project ArmyReborn.xcodeproj \
-            -scheme ArmyReborn \
+            -project Army3.xcodeproj \
+            -scheme Army3 \
             -configuration Release \
             -sdk iphoneos \
             -arch arm64 \
@@ -47,12 +47,12 @@ jobs:
       - name: Package IPA
         run: |
           mkdir -p Payload
-          cp -R build/Build/Products/Release-iphoneos/ArmyReborn.app Payload/ArmyReborn.app
-          zip -qry ArmyReborn.ipa Payload
+          cp -R build/Build/Products/Release-iphoneos/Army3.app Payload/Army3.app
+          zip -qry Army3.ipa Payload
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ArmyReborn-ipa
-          path: ArmyReborn.ipa
+          name: Army3-ipa
+          path: Army3.ipa
           if-no-files-found: error
