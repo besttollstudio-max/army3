@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// Sảnh Chính Thành Phố chuẩn 100% Mobi Army 3 (bgId=34 + map_t3 + 7 đạo cụ + đủ 7 NPC Thành Phố & Cổng Khu Công Nghệ, chưa gắn chức năng bấm, nút điều khiển SwiftUI mượt không lỗi).
+/// Sảnh Chính Thành Phố Công Nghệ chuẩn 100% clip (bgId=31 + tuyết rơi + sàn map_t2 + 7 đạo cụ itemrpg3 + đủ 8 NPC gốc chưa gắn chức năng + nút vàng tròn bo mượt moveB/shotB).
 struct CityLobbyView: View {
     let playerName: String
     let loadout: ArmyClassicLoadout
@@ -28,27 +28,27 @@ struct CityLobbyView: View {
             let viewMinX = clampedCamX - halfW
             let floorScreenY = CityLobbyEngine.floorTopY * s
 
-            let leadPad = max(proxy.safeAreaInsets.leading + 10.0, 28.0 * uiScale)
-            let trailPad = max(proxy.safeAreaInsets.trailing + 10.0, 28.0 * uiScale)
-            let bottomPad = max(proxy.safeAreaInsets.bottom + 8.0, 18.0 * uiScale)
-            let topLeadPad = max(proxy.safeAreaInsets.leading + 10.0, 44.0 * uiScale)
+            let leadPad = max(proxy.safeAreaInsets.leading + 12.0, 26.0 * uiScale)
+            let trailPad = max(proxy.safeAreaInsets.trailing + 12.0, 26.0 * uiScale)
+            let bottomPad = max(proxy.safeAreaInsets.bottom + 8.0, 16.0 * uiScale)
+            let topLeadPad = max(proxy.safeAreaInsets.leading + 10.0, 42.0 * uiScale)
 
             ZStack {
-                // 1. Hậu cảnh Sảnh Thành Phố gốc bgId=34 đầy đủ hiệu ứng
-                ArmyCityLobbyBgView(scrollX: viewMinX, worldScale: s)
+                // 1. Hậu cảnh Thành Phố Công Nghệ Đêm bgId=31 (b310..313 + khinh khí cầu + 10 xe bay + 4 hologram)
+                ArmyCyberCityBgView(scrollX: viewMinX, worldScale: s)
                     .frame(width: size.width, height: floorScreenY + 4.0)
                     .clipped()
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
 
-                // 2. Sàn gạch map_t3 + 7 đạo cụ itemrpg4 + đủ 8 NPC Sảnh Chính + nhân vật 30-frame gốc
-                CityLobbyWorldCanvas(
+                // 2. Sàn gạch xanh xám map_t2 + đạo cụ itemrpg3 + 8 NPC gốc + nhân vật 30-frame + tuyết rơi toàn sảnh
+                CyberLobbyWorldCanvas(
                     engine: engine,
                     viewMinX: viewMinX,
                     worldScale: s
                 )
                 .allowsHitTesting(false)
 
-                // 3. Góc trên trái: chỉ giữ nút Quay lại gọn gàng (không nút đổi ngày đêm thừa)
+                // 3. Góc trên trái: chỉ giữ nút Quay lại gọn sạch (không thêm nút thừa)
                 VStack {
                     HStack {
                         Button(action: {
@@ -68,17 +68,17 @@ struct CityLobbyView: View {
                     Spacer()
                 }
 
-                // 4. Cụm nút điều khiển SwiftUI mượt như bản cũ: Trái/Phải + Nút tròn ngắm bắn
+                // 4. Bộ nút điều khiển chuẩn clip (cặp mũi tên vàng bo tròn moveB_left/right + nút tròn vàng shotB, mượt tuyệt đối không chớp)
                 VStack {
                     Spacer()
                     HStack(alignment: .center) {
-                        ClassicDirectionButtons(scale: uiScale) { dir in
+                        CyberDirectionArrowsPad(scale: uiScale) { dir in
                             engine.inputMoveDir = dir
                         }
 
                         Spacer()
 
-                        ClassicRoundFireButton(scale: uiScale) {
+                        CyberRoundShotButton(scale: uiScale) {
                             engine.triggerAimShot()
                         }
                     }
@@ -95,9 +95,9 @@ struct CityLobbyView: View {
     }
 }
 
-// MARK: - World Canvas (map_t3 + 7 City Props + Full 8 Lobby NPCs + Player + FX)
+// MARK: - World Canvas (map_t2 + itemrpg3 + 8 Official NPCs + Player + FX + Snowfall)
 
-struct CityLobbyWorldCanvas: View {
+struct CyberLobbyWorldCanvas: View {
     @ObservedObject var engine: CityLobbyEngine
     let viewMinX: CGFloat
     let worldScale: CGFloat
@@ -113,14 +113,14 @@ struct CityLobbyWorldCanvas: View {
             let x4Scale = CityLobbyEngine.x4ToVirtual * s
             let t = engine.elapsedTime
 
-            // 1. Nền đất tối dưới sàn
+            // 1. Nền tối xanh đậm dưới sàn
             context.fill(
                 Path(CGRect(x: 0.0, y: floorY, width: size.width, height: max(0.0, size.height - floorY))),
-                with: .color(Color(red: 22.0 / 255.0, green: 26.0 / 255.0, blue: 32.0 / 255.0))
+                with: .color(Color(red: 24.0 / 255.0, green: 32.0 / 255.0, blue: 54.0 / 255.0))
             )
 
-            // 2. Sàn gạch thành phố map_t3.png (50×20)
-            let tiles = store.mapTiles(sheetName: "map_t3.png")
+            // 2. Sàn gạch lưới xanh xám map_t2.png chuẩn clip (hàng 15 viền sáng, hàng 16..19 lưới xanh đậm nối liền)
+            let tiles = store.mapTiles(sheetName: "map_t2.png")
             if let map = store.data?.lobbyMap, !tiles.isEmpty {
                 let firstCol = max(0, Int(floor(viewMinX / CityLobbyEngine.tileSize)) - 1)
                 let lastCol = min(map.cols - 1, Int(ceil((viewMinX + size.width / s) / CityLobbyEngine.tileSize)) + 1)
@@ -138,36 +138,19 @@ struct CityLobbyWorldCanvas: View {
                     }
                 }
 
-                // 3. 7 đạo cụ thành phố itemrpg4 + 3 lớp đèn tòa nhà chính 27l1..3
+                // 3. 7 đạo cụ công nghệ itemrpg3 (cột đèn mảnh, mái che, trạm công nghệ)
                 for prop in map.props {
-                    guard let propImg = store.lobbyImage(named: "p4_\(prop.propId).png") else { continue }
+                    guard let propImg = store.lobbyImage(named: "p3_\(prop.propId).png") else { continue }
                     let pw = propImg.size.width * x4Scale
                     let ph = propImg.size.height * x4Scale
                     let centerX = ((CGFloat(prop.col) + 0.5) * CityLobbyEngine.tileSize - viewMinX) * s
                     let px = centerX - pw * 0.5
                     let py = floorY - ph
                     if px + pw < -24.0 || px > size.width + 24.0 { continue }
-
                     context.draw(context.resolve(Image(uiImage: propImg)), in: CGRect(x: px, y: py, width: pw, height: ph))
-
-                    if prop.propId == 27 {
-                        let lAlphas: [Double] = [
-                            (0.45 + 0.55 * (0.5 + 0.5 * Foundation.sin(t * 2.2))) * 0.52,
-                            (0.40 + 0.60 * (0.5 + 0.5 * Foundation.sin(t * 2.8 + 2.0))) * 0.52,
-                            (0.42 + 0.58 * (0.5 + 0.5 * Foundation.sin(t * 1.9 + 4.1))) * 0.52
-                        ]
-                        for lIdx in 1...3 {
-                            if let lImg = store.lobbyImage(named: "p4_27l\(lIdx).png") {
-                                context.drawLayer { layer in
-                                    layer.opacity = lAlphas[lIdx - 1]
-                                    layer.draw(layer.resolve(Image(uiImage: lImg)), in: CGRect(x: px, y: py, width: pw, height: ph))
-                                }
-                            }
-                        }
-                    }
                 }
 
-                // 4. Toàn bộ 8 NPC Sảnh Chính gốc (Cổng Khu công nghệ + Quân nhu, Tình báo, Đội trưởng, Đại úy, Tiến sĩ, Thủ quỹ, Gián điệp)
+                // 4. Toàn bộ 8 NPC Sảnh Chính gốc (chưa gắn chức năng, thuần đứng thở & mở cổng khi lại gần)
                 for npc in map.npcs {
                     let npcWorldX = CGFloat(npc.col) * CityLobbyEngine.tileSize
                     let npcScreenX = (npcWorldX - viewMinX) * s
@@ -217,7 +200,7 @@ struct CityLobbyWorldCanvas: View {
                 }
             }
 
-            // 6. Nhân vật người chơi (vẽ đè trước NPC khi chạy ngang qua)
+            // 6. Nhân vật người chơi
             let charScreenX = (engine.playerX - viewMinX) * s
             ArmyCharacterRenderer.draw(
                 in: &context,
@@ -231,14 +214,14 @@ struct CityLobbyWorldCanvas: View {
                 showGroundShadow: true
             )
 
-            // Tên nhân vật người chơi (trắng sáng viền đen nổi bật khác màu vàng của NPC)
+            // Tên nhân vật người chơi (xanh cyan sáng viền đen giống tên nhân vật trong clip)
             let displayName = engine.playerName.isEmpty ? "Chiến Binh" : engine.playerName
             let pShadow = Text(displayName)
-                .font(.system(size: 11.0 * s, weight: .heavy, design: .rounded))
+                .font(.system(size: 10.8 * s, weight: .heavy, design: .rounded))
                 .foregroundColor(Color.black.opacity(0.92))
             let pMain = Text(displayName)
-                .font(.system(size: 11.0 * s, weight: .heavy, design: .rounded))
-                .foregroundColor(Color.white)
+                .font(.system(size: 10.8 * s, weight: .heavy, design: .rounded))
+                .foregroundColor(Color(red: 0.45, green: 0.95, blue: 1.0))
             let namePos = CGPoint(x: charScreenX, y: floorY - 58.0 * s)
             let rs = context.resolve(pShadow)
             context.draw(rs, at: CGPoint(x: namePos.x - 1.0, y: namePos.y), anchor: .center)
@@ -277,29 +260,115 @@ struct CityLobbyWorldCanvas: View {
                     context.draw(context.resolve(Image(uiImage: img)), in: CGRect(x: exX, y: exY, width: ew, height: eh))
                 }
             }
+
+            // 9. Hiệu ứng tuyết rơi phủ toàn sảnh (kết hợp hạt tuyết gốc tuyet.png/tuyet2/tuyet3 + bông tuyết 6 cánh xoay chậm giống clip!)
+            drawLobbySnowfall(in: &context, store: store, size: size, s: s, t: t, scrollX: viewMinX)
+        }
+    }
+
+    private func drawLobbySnowfall(
+        in context: inout GraphicsContext,
+        store: Army3AssetStore,
+        size: CGSize,
+        s: CGFloat,
+        t: Double,
+        scrollX: CGFloat
+    ) {
+        let w = size.width
+        let h = size.height
+        let snowFrames = store.effectFrames(named: "tuyet.png", count: 3)
+        let dot2 = store.lobbyImage(named: "tuyet2.png")
+        let dot3 = store.lobbyImage(named: "tuyet3.png")
+
+        // A. 32 hạt tuyết nhỏ & vừa từ ảnh gốc tuyet.png / tuyet2 / tuyet3
+        for i in 0..<32 {
+            let seed = Double(i) * 1.6180339
+            let speedY = 0.065 + Double(i % 5) * 0.018
+            let py = CGFloat(armyWrapUnit(t * speedY + seed * 0.37)) * (h + 24.0 * s) - 12.0 * s
+            let driftX = CGFloat(Foundation.sin(t * (0.9 + Double(i % 4) * 0.25) + seed * 3.0)) * 18.0 * s
+            let baseX = CGFloat(armyWrapUnit(seed * 0.71 - t * 0.012)) * (w + 60.0 * s) - 30.0 * s
+            let px = baseX + driftX - (scrollX * s * 0.08).truncatingRemainder(dividingBy: max(1.0, w))
+            let wrappedPx = ((px.truncatingRemainder(dividingBy: w)) + w).truncatingRemainder(dividingBy: w)
+
+            let img: UIImage? = {
+                if i % 3 == 0, !snowFrames.isEmpty {
+                    return snowFrames[i % snowFrames.count]
+                } else if i % 3 == 1 {
+                    return dot3 ?? dot2
+                } else {
+                    return dot2 ?? dot3
+                }
+            }()
+
+            if let snowImg = img {
+                let sz = (5.0 + CGFloat(i % 4) * 2.4) * s
+                context.drawLayer { layer in
+                    layer.opacity = 0.55 + Double(i % 3) * 0.14
+                    layer.draw(layer.resolve(Image(uiImage: snowImg)), in: CGRect(x: wrappedPx - sz * 0.5, y: py - sz * 0.5, width: sz, height: sz))
+                }
+            }
+        }
+
+        // B. 10 bông tuyết pha lê 6 cánh lớn xoay chậm giống hệt trong clip!
+        for i in 0..<10 {
+            let seed = Double(i) * 2.317 + 0.5
+            let speedY = 0.048 + Double(i % 3) * 0.014
+            let py = CGFloat(armyWrapUnit(t * speedY + seed * 0.41)) * (h + 40.0 * s) - 20.0 * s
+            let baseX = CGFloat(armyWrapUnit(seed * 0.63 - t * 0.008)) * (w + 80.0 * s) - 40.0 * s
+            let sway = CGFloat(Foundation.sin(t * 0.85 + seed * 2.0)) * 22.0 * s
+            let px = ((baseX + sway).truncatingRemainder(dividingBy: w) + w).truncatingRemainder(dividingBy: w)
+            let radius = (7.5 + CGFloat(i % 4) * 3.0) * s
+            let angle = t * (i % 2 == 0 ? 0.55 : -0.48) + seed
+            let alpha = 0.52 + 0.30 * (0.5 + 0.5 * Foundation.sin(t * 2.2 + seed))
+
+            context.drawLayer { layer in
+                layer.opacity = alpha
+                layer.translateBy(x: px, y: py)
+                layer.rotate(by: Angle(radians: angle))
+                var flake = Path()
+                for arm in 0..<6 {
+                    let a = Double(arm) * Double.pi / 3.0
+                    let ca = CGFloat(Foundation.cos(a))
+                    let sa = CGFloat(Foundation.sin(a))
+                    flake.move(to: .zero)
+                    flake.addLine(to: CGPoint(x: ca * radius, y: sa * radius))
+                    // Nhánh phụ chữ V trên mỗi cánh bông tuyết
+                    let bDist = radius * 0.58
+                    let bLen = radius * 0.30
+                    let bx = ca * bDist
+                    let by = sa * bDist
+                    let a1 = a + 0.58
+                    let a2 = a - 0.58
+                    flake.move(to: CGPoint(x: bx, y: by))
+                    flake.addLine(to: CGPoint(x: bx + CGFloat(Foundation.cos(a1)) * bLen, y: by + CGFloat(Foundation.sin(a1)) * bLen))
+                    flake.move(to: CGPoint(x: bx, y: by))
+                    flake.addLine(to: CGPoint(x: bx + CGFloat(Foundation.cos(a2)) * bLen, y: by + CGFloat(Foundation.sin(a2)) * bLen))
+                }
+                layer.stroke(flake, with: .color(Color(red: 0.90, green: 0.96, blue: 1.0)), lineWidth: max(1.0, 1.25 * s))
+            }
         }
     }
 }
 
-// MARK: - Smooth SwiftUI Gold/Orange Lobby Controls (Zero Flickering, Zero Missing Frames)
+// MARK: - Authentic Clip Controls (moveB_left / moveB_right & shotB — Zero Flicker, Smooth Press Glow)
 
-struct ClassicDirectionButtons: View {
+struct CyberDirectionArrowsPad: View {
     let scale: CGFloat
     let onDirectionChange: (Int) -> Void
 
     @State private var activeDir: Int = 0
 
     var body: some View {
-        let btnW: CGFloat = 52.0 * scale
-        let btnH: CGFloat = 46.0 * scale
-        let gap: CGFloat = 10.0 * scale
-        let totalW = btnW * 2.0 + gap
+        let arrowW: CGFloat = 41.0 * scale
+        let arrowH: CGFloat = 56.0 * scale
+        let gap: CGFloat = 22.0 * scale
+        let totalW = arrowW * 2.0 + gap
 
         HStack(spacing: gap) {
-            dirCap(isLeft: true, isPressed: activeDir == -1, w: btnW, h: btnH)
-            dirCap(isLeft: false, isPressed: activeDir == 1, w: btnW, h: btnH)
+            arrowItem(name: "moveB_left.png", isPressed: activeDir == -1, w: arrowW, h: arrowH)
+            arrowItem(name: "moveB_right.png", isPressed: activeDir == 1, w: arrowW, h: arrowH)
         }
-        .frame(width: totalW, height: btnH)
+        .frame(width: totalW, height: arrowH)
         .contentShape(Rectangle())
         .gesture(
             DragGesture(minimumDistance: 0.0)
@@ -318,108 +387,66 @@ struct ClassicDirectionButtons: View {
     }
 
     @ViewBuilder
-    private func dirCap(isLeft: Bool, isPressed: Bool, w: CGFloat, h: CGFloat) -> some View {
-        let corner = 10.0 * scale
-        ZStack {
-            RoundedRectangle(cornerRadius: corner, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: isPressed
-                            ? [ArmyUIPalette.orangePressedTop, ArmyUIPalette.orangePressedMid, ArmyUIPalette.orangePressedBottom]
-                            : [ArmyUIPalette.goldBtnTop, ArmyUIPalette.goldBtnMid, ArmyUIPalette.goldBtnBottom],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
-
-            RoundedRectangle(cornerRadius: corner - 1.5 * scale, style: .continuous)
-                .stroke(
-                    isPressed ? ArmyUIPalette.startTopRim.opacity(0.45) : ArmyUIPalette.goldBtnTopRim.opacity(0.85),
-                    lineWidth: 1.5 * scale
-                )
-                .padding(1.8 * scale)
-
-            RoundedRectangle(cornerRadius: corner, style: .continuous)
-                .stroke(isPressed ? ArmyUIPalette.orangeBtnBorder : ArmyUIPalette.panelOuterBorder, lineWidth: 2.0 * scale)
-
-            Canvas { context, size in
-                let cw = size.width
-                let ch = size.height
-                var tri = Path()
-                if isLeft {
-                    tri.move(to: CGPoint(x: cw * 0.28, y: ch * 0.50))
-                    tri.addLine(to: CGPoint(x: cw * 0.68, y: ch * 0.22))
-                    tri.addLine(to: CGPoint(x: cw * 0.68, y: ch * 0.78))
-                } else {
-                    tri.move(to: CGPoint(x: cw * 0.72, y: ch * 0.50))
-                    tri.addLine(to: CGPoint(x: cw * 0.32, y: ch * 0.22))
-                    tri.addLine(to: CGPoint(x: cw * 0.32, y: ch * 0.78))
-                }
-                tri.closeSubpath()
-                context.fill(tri, with: .color(ArmyUIPalette.darkText))
+    private func arrowItem(name: String, isPressed: Bool, w: CGFloat, h: CGFloat) -> some View {
+        Group {
+            if let img = Army3AssetStore.shared.uiImage(named: name) {
+                Image(uiImage: img)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFit()
+                    .frame(width: w, height: h)
+            } else {
+                RoundedRectangle(cornerRadius: 8.0 * scale)
+                    .fill(Color.orange)
+                    .frame(width: w, height: h)
             }
-            .frame(width: 24.0 * scale, height: 22.0 * scale)
         }
-        .frame(width: w, height: h)
-        .scaleEffect(isPressed ? 0.94 : 1.0)
-        .shadow(color: Color.black.opacity(0.42), radius: 3.0 * scale, x: 0.0, y: 2.0 * scale)
+        .opacity(isPressed ? 1.0 : 0.78)
+        .scaleEffect(isPressed ? 0.92 : 1.0)
+        .shadow(
+            color: isPressed
+                ? Color(red: 1.0, green: 0.78, blue: 0.25).opacity(0.55)
+                : Color.black.opacity(0.45),
+            radius: (isPressed ? 5.0 : 3.0) * scale,
+            x: 0.0,
+            y: 2.0 * scale
+        )
         .animation(.easeOut(duration: 0.08), value: isPressed)
     }
 }
 
-struct ClassicRoundFireButton: View {
+struct CyberRoundShotButton: View {
     let scale: CGFloat
     let onTap: () -> Void
 
     @State private var isPressed: Bool = false
 
     var body: some View {
-        let d: CGFloat = 56.0 * scale
+        let d: CGFloat = 54.0 * scale
 
-        ZStack {
-            Circle()
-                .fill(
-                    LinearGradient(
-                        colors: isPressed
-                            ? [ArmyUIPalette.orangePressedTop, ArmyUIPalette.orangePressedBottom]
-                            : [Color(red: 255.0 / 255.0, green: 204.0 / 255.0, blue: 62.0 / 255.0),
-                               Color(red: 242.0 / 255.0, green: 148.0 / 255.0, blue: 24.0 / 255.0)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
-
-            Circle()
-                .stroke(
-                    Color(red: 255.0 / 255.0, green: 228.0 / 255.0, blue: 120.0 / 255.0).opacity(isPressed ? 0.35 : 0.85),
-                    lineWidth: 2.0 * scale
-                )
-                .padding(3.5 * scale)
-
-            // Biểu tượng tâm ngắm tinh gọn
-            Canvas { context, size in
-                let cx = size.width * 0.5
-                let cy = size.height * 0.5
-                let r = min(cw(size), ch(size)) * 0.28
-                let col = ArmyUIPalette.darkText
-                context.stroke(Path(ellipseIn: CGRect(x: cx - r, y: cy - r, width: r * 2.0, height: r * 2.0)), with: .color(col), lineWidth: 2.2 * scale)
-                var cross = Path()
-                cross.move(to: CGPoint(x: cx - r * 1.45, y: cy))
-                cross.addLine(to: CGPoint(x: cx + r * 1.45, y: cy))
-                cross.move(to: CGPoint(x: cx, y: cy - r * 1.45))
-                cross.addLine(to: CGPoint(x: cx, y: cy + r * 1.45))
-                context.stroke(cross, with: .color(col), lineWidth: 2.0 * scale)
+        Group {
+            if let img = Army3AssetStore.shared.uiImage(named: "shotB.png") {
+                Image(uiImage: img)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFit()
+                    .frame(width: d, height: d)
+            } else {
+                Circle()
+                    .fill(Color.orange)
+                    .frame(width: d, height: d)
             }
-
-            Circle()
-                .stroke(
-                    isPressed ? ArmyUIPalette.orangeBtnBorder : Color(red: 120.0 / 255.0, green: 62.0 / 255.0, blue: 10.0 / 255.0),
-                    lineWidth: 2.2 * scale
-                )
         }
-        .frame(width: d, height: d)
-        .scaleEffect(isPressed ? 0.92 : 1.0)
-        .shadow(color: Color.black.opacity(0.45), radius: 3.5 * scale, x: 0.0, y: 2.0 * scale)
+        .opacity(isPressed ? 1.0 : 0.80)
+        .scaleEffect(isPressed ? 0.91 : 1.0)
+        .shadow(
+            color: isPressed
+                ? Color(red: 1.0, green: 0.78, blue: 0.25).opacity(0.55)
+                : Color.black.opacity(0.45),
+            radius: (isPressed ? 5.0 : 3.0) * scale,
+            x: 0.0,
+            y: 2.0 * scale
+        )
         .animation(.easeOut(duration: 0.08), value: isPressed)
         .contentShape(Circle())
         .gesture(
@@ -437,7 +464,4 @@ struct ClassicRoundFireButton: View {
                 }
         )
     }
-
-    private func cw(_ size: CGSize) -> CGFloat { size.width }
-    private func ch(_ size: CGSize) -> CGFloat { size.height }
 }

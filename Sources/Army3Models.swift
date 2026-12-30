@@ -126,7 +126,7 @@ struct ArmySpriteLayer {
     let dy: CGFloat
 }
 
-// MARK: - Packaged Binary Asset Store (pack_core.bin + pack_city.bin)
+// MARK: - Packaged Binary Asset Store (pack_core.bin + pack_cyber.bin)
 
 final class Army3AssetStore {
     static let shared = Army3AssetStore()
@@ -153,7 +153,7 @@ final class Army3AssetStore {
 
         var index: [String: Data] = [:]
         Self.loadPack(named: "pack_core.bin", into: &index)
-        Self.loadPack(named: "pack_city.bin", into: &index)
+        Self.loadPack(named: "pack_cyber.bin", into: &index)
         self.packedAssets = index
 
         var sheets: [CGImage?] = []
