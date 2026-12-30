@@ -76,6 +76,87 @@ struct ShopItemDef: Codable, Identifiable, Equatable {
     let price: Int
     let isGem: Bool
     let stackable: Bool
+    let reqLevel: Int?
+    let altGemPrice: Int?
+
+    var requiredLevel: Int {
+        if let lv = reqLevel, lv > 0 { return lv }
+        if itype == 5 {
+            switch tier {
+            case 2: return 10
+            case 3: return 20
+            case 4: return 30
+            case 5: return 40
+            case 6: return 50
+            default: return 1
+            }
+        }
+        return 1
+    }
+
+    var statSummaryLines: [String] {
+        // Ngọc thường I..V (299..323)
+        if itype == 12 && (299...323).contains(id) {
+            let pct = max(1, min(tier, 10))
+            if name.contains("Hồng ngọc") { return ["HP +\(pct)%"] }
+            if name.contains("Lam ngọc") { return ["Giáp +\(pct)%"] }
+            if name.contains("Hoàng ngọc") { return ["May mắn +\(pct)%"] }
+            if name.contains("Lục bảo") { return ["Đồng đội +\(pct)%"] }
+            if name.contains("Thạch anh") { return ["Tấn công +\(pct)%"] }
+        }
+        // Vũ khí (itype == 5)
+        if itype == 5 {
+            let baseDmg: Int
+            let bullets: Int
+            let reload: Int
+            let lower = name.lowercased()
+            if lower.contains("k98") || lower.contains("garand") || lower.contains("carbine") || lower.contains("dragunov") || lower.contains("mg36") {
+                baseDmg = 125; bullets = 2; reload = 250
+            } else if lower.contains("mg42") || lower.contains("mg60") || lower.contains("m134") || lower.contains("vulcan") || lower.contains("xm196") || lower.contains("m61") {
+                baseDmg = 70; bullets = 3; reload = 350
+            } else if lower.contains("chuối") {
+                baseDmg = 140; bullets = 2; reload = 280
+            } else if lower.contains("flint") || lower.contains("rm-870") || lower.contains("leone") || lower.contains("gp-30") || lower.contains("m1216") {
+                baseDmg = 110; bullets = 3; reload = 300
+            } else if lower.contains("cối") || lower.contains("rocket") {
+                baseDmg = 260; bullets = 1; reload = 290
+            } else if lower.contains("gà") {
+                baseDmg = 155; bullets = 2; reload = 270
+            } else if lower.contains("rìu") || lower.contains("apache") {
+                baseDmg = 240; bullets = 1; reload = 260
+            } else if lower.contains("boomerang") {
+                baseDmg = 210; bullets = 1; reload = 240
+            } else if lower.contains("lazer") {
+                baseDmg = 250; bullets = 1; reload = 280
+            } else {
+                baseDmg = 280; bullets = 1; reload = 280
+            }
+            let scaledDmg = baseDmg + max(0, tier - 1) * 45
+            return [
+                "Tấn công +\(scaledDmg)",
+                "Đạn: \(bullets)  ·  Thời gian nạp đạn: \(reload)"
+            ]
+        }
+        // Quần / Áo / Nón / Balo (itype 1..4)
+        if (1...4).contains(itype) {
+            let t = max(1, tier)
+            let upper = name.uppercased()
+            if upper.contains("SWAT") {
+                return ["HP +\(t * 150)", "Giáp +\(t * 8)"]
+            } else if upper.contains("SAS") {
+                return ["Tấn công +\(t * 25)", "HP +\(t * 80)"]
+            } else if upper.contains("SEAL") {
+                return ["Giáp +\(t * 20)", "HP +\(t * 100)"]
+            } else if upper.contains("DELTA") {
+                return ["May mắn +\(t * 35)", "Tấn công +\(t * 15)"]
+            } else if upper.contains("CYBER") {
+                return ["Đồng đội +\(t * 35)", "Tốc độ +\(t * 10)"]
+            } else if itype == 4 {
+                return ["Ngăn chứa +\(t * 2)"]
+            }
+        }
+        return []
+    }
 }
 
 struct ClassicRigBundle: Codable {
@@ -97,6 +178,9 @@ struct ArmyClassicLoadout: Equatable {
     var outfitIndex: Int
     var weaponIndex: Int
 
+    // True khi người chơi bấm "Tháo ra" trên ô Tóc -> lộ đầu trọc (part 59) + Nón chuẩn $ias::$RLY
+    var hairRemoved: Bool = false
+
     // Live overrides when equipping items from Hành trang in the lobby
     var overrideHairPartId: Int? = nil
     var overrideBodyPartId: Int? = nil
@@ -111,15 +195,17 @@ struct ArmyClassicLoadout: Equatable {
         weaponIndex: 0   // AT
     )
 
-    func resolvedParts(using data: ClassicRigBundle) -> (hair: Int, body: Int, leg: Int, hat: Int?, bag: Int, gun: Int) {
+    func resolvedParts(using data: ClassicRigBundle) -> (hair: Int?, body: Int, leg: Int, hat: Int?, bag: Int, gun: Int) {
         let h = data.hairs[max(0, min(hairIndex, data.hairs.count - 1))]
         let o = data.outfits[max(0, min(outfitIndex, data.outfits.count - 1))]
         let w = data.weapons[max(0, min(weaponIndex, data.weapons.count - 1))]
+        let finalHair: Int? = hairRemoved ? nil : (overrideHairPartId ?? h.partId)
+        let finalHat: Int? = overrideHatPartId ?? o.hat
         return (
-            hair: overrideHairPartId ?? h.partId,
+            hair: finalHair,
             body: overrideBodyPartId ?? o.body,
             leg: overrideLegPartId ?? o.leg,
-            hat: overrideHatPartId,
+            hat: finalHat,
             bag: overrideBagPartId ?? o.bag,
             gun: overrideGunPartId ?? w.partId
         )
@@ -158,9 +244,9 @@ struct ArmySpriteLayer {
     var useCenterAnchor: Bool = false
 }
 
-// MARK: - Player Inventory & Live Equipment Store (Quân nhu + Hành trang)
+// MARK: - Player Inventory & Live Equipment Store (Quân nhu + Hành trang chuẩn gốc)
 
-struct BagItemEntry: Identifiable, Equatable {
+struct BagItemEntry: Codable, Identifiable, Equatable {
     let id: UUID
     let itemId: Int
     var quantity: Int
@@ -173,23 +259,37 @@ struct BagItemEntry: Identifiable, Equatable {
 }
 
 struct EquippedSlotDisplay: Identifiable {
-    let id: Int       // itype: 0..5
-    let label: String // Tóc, Quần, Áo, Nón, Balo, Súng
+    let id: Int       // 0: Tóc, 1: Quần, 2: Áo, 3: Nón, 4: Balo, 5: Súng, 6: Huy chương
+    let label: String
     let item: ShopItemDef?
 }
 
+private struct InventorySaveSnapshot: Codable {
+    let xu: Int
+    let ngoc: Int
+    let bagCapacity: Int
+    let equippedByType: [String: Int]
+    let bagEntries: [BagItemEntry]
+}
+
 final class PlayerInventoryStore: ObservableObject {
+    static let hiddenShopItemIds: Set<Int> = [295, 400, 401, 493, 504] // 5 súng biến hình 4x4 tạm ẩn chờ làm skin nguyên bộ
+
     @Published var xu: Int = 2_870_000
     @Published var ngoc: Int = 9_850
-    @Published var bagCapacity: Int = 30
-    @Published var equippedByType: [Int: Int] = [:] // itype (0..5) -> ShopItemDef.id
+    @Published var bagCapacity: Int = 20 // Mặc định 20 ô hành trang tân thủ (mỗi Túi hành trang +5 ô, tối đa 200)
+    @Published var equippedByType: [Int: Int] = [:] // itype (0..6) -> ShopItemDef.id
     @Published var bagEntries: [BagItemEntry] = []
     @Published var loadout: ArmyClassicLoadout
 
     private let catalogById: [Int: ShopItemDef]
+    private let saveKey: String
 
-    init(initialLoadout: ArmyClassicLoadout) {
+    init(playerName: String = "", initialLoadout: ArmyClassicLoadout) {
         self.loadout = initialLoadout
+        let cleanName = playerName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        self.saveKey = "army3_v7_inv_\(cleanName.isEmpty ? "default" : cleanName)"
+
         let catalog = Army3AssetStore.shared.data?.shopCatalog ?? []
         var map: [Int: ShopItemDef] = [:]
         for item in catalog {
@@ -197,12 +297,16 @@ final class PlayerInventoryStore: ObservableObject {
         }
         self.catalogById = map
 
-        var starterBag: [BagItemEntry] = []
+        if loadSavedState() {
+            applyOverridesToLoadout()
+            return
+        }
 
-        // Map starter Character Select loadout to authentic ShopItemDef IDs
+        // Mặc định tân thủ mặc sẵn đủ 6 món (Tóc, Quần, Áo, Nón, Balo, Súng) — ô 7 Huy chương trống
         if let data = Army3AssetStore.shared.data {
             let parts = initialLoadout.resolvedParts(using: data)
-            if let hairItem = catalog.first(where: { $0.itype == 0 && $0.partId == parts.hair }) {
+            if let hairPid = parts.hair,
+               let hairItem = catalog.first(where: { $0.itype == 0 && $0.partId == hairPid }) {
                 equippedByType[0] = hairItem.id
             }
             if let legItem = catalog.first(where: { $0.itype == 1 && $0.partId == parts.leg }) {
@@ -211,31 +315,32 @@ final class PlayerInventoryStore: ObservableObject {
             if let bodyItem = catalog.first(where: { $0.itype == 2 && $0.partId == parts.body }) {
                 equippedByType[2] = bodyItem.id
             }
+            if let hatPid = parts.hat,
+               let hatItem = catalog.first(where: { $0.itype == 3 && $0.partId == hatPid }) {
+                equippedByType[3] = hatItem.id
+            }
             if let bagItem = catalog.first(where: { $0.itype == 4 && $0.partId == parts.bag }) {
                 equippedByType[4] = bagItem.id
             }
             if let gunItem = catalog.first(where: { $0.itype == 5 && $0.partId == parts.gun }) {
                 equippedByType[5] = gunItem.id
             }
-            // Đặt sẵn Nón tân thủ theo bộ đã chọn trong hành trang để người chơi có thể bấm đội/tháo ngay
-            let starterOutfit = data.outfits[max(0, min(initialLoadout.outfitIndex, data.outfits.count - 1))]
-            if let hatItem = catalog.first(where: { $0.itype == 3 && $0.partId == starterOutfit.hat }) {
-                starterBag.append(BagItemEntry(itemId: hatItem.id, quantity: 1))
-            }
         }
 
-        // Starter bag items matching authentic lobby inventory feel
+        var starterBag: [BagItemEntry] = []
         if map[477] != nil { starterBag.append(BagItemEntry(itemId: 477, quantity: 5)) } // Túi hành trang
         if map[349] != nil { starterBag.append(BagItemEntry(itemId: 349, quantity: 3)) } // Búa chuyên dụng
         if map[220] != nil { starterBag.append(BagItemEntry(itemId: 220, quantity: 2)) } // Cứu thương
         self.bagEntries = starterBag
+        applyOverridesToLoadout()
+        saveState()
     }
 
     func itemDef(forId id: Int) -> ShopItemDef? {
         catalogById[id]
     }
 
-    /// Đủ 6 ô trang bị chuẩn gốc (luôn hiển thị cả ô Nón dù chưa đội): Tóc (0) -> Quần (1) -> Áo (2) -> Nón (3) -> Balo (4) -> Súng (5)
+    /// Chuẩn 7 ô trang bị gốc trên đầu Hành trang: Tóc (0) -> Quần (1) -> Áo (2) -> Nón (3) -> Balo (4) -> Súng (5) -> Huy chương (6)
     var allEquippedSlots: [EquippedSlotDisplay] {
         let specs: [(Int, String)] = [
             (0, "Tóc"),
@@ -243,7 +348,8 @@ final class PlayerInventoryStore: ObservableObject {
             (2, "Áo"),
             (3, "Nón"),
             (4, "Balo"),
-            (5, "Súng")
+            (5, "Súng"),
+            (6, "Huy chương")
         ]
         return specs.map { (itype, label) in
             let item = equippedByType[itype].flatMap { catalogById[$0] }
@@ -251,38 +357,64 @@ final class PlayerInventoryStore: ObservableObject {
         }
     }
 
-    /// Danh sách các món đang mặc (bỏ qua ô trống)
-    var orderedEquippedItems: [ShopItemDef] {
-        allEquippedSlots.compactMap { $0.item }
+    func bagEntry(at slotIndex: Int) -> BagItemEntry? {
+        guard slotIndex >= 0 && slotIndex < bagEntries.count else { return nil }
+        return bagEntries[slotIndex]
     }
 
     @discardableResult
-    func buy(_ item: ShopItemDef) -> String {
-        let needsNewSlot = !(item.stackable && bagEntries.contains(where: { $0.itemId == item.id }))
-        if needsNewSlot && bagEntries.count >= bagCapacity {
-            return "Hành trang đã đầy (\(bagEntries.count)/\(bagCapacity) ô)!"
+    func buy(_ item: ShopItemDef, quantity: Int = 1, useAltGem: Bool = false) -> String {
+        let qty = max(1, min(quantity, 99))
+        let payingGem: Bool
+        let unitPrice: Int
+        if useAltGem, let gemP = item.altGemPrice {
+            payingGem = true
+            unitPrice = gemP
+        } else {
+            payingGem = item.isGem
+            unitPrice = item.price
+        }
+        let totalCost = unitPrice * qty
+
+        let slotsNeeded: Int
+        if item.stackable {
+            slotsNeeded = bagEntries.contains(where: { $0.itemId == item.id }) ? 0 : 1
+        } else {
+            slotsNeeded = qty
+        }
+        if bagEntries.count + slotsNeeded > bagCapacity {
+            return "Hành trang không đủ ô trống (\(bagEntries.count)/\(bagCapacity) ô)!"
         }
 
-        if item.isGem {
-            guard ngoc >= item.price else {
-                return "Không đủ ngọc để mua \(item.name)."
+        if payingGem {
+            guard ngoc >= totalCost else {
+                return "Không đủ ngọc để mua \(qty > 1 ? "\(qty) " : "")\(item.name)."
             }
-            ngoc -= item.price
+            ngoc -= totalCost
         } else {
-            guard xu >= item.price else {
-                return "Không đủ xu để mua \(item.name)."
+            guard xu >= totalCost else {
+                return "Không đủ xu để mua \(qty > 1 ? "\(qty) " : "")\(item.name)."
             }
-            xu -= item.price
+            xu -= totalCost
         }
 
-        if item.stackable, let idx = bagEntries.firstIndex(where: { $0.itemId == item.id }) {
-            bagEntries[idx].quantity += 1
+        if item.stackable {
+            if let idx = bagEntries.firstIndex(where: { $0.itemId == item.id }) {
+                bagEntries[idx].quantity += qty
+            } else {
+                bagEntries.append(BagItemEntry(itemId: item.id, quantity: qty))
+            }
         } else {
-            bagEntries.append(BagItemEntry(itemId: item.id, quantity: 1))
+            for _ in 0..<qty {
+                bagEntries.append(BagItemEntry(itemId: item.id, quantity: 1))
+            }
         }
-        return "Đã mua \(item.name)!"
+
+        saveState()
+        return qty > 1 ? "Đã mua \(qty) \(item.name)!" : "Đã mua \(item.name)!"
     }
 
+    /// Đổi trang bị từ Hành trang lên người (món cũ trả lại vào đúng ô Hành trang)
     @discardableResult
     func equip(entry: BagItemEntry) -> String {
         guard let item = catalogById[entry.itemId] else { return "" }
@@ -294,25 +426,31 @@ final class PlayerInventoryStore: ObservableObject {
         let oldEquippedId = equippedByType[item.itype]
         equippedByType[item.itype] = item.id
 
-        // Remove equipped item from bag and return previously equipped item into bag
         bagEntries.remove(at: bagIdx)
         if let oldId = oldEquippedId, oldId != item.id {
             bagEntries.insert(BagItemEntry(itemId: oldId, quantity: 1), at: min(bagIdx, bagEntries.count))
         }
 
         applyOverridesToLoadout()
+        saveState()
+
+        if item.itype == 3 && equippedByType[0] != nil {
+            return "Đã đội \(item.name) (tháo Tóc để hiển thị Nón)."
+        }
         return "Đã trang bị \(item.name)!"
     }
 
+    /// Chuẩn gốc Army 3: chỉ Tóc (ô 0) mới tháo ra được để lộ đầu trọc + Nón; quần/áo/nón/balo/súng chỉ đổi sang món khác
     @discardableResult
-    func unequipHat() -> String {
-        guard let hatId = equippedByType[3], let item = catalogById[hatId] else { return "" }
+    func unequipHair() -> String {
+        guard let hairId = equippedByType[0], let item = catalogById[hairId] else { return "" }
         guard bagEntries.count < bagCapacity else {
-            return "Hành trang đầy, không thể tháo \(item.name)."
+            return "Hành trang đã đầy, không thể tháo \(item.name)."
         }
-        equippedByType.removeValue(forKey: 3)
-        bagEntries.insert(BagItemEntry(itemId: hatId, quantity: 1), at: 0)
+        equippedByType.removeValue(forKey: 0)
+        bagEntries.insert(BagItemEntry(itemId: hairId, quantity: 1), at: 0)
         applyOverridesToLoadout()
+        saveState()
         return "Đã tháo \(item.name)!"
     }
 
@@ -331,9 +469,29 @@ final class PlayerInventoryStore: ObservableObject {
             } else {
                 bagEntries.remove(at: idx)
             }
+            saveState()
             return "Đã mở thêm 5 ô hành trang (\(bagCapacity) ô)!"
         }
         return "\(item.name) dùng trong trận đấu hoặc nâng cấp."
+    }
+
+    @discardableResult
+    func expandBagDirectWithGem() -> String {
+        guard bagCapacity < 200 else {
+            return "Hành trang đã đạt tối đa 200 ô!"
+        }
+        // Ưu tiên dùng Túi hành trang có sẵn, nếu không có thì mua nhanh 20 ngọc
+        if let bagEntry = bagEntries.first(where: { $0.itemId == 477 }) {
+            return useItem(entry: bagEntry)
+        }
+        let cost = 20
+        guard ngoc >= cost else {
+            return "Cần 1 Túi hành trang hoặc 20 ngọc để mở thêm 5 ô."
+        }
+        ngoc -= cost
+        bagCapacity = min(200, bagCapacity + 5)
+        saveState()
+        return "Đã mở thêm 5 ô hành trang (-20 ngọc, tổng \(bagCapacity) ô)!"
     }
 
     @discardableResult
@@ -353,23 +511,69 @@ final class PlayerInventoryStore: ObservableObject {
         } else {
             bagEntries.remove(at: idx)
         }
+        saveState()
         let unit = item.isGem ? "ngọc" : "xu"
         return "Đã bán \(item.name) (+\(Self.formatCurrency(refund)) \(unit))."
     }
 
+    @discardableResult
+    func destroy(entry: BagItemEntry) -> String {
+        guard let item = catalogById[entry.itemId],
+              let idx = bagEntries.firstIndex(where: { $0.id == entry.id }) else { return "" }
+        bagEntries.remove(at: idx)
+        saveState()
+        return "Đã phá hủy \(item.name)!"
+    }
+
     private func applyOverridesToLoadout() {
         var next = loadout
-        if let id = equippedByType[0], let it = catalogById[id], it.partId >= 0 { next.overrideHairPartId = it.partId }
+        if let id = equippedByType[0], let it = catalogById[id], it.partId >= 0 {
+            next.hairRemoved = false
+            next.overrideHairPartId = it.partId
+        } else {
+            next.hairRemoved = true
+            next.overrideHairPartId = nil
+        }
         if let id = equippedByType[1], let it = catalogById[id], it.partId >= 0 { next.overrideLegPartId = it.partId }
         if let id = equippedByType[2], let it = catalogById[id], it.partId >= 0 { next.overrideBodyPartId = it.partId }
-        if let id = equippedByType[3], let it = catalogById[id], it.partId >= 0 {
-            next.overrideHatPartId = it.partId
-        } else {
-            next.overrideHatPartId = nil
-        }
+        if let id = equippedByType[3], let it = catalogById[id], it.partId >= 0 { next.overrideHatPartId = it.partId }
         if let id = equippedByType[4], let it = catalogById[id], it.partId >= 0 { next.overrideBagPartId = it.partId }
         if let id = equippedByType[5], let it = catalogById[id], it.partId >= 0 { next.overrideGunPartId = it.partId }
         loadout = next
+    }
+
+    private func saveState() {
+        var strMap: [String: Int] = [:]
+        for (k, v) in equippedByType { strMap[String(k)] = v }
+        let snap = InventorySaveSnapshot(
+            xu: xu,
+            ngoc: ngoc,
+            bagCapacity: bagCapacity,
+            equippedByType: strMap,
+            bagEntries: bagEntries
+        )
+        if let encoded = try? JSONEncoder().encode(snap) {
+            UserDefaults.standard.set(encoded, forKey: saveKey)
+        }
+    }
+
+    private func loadSavedState() -> Bool {
+        guard let raw = UserDefaults.standard.data(forKey: saveKey),
+              let snap = try? JSONDecoder().decode(InventorySaveSnapshot.self, from: raw) else {
+            return false
+        }
+        self.xu = snap.xu
+        self.ngoc = snap.ngoc
+        self.bagCapacity = max(20, min(200, snap.bagCapacity))
+        var intMap: [Int: Int] = [:]
+        for (k, v) in snap.equippedByType {
+            if let ik = Int(k), catalogById[v] != nil {
+                intMap[ik] = v
+            }
+        }
+        self.equippedByType = intMap
+        self.bagEntries = snap.bagEntries.filter { catalogById[$0.itemId] != nil }
+        return true
     }
 
     static func formatCurrency(_ value: Int) -> String {
@@ -662,7 +866,6 @@ final class Army3AssetStore {
         }
         lock.unlock()
 
-        // 1. Check Big0..Big4 via dataImage
         if let data = data,
            let rectInfo = data.images[String(iconId)],
            rectInfo.count == 5 {
@@ -687,7 +890,6 @@ final class Army3AssetStore {
             }
         }
 
-        // 2. Check pack_shop.bin (4Small* + pre-rotated gun frames)
         if let raw = packedAssets["small/\(iconId).png"],
            let img = UIImage(data: raw) {
             lock.lock()
@@ -699,8 +901,8 @@ final class Army3AssetStore {
         return nil
     }
 
-    /// Z-Order chuẩn 100% Mobi Army 3 ($ias::$RLY):
-    /// S3 (Súng) -> S5 (Balo) -> [Nếu đội Nón: S0 (Đầu trọc part 59) + S4 (Nón) | Không đội Nón: S0 (Tóc)] -> S1 (Quần) -> S2 (Áo/Tay)
+    /// Z-Order & quy tắc Tóc/Nón chuẩn 100% Mobi Army 3 ($ias::$RLY):
+    /// S3 (Súng) -> S5 (Balo) -> [Nếu còn Tóc: vẽ Tóc, ẨN Nón | Nếu đã Tháo Tóc: vẽ Đầu trọc part 59 + Nón] -> S1 (Quần) -> S2 (Áo/Tay)
     func resolveLayers(cf: Int, loadout: ArmyClassicLoadout) -> [ArmySpriteLayer] {
         guard let data = data, !data.charInfo.isEmpty else { return [] }
         let safeCf = max(0, min(cf, data.charInfo.count - 1))
@@ -712,11 +914,13 @@ final class Army3AssetStore {
             (3, pids.gun),
             (5, pids.bag)
         ]
-        if let hatPid = pids.hat {
-            drawPlan.append((0, data.baldHeadPartId))
-            drawPlan.append((4, hatPid))
+        if let hairPid = pids.hair {
+            drawPlan.append((0, hairPid))
         } else {
-            drawPlan.append((0, pids.hair))
+            drawPlan.append((0, data.baldHeadPartId))
+            if let hatPid = pids.hat {
+                drawPlan.append((4, hatPid))
+            }
         }
         drawPlan.append((1, pids.leg))
         drawPlan.append((2, pids.body))
@@ -752,7 +956,6 @@ final class Army3AssetStore {
             } else if entry.slot == 3,
                       let basePi = part.pi.first, basePi.count == 3,
                       let baseImg = spriteImage(forIconId: basePi[0]) {
-                // Fallback xoay đúng góc theo tâm chuẩn AT4 nếu một khẩu súng nào thiếu frame góc
                 let safeIdx = max(0, min(piIdx, Self.gunFallbackAnglesDeg.count - 1))
                 let refC = Self.gunFallbackCenterX1[safeIdx]
                 layers.append(
@@ -765,7 +968,6 @@ final class Army3AssetStore {
                     )
                 )
             } else {
-                // Fallback an toàn cho tóc đặc biệt / áo thiếu frame phụ
                 for alt in part.pi where alt.count == 3 && alt[0] != 0 {
                     if let fallbackImg = spriteImage(forIconId: alt[0]) {
                         layers.append(

@@ -17,7 +17,7 @@ struct CityLobbyView: View {
         self.loadout = loadout
         self.onExitToSelect = onExitToSelect
         _engine = StateObject(wrappedValue: CityLobbyEngine(playerName: playerName, loadout: loadout))
-        _inventory = StateObject(wrappedValue: PlayerInventoryStore(initialLoadout: loadout))
+        _inventory = StateObject(wrappedValue: PlayerInventoryStore(playerName: playerName, initialLoadout: loadout))
     }
 
     private var isOverlayOpen: Bool {
@@ -122,6 +122,9 @@ struct CityLobbyView: View {
                             engine.inputMoveDir = 0
                             activeDialogNPC = nil
                             activeShopMode = mode
+                        },
+                        onExpandBag: {
+                            inventory.expandBagDirectWithGem()
                         },
                         onDismiss: {
                             activeDialogNPC = nil
