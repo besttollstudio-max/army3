@@ -79,19 +79,58 @@ enum ArmyCharacterRenderer {
                 height: cellDraw
             )
 
-            let pulse = 0.5 + 0.5 * Foundation.sin(elapsedTime * 5.2)
-            let glowAlpha = (resolvedRow == 2) ? (0.85 + 0.15 * pulse) : (0.68 + 0.32 * pulse)
+            let hasSporadicLeaks = !skin.leakSparks.isEmpty
+            let leakIdx = hasSporadicLeaks ? (Int(max(0.0, elapsedTime) * 13.5) % skin.leakSparks.count) : 0
+            let isThrowPeak = (resolvedRow == 2 && (3...4).contains(resolvedCol))
+            let isSkillBurst = (resolvedRow == 2 && (1...5).contains(resolvedCol))
+
+            // Khi có lớp tia rò nhảy khớp 16 frame: mạch giáp nền giữ dịu nhẹ & giật nhẹ theo xung tia mới
+            let circuitOpacity: Double
+            if hasSporadicLeaks {
+                if isThrowPeak {
+                    circuitOpacity = 0.68
+                } else {
+                    let isSnapBirth = (leakIdx == 0 || leakIdx == 4 || leakIdx == 8 || leakIdx == 12)
+                    circuitOpacity = 0.26 + (isSnapBirth ? 0.32 : (leakIdx % 2 == 0 ? 0.08 : 0.0))
+                }
+            } else {
+                circuitOpacity = electricFlickerIntensity(at: elapsedTime, isSkillBurst: isSkillBurst)
+            }
 
             context.drawLayer { layer in
                 layer.translateBy(x: footX, y: footY)
                 layer.scaleBy(x: (facingRight ? 1.0 : -1.0) * scale, y: scale)
                 layer.draw(layer.resolve(Image(uiImage: baseImg)), in: drawRect)
 
-                if let gImg = glowImg {
+                if let gImg = glowImg, circuitOpacity > 0.015 {
                     layer.drawLayer { glowLayer in
                         glowLayer.blendMode = .plusLighter
-                        glowLayer.opacity = glowAlpha
+                        glowLayer.opacity = circuitOpacity
                         glowLayer.draw(glowLayer.resolve(Image(uiImage: gImg)), in: drawRect)
+                    }
+                }
+
+                // Lớp tia điện tím rò rỉ nhảy từng khớp giáp ngẫu nhiên (16 frame độc lập trên cả Đứng / Chạy / Ném)
+                if hasSporadicLeaks {
+                    let leakImg = skin.leakSparks[leakIdx]
+                    layer.drawLayer { leakLayer in
+                        leakLayer.blendMode = .plusLighter
+                        leakLayer.opacity = 1.0
+                        leakLayer.draw(leakLayer.resolve(Image(uiImage: leakImg)), in: drawRect)
+                    }
+                }
+
+                // Tia điện chạy trên quả chuối cầm tay (cột 1..3) & chớp phóng điện đầu ngón tay lúc thả đạn (cột 4)
+                if resolvedRow == 2 && !skin.throwSnapVariants.isEmpty {
+                    let vIdx = Int(max(0.0, elapsedTime) * 18.0) % skin.throwSnapVariants.count
+                    let vRow = skin.throwSnapVariants[vIdx]
+                    if resolvedCol < vRow.count {
+                        let snapImg = vRow[resolvedCol]
+                        layer.drawLayer { snapLayer in
+                            snapLayer.blendMode = .plusLighter
+                            snapLayer.opacity = 1.0
+                            snapLayer.draw(snapLayer.resolve(Image(uiImage: snapImg)), in: drawRect)
+                        }
                     }
                 }
             }
@@ -133,6 +172,38 @@ enum ArmyCharacterRenderer {
                 }
             }
         }
+    }
+
+    /// Nhịp phát sáng chập chờn kiểu robot rò điện đồng bộ với các tia sét pixel nhảy vị trí trên 24 frame.
+    private static func electricFlickerIntensity(at t: Double, isSkillBurst: Bool) -> Double {
+        if isSkillBurst {
+            let rapid = Foundation.sin(t * 54.0) * Foundation.cos(t * 21.0)
+            return rapid > -0.20 ? (0.56 + 0.28 * max(0.0, rapid)) : 0.30
+        }
+
+        // Kết hợp nhịp chập mạch bất quy tắc với ánh sáng nền rất dịu để giữ sắc giáp vàng
+        let period: Double = 1.65
+        let cycle = Int(floor(t / period))
+        let phase = t.truncatingRemainder(dividingBy: period)
+
+        // Các đợt phóng điện chập đôi ngắn (lóe mạnh rồi tụt ngay)
+        if phase >= 0.42 && phase < 0.48 { return 0.62 }
+        if phase >= 0.48 && phase < 0.52 { return 0.06 }
+        if phase >= 0.52 && phase < 0.59 { return 0.72 }
+        if phase >= 0.59 && phase < 0.64 { return 0.14 }
+
+        if cycle % 2 == 0 {
+            if phase >= 1.12 && phase < 1.18 { return 0.54 }
+            if phase >= 1.20 && phase < 1.25 { return 0.34 }
+        } else {
+            if phase >= 0.14 && phase < 0.19 { return 0.46 }
+            if phase >= 1.28 && phase < 1.34 { return 0.58 }
+            if phase >= 1.36 && phase < 1.40 { return 0.20 }
+        }
+
+        // Chập chờn nhẹ theo sóng cao tần khi không phóng tia lớn (0.08..0.24)
+        let micro = 0.5 + 0.5 * Foundation.sin(t * 17.0 + Foundation.sin(t * 5.3))
+        return 0.08 + 0.16 * micro
     }
 }
 
@@ -324,7 +395,7 @@ struct ArmyCharacterPreviewView: View {
                         previewSkinCol = Int((cyc - 2.0) / 0.068) % max(1, skinCols)
                     } else {
                         previewSkinRow = 2
-                        previewSkinCol = Int((cyc - 4.2) / 0.135) % max(1, skinCols)
+                        previewSkinCol = Int((cyc - 4.2) / 0.105) % max(1, skinCols)
                     }
                 }
 

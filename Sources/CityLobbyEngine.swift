@@ -89,15 +89,13 @@ final class CityLobbyEngine: ObservableObject {
     var elapsedTime: Double = 0.0
     var smokes: [LobbySmokeParticle] = []
 
-    // Đồng bộ hoạt ảnh 4x3 chuẩn từng động tác cho Skin biến hình toàn thân (0=Idle, 1=Run/Leap, 2=Gồng kỹ năng)
+    // Hoạt ảnh Sảnh Chính cho Skin biến hình toàn thân (chỉ Đứng Row 0 & Chạy Row 1; Row 2 ném chuối chỉ dùng trong map bắn)
     var fullBodySkinRow: Int = 0
     var fullBodySkinCol: Int = 0
 
     private var animTimer: Double = 0.0
     private var animFrameIndex: Int = 0
     private var skinFrameTimer: Double = 0.0
-    private var skinIdleCooldown: Double = 4.6
-    private var skinPlayingBurst: Bool = false
     private var displayLink: CityLobbyDisplayLink?
 
     private let holsterFrames: [(Int, Double)] = [
@@ -130,13 +128,11 @@ final class CityLobbyEngine: ObservableObject {
         displayLink = nil
     }
 
-    /// Kích hoạt ngay hoạt ảnh gồng năng lượng (Hàng 3) khi vừa biến hình Skin!
-    func triggerSkinBurst() {
-        skinPlayingBurst = true
-        fullBodySkinRow = 2
+    /// Đặt lại về dáng đứng nghỉ (Hàng 0) khi vừa đổi trang bị/skin ngoài sảnh (không bắn/ném ngoài sảnh).
+    func resetSkinToIdle() {
+        fullBodySkinRow = 0
         fullBodySkinCol = 0
         skinFrameTimer = 0.0
-        skinIdleCooldown = 5.5
     }
 
     func nearestNPC(maxDistance: CGFloat = 130.0) -> ClassicLobbyNPCPlacement? {
@@ -241,12 +237,10 @@ final class CityLobbyEngine: ObservableObject {
             }
         }
 
-        // Cập nhật hoạt ảnh chuẩn 3 hàng x 8 frame (hoặc 4 frame) khi đang mặc Skin biến hình toàn thân
+        // Cập nhật hoạt ảnh ngoài sảnh (chỉ Đứng Row 0 & Chạy Row 1; tuyệt đối không ném/bắn đạn ngoài sảnh)
         if let skinId = loadout.fullBodySkinId {
             let cols = max(1, Army3AssetStore.shared.fullBodySkinFrames(skinId: skinId)?.colsPerRow ?? 8)
             if dir != 0 {
-                skinPlayingBurst = false
-                skinIdleCooldown = 5.0
                 if fullBodySkinRow != 1 {
                     fullBodySkinRow = 1
                     fullBodySkinCol = 0
@@ -264,48 +258,16 @@ final class CityLobbyEngine: ObservableObject {
                     }
                 }
             } else {
-                if fullBodySkinRow == 1 {
+                if fullBodySkinRow != 0 {
                     fullBodySkinRow = 0
                     fullBodySkinCol = 0
                     skinFrameTimer = 0.0
-                }
-                if skinPlayingBurst {
-                    // Nhịp gồng sét trong tay & đập đất có lực hơn ở các frame cao trào (cột 1..5)
-                    let burstDur: Double
-                    if cols >= 8 {
-                        switch fullBodySkinCol {
-                        case 1, 2, 3: burstDur = 0.145
-                        case 4, 5:    burstDur = 0.155
-                        default:      burstDur = 0.105
-                        }
-                    } else {
-                        burstDur = 0.125
-                    }
-                    skinFrameTimer += dt
-                    if skinFrameTimer >= burstDur {
-                        skinFrameTimer -= burstDur
-                        fullBodySkinCol += 1
-                        if cols >= 8 && fullBodySkinCol == 4 {
-                            spawnStepSmoke()
-                        }
-                        if fullBodySkinCol >= cols {
-                            skinPlayingBurst = false
-                            fullBodySkinRow = 0
-                            fullBodySkinCol = 0
-                            skinIdleCooldown = 5.8
-                        }
-                    }
                 } else {
-                    fullBodySkinRow = 0
                     let idleDur: Double = (cols >= 8) ? 0.115 : 0.140
                     skinFrameTimer += dt
                     if skinFrameTimer >= idleDur {
                         skinFrameTimer -= idleDur
                         fullBodySkinCol = (fullBodySkinCol + 1) % cols
-                    }
-                    skinIdleCooldown -= dt
-                    if skinIdleCooldown <= 0.0 {
-                        triggerSkinBurst()
                     }
                 }
             }

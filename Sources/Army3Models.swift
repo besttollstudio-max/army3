@@ -409,9 +409,17 @@ struct ArmySpriteLayer {
 }
 
 struct FullBodySkinFrames {
-    let baseRows: [[UIImage]]   // 3 hàng (0=Idle, 1=Move, 2=Skill) x N cột (4 hoặc 8)
-    let glowRows: [[UIImage]]
+    let baseRows: [[UIImage]]           // 3 hàng (0=Idle, 1=Move, 2=Throw) x N cột (8)
+    let glowRows: [[UIImage]]           // Mạch giáp tím nền dịu 3x8
+    let leakSparks: [UIImage]           // 16 khung tia điện tím rò rỉ nhảy khớp ngẫu nhiên
+    let throwSnapVariants: [[UIImage]]  // 3 biến thể x 8 cột tia điện trên chuối & phóng đầu ngón tay
     var colsPerRow: Int { baseRows.first?.count ?? 4 }
+}
+
+struct BananaProjectileAssets {
+    let spinFrames: [UIImage]           // 8 khung chuối xoay 360° (64x64)
+    let leakFrames: [UIImage]           // 12 khung tia điện tím rò rỉ nhảy điểm trên chuối (64x64)
+    let impactFrames: [UIImage]         // 8 khung nổ sét tím chạm sàn (128x128)
 }
 
 // MARK: - Player Inventory & Live Equipment Store (Quân nhu + Hành trang chuẩn gốc)
@@ -1364,6 +1372,8 @@ final class Army3AssetStore {
     private var tileSheetCache: [String: [UIImage]] = [:]
     private var iconGlowCache: [Int: UIImage] = [:]
     private var fullBodySkinCache: [String: FullBodySkinFrames] = [:]
+    private var bananaAssetsCache: BananaProjectileAssets? = nil
+    private var bananaAssetsLoaded: Bool = false
     private let lock = NSLock()
 
     private init() {
@@ -1688,11 +1698,106 @@ final class Army3AssetStore {
             glowRows.append(gRow)
         }
 
-        let bundle = FullBodySkinFrames(baseRows: baseRows, glowRows: glowRows)
+        // Cắt thêm 16 khung tia điện rò rỉ nhảy điểm ngẫu nhiên (skins/<id>_leak_16f.png)
+        var leakSparks: [UIImage] = []
+        if let rawLeak = packedAssets["skins/\(skinId)_leak_16f.png"],
+           let uiLeak = UIImage(data: rawLeak),
+           let cgLeak = uiLeak.cgImage {
+            let lCellH = max(1, cgLeak.height)
+            let lCols = max(1, Int((Double(cgLeak.width) / Double(lCellH)).rounded()))
+            let lCellW = cgLeak.width / lCols
+            if lCellW > 0 {
+                leakSparks.reserveCapacity(lCols)
+                for i in 0..<lCols {
+                    let lRect = CGRect(x: i * lCellW, y: 0, width: lCellW, height: lCellH)
+                    if let sub = cgLeak.cropping(to: lRect) {
+                        leakSparks.append(UIImage(cgImage: sub, scale: 1.0, orientation: .up))
+                    }
+                }
+            }
+        }
+
+        // Cắt 3 biến thể x 8 cột tia điện trên chuối cầm tay & phóng đầu ngón tay (skins/<id>_throw_snap.png)
+        var throwSnapVariants: [[UIImage]] = []
+        if let rawSnap = packedAssets["skins/\(skinId)_throw_snap.png"],
+           let uiSnap = UIImage(data: rawSnap),
+           let cgSnap = uiSnap.cgImage {
+            let sCellW = cgSnap.width / cols
+            let sRows = max(1, Int((Double(cgSnap.height) / Double(max(1, sCellW))).rounded()))
+            let sCellH = cgSnap.height / sRows
+            if sCellW > 0 && sCellH > 0 {
+                for r in 0..<sRows {
+                    var sRow: [UIImage] = []
+                    for c in 0..<cols {
+                        let sRect = CGRect(x: c * sCellW, y: r * sCellH, width: sCellW, height: sCellH)
+                        if let sub = cgSnap.cropping(to: sRect) {
+                            sRow.append(UIImage(cgImage: sub, scale: 1.0, orientation: .up))
+                        }
+                    }
+                    if !sRow.isEmpty {
+                        throwSnapVariants.append(sRow)
+                    }
+                }
+            }
+        }
+
+        let bundle = FullBodySkinFrames(
+            baseRows: baseRows,
+            glowRows: glowRows,
+            leakSparks: leakSparks,
+            throwSnapVariants: throwSnapVariants
+        )
         lock.lock()
         fullBodySkinCache[skinId] = bundle
         lock.unlock()
         return bundle
+    }
+
+    private func sliceHorizontalStrip(packedKey: String, expectedCols: Int? = nil) -> [UIImage] {
+        guard let raw = packedAssets[packedKey],
+              let ui = UIImage(data: raw),
+              let cg = ui.cgImage else {
+            return []
+        }
+        let fh = max(1, cg.height)
+        let cols = expectedCols ?? max(1, Int((Double(cg.width) / Double(fh)).rounded()))
+        let fw = cg.width / max(1, cols)
+        guard fw > 0 else { return [] }
+        var out: [UIImage] = []
+        out.reserveCapacity(cols)
+        for i in 0..<cols {
+            let rect = CGRect(x: i * fw, y: 0, width: fw, height: fh)
+            if let sub = cg.cropping(to: rect) {
+                out.append(UIImage(cgImage: sub, scale: 1.0, orientation: .up))
+            }
+        }
+        return out
+    }
+
+    /// Bộ sprite đạn chuối xoay 360°, 12 khung tia rò điện nhảy điểm trên chuối & 8 khung nổ sét tím.
+    func bananaProjectileAssets() -> BananaProjectileAssets? {
+        lock.lock()
+        if bananaAssetsLoaded {
+            let cached = bananaAssetsCache
+            lock.unlock()
+            return cached
+        }
+        lock.unlock()
+
+        let spin = sliceHorizontalStrip(packedKey: "skins/banana_bullet_base.png", expectedCols: 8)
+        let leak = sliceHorizontalStrip(packedKey: "skins/banana_leak_12f.png", expectedCols: 12)
+        let impact = sliceHorizontalStrip(packedKey: "skins/banana_impact_vfx.png", expectedCols: 8)
+        let result: BananaProjectileAssets? = spin.isEmpty ? nil : BananaProjectileAssets(
+            spinFrames: spin,
+            leakFrames: leak,
+            impactFrames: impact
+        )
+
+        lock.lock()
+        bananaAssetsCache = result
+        bananaAssetsLoaded = true
+        lock.unlock()
+        return result
     }
 
     /// Tra thống nhất cả Big0..Big4 (dataImage) lẫn 4Small* trong pack_shop.bin.

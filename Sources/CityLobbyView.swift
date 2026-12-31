@@ -246,10 +246,10 @@ struct CityLobbyView: View {
         }
         .onDisappear { engine.stop() }
         .onChange(of: inventory.loadout) { newLoadout in
-            let switchedIntoSkin = (newLoadout.fullBodySkinId != nil && newLoadout.fullBodySkinId != engine.loadout.fullBodySkinId)
+            let switchedSkin = (newLoadout.fullBodySkinId != engine.loadout.fullBodySkinId)
             engine.loadout = newLoadout
-            if switchedIntoSkin {
-                engine.triggerSkinBurst()
+            if switchedSkin {
+                engine.resetSkinToIdle()
             }
         }
     }

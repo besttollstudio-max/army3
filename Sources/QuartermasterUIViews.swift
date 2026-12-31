@@ -308,7 +308,8 @@ struct AuthenticScaledItemIcon: View {
             let sz = fittedSize(for: img)
             TimelineView(.animation(minimumInterval: 1.0 / 24.0)) { timeline in
                 let t = timeline.date.timeIntervalSinceReferenceDate
-                let pulse = 0.62 + 0.38 * (0.5 + 0.5 * Foundation.sin(t * 4.8))
+                let ph = t.truncatingRemainder(dividingBy: 2.15)
+                let pulse: Double = (ph >= 0.88 && ph < 0.94) ? 0.58 : ((ph >= 0.98 && ph < 1.05) ? 0.74 : ((ph >= 1.56 && ph < 1.61) ? 0.42 : 0.08))
                 ZStack {
                     Image(uiImage: img)
                         .resizable()
