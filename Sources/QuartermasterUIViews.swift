@@ -76,7 +76,7 @@ struct NPCDialogOverlay: View {
         if npc.id == 4 {
             return "Trang bị cần đục lỗ hay khảm ngọc gì không?"
         }
-        return "Chào đồng chí! Chức năng của \(npc.name) đang chờ thiết lập."
+        return "Chào đồng chí!"
     }
 
     var body: some View {
@@ -135,7 +135,7 @@ struct NPCDialogOverlay: View {
                             dialogMessage = onExpandBag()
                         }
                         NPCMenuTileButton(title: "Bộ sưu tập", scale: s) {
-                            dialogMessage = "Chức năng Bộ sưu tập sẽ mở ở bản tiếp theo!"
+                            dialogMessage = "Bộ sưu tập đang tạm đóng."
                         }
                         NPCMenuTileButton(title: "Phá hủy\nvật phẩm", scale: s) {
                             onOpenShop(.phaHuy)
@@ -699,6 +699,11 @@ struct QuartermasterDualShopView: View {
                 $0.category == "sung" && !$0.isFullBodySkin && !PlayerInventoryStore.hiddenShopItemIds.contains($0.id)
             }
         }
+        if selectedTabKey == "ngoc" {
+            return all.filter {
+                $0.isRegularGem && !PlayerInventoryStore.hiddenShopItemIds.contains($0.id)
+            }
+        }
         return all.filter {
             $0.category == selectedTabKey && !PlayerInventoryStore.hiddenShopItemIds.contains($0.id)
         }
@@ -827,14 +832,9 @@ struct QuartermasterDualShopView: View {
             if mode == .phaHuy {
                 VStack(spacing: 8.0 * s) {
                     Spacer()
-                    Text("Phá hủy vật phẩm")
-                        .font(.system(size: 10.5 * s, weight: .bold))
+                    Text("PHÁ HỦY VẬT PHẨM")
+                        .font(.system(size: 10.2 * s, weight: .bold))
                         .foregroundColor(nameTextBlue)
-                    Text("Chọn vật phẩm trong Hành trang bên phải rồi bấm Phá hủy để dọn trống ô chứa.")
-                        .font(.system(size: 8.8 * s, weight: .regular))
-                        .foregroundColor(nameTextBlue.opacity(0.85))
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 14.0 * s)
                     Spacer()
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1326,11 +1326,6 @@ struct QuartermasterDualShopView: View {
                     Spacer()
                 }
                 .padding(.top, 1.0 * s)
-            } else {
-                Text("Đang trang bị · Chọn món khác bên dưới để đổi")
-                    .font(.system(size: 7.9 * s, weight: .regular))
-                    .foregroundColor(Color.white.opacity(0.82))
-                    .multilineTextAlignment(.center)
             }
         }
         .padding(.horizontal, 7.0 * s)

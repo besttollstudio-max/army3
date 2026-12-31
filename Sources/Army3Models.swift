@@ -139,15 +139,33 @@ struct ShopItemDef: Codable, Identifiable, Equatable {
             if name.contains("Huyết Nguyệt") { return ["Hút máu \(pct)% sát thương gây ra"] }
             if name.contains("Phượng Hoàng") { return ["Hồi \(pct)% sát thương nhận vào"] }
         }
-        // Bộ Skin biến hình toàn thân (kiểu Biệt đội siêu anh hùng / Khỉ vàng công nghệ)
+        // Tóc (itype == 0): chỉ số % chuẩn gốc (opt[6..10] & opt[18] "Tất cả chỉ số +#%")
+        if let hb = hairStatBonus() {
+            if hb.isAllStats {
+                return ["Tất cả chỉ số +\(hb.pct)%"]
+            }
+            switch hb.statIndex {
+            case 0: return ["HP +\(hb.pct)%"]
+            case 1: return ["Giáp +\(hb.pct)%"]
+            case 2: return ["Tấn công +\(hb.pct)%"]
+            case 3: return ["May mắn +\(hb.pct)%"]
+            case 4: return ["Đồng đội +\(hb.pct)%"]
+            case 5: return ["Tốc độ +\(hb.pct)%"]
+            default: break
+            }
+        }
+        // Bộ Skin biến hình toàn thân
         if isFullBodySkin {
             return [
-                "Biến hình toàn thân (Biệt đội)",
-                "HP +400  ·  Tấn công +320  ·  Giáp +25  ·  Tốc độ +15",
-                "Đạn: 2  ·  Thời gian nạp đạn: 240"
+                "HP +400",
+                "Tấn công +320",
+                "Giáp +25",
+                "Tốc độ +15",
+                "Đạn +2",
+                "Thời gian nạp đạn 240"
             ]
         }
-        // Vũ khí (itype == 5)
+        // Vũ khí (itype == 5): chuẩn mẫu option gốc dataItem (opt[1], opt[12], opt[14])
         if itype == 5 {
             let baseDmg: Int
             let bullets: Int
@@ -177,7 +195,8 @@ struct ShopItemDef: Codable, Identifiable, Equatable {
             let scaledDmg = baseDmg + max(0, tier - 1) * 45
             return [
                 "Tấn công +\(scaledDmg)",
-                "Đạn: \(bullets)  ·  Thời gian nạp đạn: \(reload)"
+                "Đạn +\(bullets)",
+                "Thời gian nạp đạn \(reload)"
             ]
         }
         // Vật phẩm chiến đấu (itype == 10): gọn gàng chuẩn gốc, không ghi chú rườm rà
@@ -289,6 +308,20 @@ struct ShopItemDef: Codable, Identifiable, Equatable {
         if (0...5).contains(itype) && partId >= 0 { return itype }
         if isInfinityGauntlet { return 6 }
         return nil
+    }
+
+    /// Tóc (itype == 0): 5 tóc cơ bản +5% theo từng hệ, tóc Dragon Ball & đầu siêu anh hùng +5% tất cả chỉ số
+    func hairStatBonus() -> (statIndex: Int?, pct: Int, isAllStats: Bool)? {
+        guard itype == 0 else { return nil }
+        switch id {
+        case 0: return (0, 5, false) // Tóc xanh dương -> HP +5%
+        case 1: return (1, 5, false) // Tóc đen -> Giáp +5%
+        case 2: return (2, 5, false) // Tóc cam -> Tấn công +5%
+        case 3: return (3, 5, false) // Tóc lá cây -> May mắn +5%
+        case 4: return (4, 5, false) // Tóc xanh dạ -> Đồng đội +5%
+        default:
+            return (nil, 5, true)    // Tóc Dragon Ball & Đầu siêu anh hùng -> Tất cả chỉ số +5%
+        }
     }
 
     /// 6 Đá vô cực (id 627..632): mỗi viên cộng +15% theo hệ, riêng Đá Thời Gian (632) cộng +5% tất cả chỉ số
@@ -615,7 +648,21 @@ private struct InventorySaveSnapshot: Codable {
 }
 
 final class PlayerInventoryStore: ObservableObject {
-    static let hiddenShopItemIds: Set<Int> = Set([295, 400, 401, 493, 646] + Array(324...348) + Array(620...624)) // Ẩn 4 súng biến hình chưa có sprite, Găng vô cực (chỉ ghép) & Ngọc VI..XI
+    // Chuẩn shop gốc:
+    // - Đồ mặc chỉ 5 bộ SWAT/SAS/SEAL/DELTA/CYBER bậc I..V (ẩn đồ Boss Cảm Tử 291..294 & Nón IS I 262)
+    // - Súng shop chỉ 40 khẩu bậc 1..4 chuẩn gốc (ẩn Printstream/Kim cương/Gamma/Doppler/Noel/Thánh chiến & 4 súng biến hình chưa có sprite)
+    // - Tóc ẩn 4 đầu siêu anh hùng (357 Captain America, 358 Loki, 362 Hawkeye, 363 Winter Soldier)
+    // - Ẩn Găng vô cực (646, chỉ ghép ở Tiến sĩ) & Ngọc VI..XI (chỉ nhập ngọc)
+    static let hiddenShopItemIds: Set<Int> = Set(
+        [262, 291, 292, 293, 294, 295, 357, 358, 362, 363, 400, 401, 493, 646]
+        + [114, 124, 134, 144, 154, 164, 174, 184, 194, 204]
+        + [115, 125, 135, 145, 155, 165, 175, 185, 195, 205]
+        + Array(324...348)
+        + Array(417...431)
+        + Array(620...624)
+        + Array(635...644)
+        + Array(694...703)
+    )
     static let defaultPotentialPoints: Int = 100
     static let potentialSpecs: [PotentialStatSpec] = [
         PotentialStatSpec(id: 0, name: "Sinh lực",  iconFilename: "stat_0.png", baseValue: 1000, stepPerPoint: 10),
@@ -1075,12 +1122,6 @@ final class PlayerInventoryStore: ObservableObject {
         applyOverridesToLoadout()
         saveState()
 
-        if item.isFullBodySkin {
-            return "Đã kích hoạt biến hình toàn thân: \(item.name)!"
-        }
-        if item.itype == 3 && equippedByType[0] != nil {
-            return "Đã đội \(item.name) (tháo Tóc để hiển thị Nón)."
-        }
         return "Đã trang bị \(item.name)!"
     }
 
@@ -1319,6 +1360,13 @@ final class PlayerInventoryStore: ObservableObject {
             flatBonus[3] += fb.luck
             flatBonus[4] += fb.team
             flatBonus[5] += fb.speed
+            if let hb = def.hairStatBonus() {
+                if hb.isAllStats {
+                    for k in 0..<6 { pctBonus[k] += hb.pct }
+                } else if let sIdx = hb.statIndex {
+                    pctBonus[sIdx] += hb.pct
+                }
+            }
             if slot == 5 && fb.reload > 0 {
                 weaponReload = fb.reload
                 weaponBullets = max(1, fb.bullets)

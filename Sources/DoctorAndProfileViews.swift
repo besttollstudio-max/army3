@@ -161,7 +161,7 @@ struct LobbyTopLeftControlsView: View {
                 }
             }
 
-            if !inventory.hideLobbyIcons, let ageImg = Army3AssetStore.shared.uiImage(named: "12+.png") {
+            if let ageImg = Army3AssetStore.shared.uiImage(named: "12+.png") {
                 Image(uiImage: ageImg)
                     .resizable()
                     .interpolation(.high)
@@ -287,7 +287,7 @@ struct LobbyLeftMenuDrawerView: View {
                                     showToast(inventory.togglePKInvites())
                                 }
                                 NPCMenuTileButton(title: "Diễn đàn", scale: s) {
-                                    classicAlertMessage = "Bản chơi offline — không kết nối máy chủ diễn đàn."
+                                    classicAlertMessage = "Không thể kết nối."
                                 }
                             }
                             .padding(.bottom, 12.0 * s)
@@ -475,7 +475,7 @@ struct LobbyLeftMenuDrawerView: View {
                 .foregroundColor(Color.white)
                 .lineLimit(1)
 
-            if !inventory.hideLobbyIcons, let ageImg = Army3AssetStore.shared.uiImage(named: "12+.png") {
+            if let ageImg = Army3AssetStore.shared.uiImage(named: "12+.png") {
                 HStack {
                     Image(uiImage: ageImg)
                         .resizable()
@@ -487,6 +487,7 @@ struct LobbyLeftMenuDrawerView: View {
                 }
             }
         }
+        .frame(maxWidth: .infinity)
         .frame(height: 22.0 * s)
         .background(subBarCyan)
     }
@@ -706,8 +707,10 @@ struct LobbyLeftMenuDrawerView: View {
         ]
 
         ForEach(0..<labels.count, id: \.self) { idx in
-            let isSel = (selectedFunctionIndex == idx) || (idx == 5 && showFunctionSubBar)
+            let isDisabledRow = (idx == 4)
+            let isSel = !isDisabledRow && ((selectedFunctionIndex == idx) || (idx == 5 && showFunctionSubBar))
             Button(action: {
+                guard !isDisabledRow else { return }
                 let impact = UIImpactFeedbackGenerator(style: .light)
                 impact.impactOccurred()
                 selectedFunctionIndex = idx
@@ -717,7 +720,7 @@ struct LobbyLeftMenuDrawerView: View {
                     Spacer()
                     Text(labels[idx])
                         .font(.system(size: 9.6 * s, weight: .bold))
-                        .foregroundColor(isSel ? Color.white : nameTextBlue)
+                        .foregroundColor(isDisabledRow ? nameTextBlue.opacity(0.42) : (isSel ? Color.white : nameTextBlue))
                     Spacer()
                 }
                 .frame(height: 29.0 * s)
@@ -725,6 +728,7 @@ struct LobbyLeftMenuDrawerView: View {
                 .overlay(VStack { Spacer(); Rectangle().fill(rowDivider).frame(height: 0.7) })
             }
             .buttonStyle(.plain)
+            .disabled(isDisabledRow)
         }
     }
 
@@ -742,7 +746,7 @@ struct LobbyLeftMenuDrawerView: View {
         case 3:
             showToast(inventory.toggleShowHatOverHair())
         case 4:
-            showZonePicker = true
+            break
         case 5:
             showFunctionSubBar.toggle()
         case 6, 7:
@@ -903,10 +907,6 @@ struct LobbyLeftMenuDrawerView: View {
                     expandedEquippedSlot = nil
                     showToast(msg)
                 }
-            } else {
-                Text("Đang trang bị · Chọn món khác bên dưới để đổi")
-                    .font(.system(size: 7.8 * s))
-                    .foregroundColor(Color.white.opacity(0.84))
             }
         }
         .padding(.horizontal, 7.0 * s)
