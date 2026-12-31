@@ -183,10 +183,21 @@ struct ShopItemDef: Codable, Identifiable, Equatable {
                 "Đạn: \(bullets)  ·  Thời gian nạp đạn: \(reload)"
             ]
         }
+        // Vật phẩm chiến đấu (itype == 10): hiển thị hình thái thực chiến, gói mua & giới hạn Balo chuẩn gốc
+        if itype == 10, let spec = CombatItemRegistry.spec(for: id) {
+            var lines: [String] = ["Hình thái: \(spec.visualFormLabel)"]
+            if spec.bundleBuyCount > 1 {
+                lines.append("Gói mua: Mua 1 được \(spec.bundleBuyCount) cái")
+            }
+            if spec.maxPerMatch > 0 {
+                lines.append("Mang vào trận: tối đa \(spec.maxPerMatch) gói / ngăn balo")
+            }
+            return lines
+        }
         // Balo (itype == 4): tăng ngăn chứa theo bậc
         if itype == 4 {
             let t = max(1, tier)
-            return ["Ngăn chứa +\(t + 1)"]
+            return ["Ngăn chứa chiến đấu: \(t + 1) ô mang vào trận"]
         }
         // Quần / Áo / Nón (itype 1..3): chuẩn theo mô tả bộ gốc dataItem
         if (1...3).contains(itype) {
@@ -274,6 +285,12 @@ struct ShopItemDef: Codable, Identifiable, Equatable {
     }
     var isFullBodySkin: Bool { fullBodySkinKey != nil }
     var isInfinityGauntlet: Bool { id == 646 || itype == 17 }
+    var shopBundleQuantity: Int { CombatItemRegistry.spec(for: id)?.bundleBuyCount ?? 1 }
+    var isLobbyConsumable: Bool { id == 477 || id == 256 || id == 257 }
+    var isPackableBattleItem: Bool {
+        guard let spec = CombatItemRegistry.spec(for: id) else { return false }
+        return spec.deliveryKind != .lobbyConsumable && spec.maxPerMatch > 0
+    }
     var maxSocketHoles: Int { isInfinityGauntlet ? 6 : 4 }
     var isSocketableEquipment: Bool { ((0...5).contains(itype) && partId >= 0) || isInfinityGauntlet }
     var equipSlotIndex: Int? {
@@ -552,8 +569,20 @@ struct BagItemEntry: Codable, Identifiable, Equatable {
     }
 }
 
+struct CombatBaloSlot: Codable, Identifiable, Equatable {
+    let id: UUID
+    let itemId: Int
+    var quantity: Int
+
+    init(id: UUID = UUID(), itemId: Int, quantity: Int = 1) {
+        self.id = id
+        self.itemId = itemId
+        self.quantity = quantity
+    }
+}
+
 struct EquippedSlotDisplay: Identifiable {
-    let id: Int       // 0: Tóc, 1: Quần, 2: Áo, 3: Nón, 4: Balo, 5: Súng, 6: Huy chương
+    let id: Int       // 0: Tóc, 1: Quần, 2: Áo, 3: Nón, 4: Balo, 5: Súng, 6: Huy chương / Găng vô cực
     let label: String
     let item: ShopItemDef?
     let socketMeta: ItemSocketMeta
@@ -574,6 +603,8 @@ private struct InventorySaveSnapshot: Codable {
     let equippedByType: [String: Int]
     let equippedMetaByType: [String: ItemSocketMeta]?
     let bagEntries: [BagItemEntry]
+    let combatBaloSlots: [CombatBaloSlot]?
+    let expBoostUntilTimestamp: Double?
     let potentialPoints: Int?
     let allocatedPotential: [Int]?
 }
@@ -596,6 +627,8 @@ final class PlayerInventoryStore: ObservableObject {
     @Published var equippedByType: [Int: Int] = [:] // itype (0..6) -> ShopItemDef.id
     @Published var equippedMetaByType: [Int: ItemSocketMeta] = [:] // itype (0..5) -> lỗ & ngọc đã khảm
     @Published var bagEntries: [BagItemEntry] = []
+    @Published var combatBaloSlots: [CombatBaloSlot] = []
+    @Published var expBoostUntilTimestamp: Double = 0.0
     @Published var potentialPoints: Int = 100
     @Published var allocatedPotential: [Int] = [0, 0, 0, 0, 0, 0]
     @Published var loadout: ArmyClassicLoadout
@@ -651,6 +684,9 @@ final class PlayerInventoryStore: ObservableObject {
         if map[349] != nil { starterBag.append(BagItemEntry(itemId: 349, quantity: 3)) } // Búa chuyên dụng
         if map[220] != nil { starterBag.append(BagItemEntry(itemId: 220, quantity: 2)) } // Cứu thương
         self.bagEntries = starterBag
+        if targetSlot == 4 {
+            trimExcessCombatBaloSlots()
+        }
         applyOverridesToLoadout()
         saveState()
     }
@@ -682,9 +718,35 @@ final class PlayerInventoryStore: ObservableObject {
         return bagEntries[slotIndex]
     }
 
+    /// Số ngăn Balo mang vật phẩm chiến đấu dựa trên Balo đang mặc (không mặc Balo = 2 ô, Balo bậc I..V = 2..6 ô)
+    var maxCombatBaloSlots: Int {
+        if let bagId = equippedByType[4], let def = catalogById[bagId] {
+            return min(6, max(2, def.tier + 1))
+        }
+        return 2
+    }
+
+    func isExpBoostActive(at now: TimeInterval = Date().timeIntervalSince1970) -> Bool {
+        expBoostUntilTimestamp > now
+    }
+
+    func remainingExpBoostText(at now: TimeInterval = Date().timeIntervalSince1970) -> String? {
+        let rem = expBoostUntilTimestamp - now
+        guard rem > 0 else { return nil }
+        let totalMin = Int(ceil(rem / 60.0))
+        let h = totalMin / 60
+        let m = totalMin % 60
+        if h > 0 {
+            return "\(h)h\(String(format: "%02d", m))p"
+        }
+        return "\(max(1, m))p"
+    }
+
     @discardableResult
     func buy(_ item: ShopItemDef, quantity: Int = 1, useAltGem: Bool = false) -> String {
         let qty = max(1, min(quantity, 99))
+        let bundleQty = max(1, item.shopBundleQuantity)
+        let receivedQty = qty * bundleQty
         let payingGem: Bool
         let unitPrice: Int
         if useAltGem, let gemP = item.altGemPrice {
@@ -720,9 +782,9 @@ final class PlayerInventoryStore: ObservableObject {
 
         if item.stackable {
             if let idx = bagEntries.firstIndex(where: { $0.itemId == item.id }) {
-                bagEntries[idx].quantity += qty
+                bagEntries[idx].quantity += receivedQty
             } else {
-                bagEntries.append(BagItemEntry(itemId: item.id, quantity: qty))
+                bagEntries.append(BagItemEntry(itemId: item.id, quantity: receivedQty))
             }
         } else {
             for _ in 0..<qty {
@@ -731,7 +793,73 @@ final class PlayerInventoryStore: ObservableObject {
         }
 
         saveState()
+        if bundleQty > 1 {
+            return "Đã mua \(qty) gói \(item.name) (nhận \(receivedQty))!"
+        }
         return qty > 1 ? "Đã mua \(qty) \(item.name)!" : "Đã mua \(item.name)!"
+    }
+
+    /// Cất 1 gói vật phẩm chiến đấu từ Hành trang vào Ngăn Balo mang vào trận (chuẩn giới hạn gốc)
+    @discardableResult
+    func packIntoCombatBalo(entry: BagItemEntry) -> String {
+        guard let item = catalogById[entry.itemId],
+              let spec = CombatItemRegistry.spec(for: item.id),
+              item.isPackableBattleItem,
+              let bagIdx = bagEntries.firstIndex(where: { $0.id == entry.id }) else {
+            return "Vật phẩm này không thể bỏ vào ngăn Balo chiến đấu."
+        }
+
+        let currentPackedOfSame = combatBaloSlots
+            .filter { $0.itemId == item.id }
+            .reduce(0) { $0 + $1.quantity }
+        if currentPackedOfSame >= spec.maxPerMatch {
+            return "\(item.name) chỉ mang tối đa \(spec.maxPerMatch) gói trong 1 trận."
+        }
+
+        if let slotIdx = combatBaloSlots.firstIndex(where: { $0.itemId == item.id }) {
+            combatBaloSlots[slotIdx].quantity += 1
+        } else {
+            guard combatBaloSlots.count < maxCombatBaloSlots else {
+                return "Balo chiến đấu đã đầy (\(combatBaloSlots.count)/\(maxCombatBaloSlots) ngăn). Nâng Balo bậc cao hơn để thêm ngăn!"
+            }
+            combatBaloSlots.append(CombatBaloSlot(itemId: item.id, quantity: 1))
+        }
+
+        if bagEntries[bagIdx].quantity > 1 {
+            bagEntries[bagIdx].quantity -= 1
+        } else {
+            bagEntries.remove(at: bagIdx)
+        }
+        saveState()
+        return "Đã cất \(item.name) vào Balo chiến đấu (\(currentPackedOfSame + 1)/\(spec.maxPerMatch))!"
+    }
+
+    /// Lấy lại vật phẩm từ Ngăn Balo chiến đấu trả về Hành trang
+    @discardableResult
+    func unpackFromCombatBalo(slotId: UUID) -> String {
+        guard let sIdx = combatBaloSlots.firstIndex(where: { $0.id == slotId }) else { return "" }
+        let slot = combatBaloSlots[sIdx]
+        let name = catalogById[slot.itemId]?.name ?? "Vật phẩm"
+        let alreadyInBag = bagEntries.contains(where: { $0.itemId == slot.itemId })
+        if !alreadyInBag && bagEntries.count >= bagCapacity {
+            return "Hành trang đã đầy, không thể rút \(name) từ Balo."
+        }
+        _ = addStackableToBag(itemId: slot.itemId, quantity: slot.quantity)
+        combatBaloSlots.remove(at: sIdx)
+        saveState()
+        return "Đã rút \(slot.quantity) \(name) từ Balo về Hành trang."
+    }
+
+    private func trimExcessCombatBaloSlots() {
+        let limit = maxCombatBaloSlots
+        while combatBaloSlots.count > limit {
+            let overflow = combatBaloSlots.removeLast()
+            if let idx = bagEntries.firstIndex(where: { $0.itemId == overflow.itemId }) {
+                bagEntries[idx].quantity += overflow.quantity
+            } else {
+                bagEntries.append(BagItemEntry(itemId: overflow.itemId, quantity: overflow.quantity))
+            }
+        }
     }
 
     /// Đổi trang bị từ Hành trang lên người (món cũ trả lại vào đúng ô Hành trang)
@@ -794,6 +922,7 @@ final class PlayerInventoryStore: ObservableObject {
         let meta = equippedMetaByType.removeValue(forKey: 4) ?? .empty
         equippedByType.removeValue(forKey: 4)
         bagEntries.insert(BagItemEntry(itemId: bagId, quantity: 1, holes: meta.holes, socketedGemIds: meta.gemIds), at: 0)
+        trimExcessCombatBaloSlots()
         applyOverridesToLoadout()
         saveState()
         return "Đã tháo \(item.name)!"
@@ -881,6 +1010,20 @@ final class PlayerInventoryStore: ObservableObject {
             return "Đã tẩy điểm tiềm năng (hoàn lại \(refunded) điểm)!"
         }
 
+        // x2 kinh nghiệm (id 257): kích hoạt hoặc cộng dồn +24 giờ x2 EXP
+        if item.id == 257 {
+            let now = Date().timeIntervalSince1970
+            expBoostUntilTimestamp = max(now, expBoostUntilTimestamp) + 86_400.0
+            if bagEntries[idx].quantity > 1 {
+                bagEntries[idx].quantity -= 1
+            } else {
+                bagEntries.remove(at: idx)
+            }
+            saveState()
+            let rem = remainingExpBoostText(at: now) ?? "24h00p"
+            return "Đã kích hoạt x2 kinh nghiệm (còn \(rem))!"
+        }
+
         return "\(item.name) dùng trong trận đấu hoặc nâng cấp."
     }
 
@@ -908,11 +1051,35 @@ final class PlayerInventoryStore: ObservableObject {
         guard let item = catalogById[entry.itemId],
               let idx = bagEntries.firstIndex(where: { $0.id == entry.id }) else { return "" }
 
-        let refund = max(1, item.isGem ? (item.price / 2) : (item.price * 4 / 10))
+        if item.isInfinityStone {
+            return "\(item.name) không thể bán hoặc giao dịch."
+        }
+        if !bagEntries[idx].socketedGemIds.isEmpty {
+            return "Cần tháo ngọc ở NPC Tiến sĩ trước khi bán \(item.name)."
+        }
+
+        let bundle = max(1, item.shopBundleQuantity)
+        let refundAmount: Int
+        let refundInGem: Bool
         if item.isGem {
-            ngoc += refund
+            let perUnitGem = item.price / (2 * bundle)
+            if perUnitGem >= 1 {
+                refundAmount = perUnitGem
+                refundInGem = true
+            } else {
+                // Vật phẩm gói 1-2 ngọc (mua 1 được 1/2/3/5): quy đổi trả Xu hợp lý để không thể trục lợi ngọc
+                refundAmount = max(50, (item.price * 300) / bundle)
+                refundInGem = false
+            }
         } else {
-            xu += refund
+            refundAmount = max(1, (item.price * 4 / 10) / bundle)
+            refundInGem = false
+        }
+
+        if refundInGem {
+            ngoc += refundAmount
+        } else {
+            xu += refundAmount
         }
 
         if bagEntries[idx].quantity > 1 {
@@ -921,14 +1088,17 @@ final class PlayerInventoryStore: ObservableObject {
             bagEntries.remove(at: idx)
         }
         saveState()
-        let unit = item.isGem ? "ngọc" : "xu"
-        return "Đã bán \(item.name) (+\(Self.formatCurrency(refund)) \(unit))."
+        let unit = refundInGem ? "ngọc" : "xu"
+        return "Đã bán \(item.name) (+\(Self.formatCurrency(refundAmount)) \(unit))."
     }
 
     @discardableResult
     func destroy(entry: BagItemEntry) -> String {
         guard let item = catalogById[entry.itemId],
               let idx = bagEntries.firstIndex(where: { $0.id == entry.id }) else { return "" }
+        if !bagEntries[idx].socketedGemIds.isEmpty {
+            return "Cần tháo hết ngọc ở NPC Tiến sĩ trước khi phá hủy \(item.name)."
+        }
         bagEntries.remove(at: idx)
         saveState()
         return "Đã phá hủy \(item.name)!"
@@ -1523,6 +1693,8 @@ final class PlayerInventoryStore: ObservableObject {
             equippedByType: strMap,
             equippedMetaByType: metaStrMap,
             bagEntries: bagEntries,
+            combatBaloSlots: combatBaloSlots,
+            expBoostUntilTimestamp: expBoostUntilTimestamp,
             potentialPoints: potentialPoints,
             allocatedPotential: allocatedPotential
         )
@@ -1556,6 +1728,9 @@ final class PlayerInventoryStore: ObservableObject {
         }
         self.equippedMetaByType = metaIntMap
         self.bagEntries = snap.bagEntries.filter { catalogById[$0.itemId] != nil }
+        self.combatBaloSlots = (snap.combatBaloSlots ?? []).filter { catalogById[$0.itemId]?.isPackableBattleItem == true }
+        self.expBoostUntilTimestamp = snap.expBoostUntilTimestamp ?? 0.0
+        trimExcessCombatBaloSlots()
         if let savedPts = snap.potentialPoints {
             self.potentialPoints = max(0, savedPts)
         } else {

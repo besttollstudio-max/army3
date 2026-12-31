@@ -163,6 +163,32 @@ struct LobbyTopHUDView: View {
                 }
                 .buttonStyle(.plain)
 
+                if inventory.isExpBoostActive() {
+                    TimelineView(.periodic(from: Date(), by: 30.0)) { timeline in
+                        let now = timeline.date.timeIntervalSince1970
+                        if let rem = inventory.remainingExpBoostText(at: now) {
+                            HStack(spacing: 3.5 * s) {
+                                Text("x2 EXP")
+                                    .font(.system(size: 8.2 * s, weight: .heavy))
+                                    .foregroundColor(Color(red: 1.0, green: 0.90, blue: 0.25))
+                                Text(rem)
+                                    .font(.system(size: 7.8 * s, weight: .bold))
+                                    .foregroundColor(Color.white)
+                            }
+                            .padding(.horizontal, 6.5 * s)
+                            .padding(.vertical, 3.5 * s)
+                            .background(
+                                RoundedRectangle(cornerRadius: 5.0 * s, style: .continuous)
+                                    .fill(Color(red: 0.42, green: 0.22, blue: 0.04).opacity(0.90))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 5.0 * s, style: .continuous)
+                                            .stroke(Color(red: 1.0, green: 0.82, blue: 0.22).opacity(0.85), lineWidth: 1.0)
+                                    )
+                            )
+                        }
+                    }
+                }
+
                 Spacer()
 
                 // Nút Menu góc trên phải (dùng iconmenu.png / tabshop0.png chuẩn gốc)
@@ -341,6 +367,10 @@ struct StandaloneBagOverlayView: View {
             .padding(.horizontal, 6.0 * s)
             .frame(height: 22.0 * s)
             .background(subBarCyan)
+
+            CombatBaloLoadoutStrip(inventory: inventory, scale: s) { msg in
+                showToast(msg)
+            }
 
             ScrollView(.vertical, showsIndicators: true) {
                 LazyVStack(spacing: 0.0) {
@@ -538,9 +568,17 @@ struct StandaloneBagOverlayView: View {
                         expandedBagSlotIndex = nil
                         showToast(msg)
                     }
-                } else if item.id == 477 || item.id == 256 {
+                } else if item.isLobbyConsumable {
                     ClassicDrawerGoldButton(title: "Sử dụng", width: 62.0 * s, height: 24.0 * s, scale: s) {
                         let msg = inventory.useItem(entry: entry)
+                        if inventory.bagEntries.first(where: { $0.id == entry.id }) == nil {
+                            expandedBagSlotIndex = nil
+                        }
+                        showToast(msg)
+                    }
+                } else if item.isPackableBattleItem {
+                    ClassicDrawerGoldButton(title: "Cất balô", width: 62.0 * s, height: 24.0 * s, scale: s) {
+                        let msg = inventory.packIntoCombatBalo(entry: entry)
                         if inventory.bagEntries.first(where: { $0.id == entry.id }) == nil {
                             expandedBagSlotIndex = nil
                         }
@@ -860,6 +898,22 @@ struct CharacterProfileView: View {
                                             "Mốc 6 đá: Búng tay kết liễu <15% HP",
                                             value: summary.gauntletStoneCount >= 6 ? "ĐÃ MỞ" : "Chưa mở",
                                             valueColor: summary.gauntletStoneCount >= 6 ? Color(red: 1.0, green: 0.84, blue: 0.24) : Color.white.opacity(0.42),
+                                            scale: s
+                                        )
+                                    }
+
+                                    Rectangle().fill(Color.white.opacity(0.18)).frame(height: 0.7).padding(.vertical, 1.5 * s)
+                                    combatLine(
+                                        "Balo chiến đấu",
+                                        value: "\(inventory.combatBaloSlots.count)/\(inventory.maxCombatBaloSlots) ngăn đã lắp",
+                                        valueColor: Color(red: 0.56, green: 0.94, blue: 1.0),
+                                        scale: s
+                                    )
+                                    if let expRem = inventory.remainingExpBoostText() {
+                                        combatLine(
+                                            "Buff x2 kinh nghiệm",
+                                            value: "Còn \(expRem)",
+                                            valueColor: Color(red: 1.0, green: 0.90, blue: 0.28),
                                             scale: s
                                         )
                                     }

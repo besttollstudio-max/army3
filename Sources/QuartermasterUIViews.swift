@@ -402,6 +402,89 @@ struct AuthenticScaledItemIcon: View {
     }
 }
 
+// MARK: - 2b. Thanh Ngăn Balo Chiến Đấu (Đúng số ngăn theo Balo đang mặc: 2..6 ô)
+
+struct CombatBaloLoadoutStrip: View {
+    @ObservedObject var inventory: PlayerInventoryStore
+    let scale: CGFloat
+    let onFeedback: (String) -> Void
+
+    var body: some View {
+        let s = scale
+        let maxSlots = inventory.maxCombatBaloSlots
+        let filledCount = inventory.combatBaloSlots.count
+
+        VStack(alignment: .leading, spacing: 3.5 * s) {
+            HStack(spacing: 4.0 * s) {
+                Text("Balo chiến đấu (\(filledCount)/\(maxSlots) ngăn)")
+                    .font(.system(size: 8.1 * s, weight: .bold))
+                    .foregroundColor(Color(red: 0.62, green: 0.94, blue: 1.0))
+                Spacer(minLength: 2.0 * s)
+                if filledCount > 0 {
+                    Text("Chạm ô để rút")
+                        .font(.system(size: 7.2 * s, weight: .medium))
+                        .foregroundColor(Color.white.opacity(0.68))
+                }
+            }
+
+            HStack(spacing: 4.0 * s) {
+                ForEach(0..<maxSlots, id: \.self) { idx in
+                    let slot: CombatBaloSlot? = idx < inventory.combatBaloSlots.count ? inventory.combatBaloSlots[idx] : nil
+                    let item = slot.flatMap { inventory.itemDef(forId: $0.itemId) }
+                    Button(action: {
+                        if let sl = slot {
+                            let impact = UIImpactFeedbackGenerator(style: .light)
+                            impact.impactOccurred()
+                            onFeedback(inventory.unpackFromCombatBalo(slotId: sl.id))
+                        }
+                    }) {
+                        ZStack(alignment: .bottomTrailing) {
+                            RoundedRectangle(cornerRadius: 4.5 * s, style: .continuous)
+                                .fill(Color(red: 14.0 / 255.0, green: 42.0 / 255.0, blue: 68.0 / 255.0))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 4.5 * s, style: .continuous)
+                                        .stroke(
+                                            item != nil
+                                                ? Color(red: 0.44, green: 0.92, blue: 1.0).opacity(0.85)
+                                                : Color.white.opacity(0.22),
+                                            lineWidth: 0.9
+                                        )
+                                )
+                                .frame(width: 28.0 * s, height: 26.0 * s)
+
+                            if let it = item, let sl = slot {
+                                AuthenticScaledItemIcon(iconId: it.iconId, isGun: false, scale: s * 0.92)
+                                    .frame(width: 26.0 * s, height: 24.0 * s)
+                                Text("x\(sl.quantity)")
+                                    .font(.system(size: 6.8 * s, weight: .heavy))
+                                    .foregroundColor(Color(red: 1.0, green: 0.92, blue: 0.24))
+                                    .shadow(color: Color.black, radius: 0.5, x: 0.5, y: 0.5)
+                                    .padding(1.2 * s)
+                            } else {
+                                Text("\(idx + 1)")
+                                    .font(.system(size: 7.5 * s, weight: .semibold))
+                                    .foregroundColor(Color.white.opacity(0.28))
+                                    .frame(width: 28.0 * s, height: 26.0 * s)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+                Spacer(minLength: 0.0)
+            }
+        }
+        .padding(.horizontal, 6.0 * s)
+        .padding(.vertical, 5.0 * s)
+        .background(Color(red: 10.0 / 255.0, green: 36.0 / 255.0, blue: 62.0 / 255.0))
+        .overlay(
+            VStack {
+                Spacer()
+                Rectangle().fill(Color(red: 6.0 / 255.0, green: 152.0 / 255.0, blue: 214.0 / 255.0).opacity(0.7)).frame(height: 0.9)
+            }
+        )
+    }
+}
+
 // MARK: - 3. Nút Vàng Gốc tabshop0/tabshop1 Dùng Trong Khung Xổ Dọc (Mua / Mua vàng / Mua ngọc / Mua nhiều / Tháo ra)
 
 struct ClassicDrawerGoldButton: View {
@@ -941,7 +1024,9 @@ struct QuartermasterDualShopView: View {
                         }
                         .buttonStyle(.plain)
                     }
-                    ClassicDrawerGoldButton(title: "OK", width: 32.0 * s, height: 19.0 * s, scale: s) {
+                    let bQty = max(1, item.shopBundleQuantity)
+                    let totalRecv = selectedBulkQty * bQty
+                    ClassicDrawerGoldButton(title: bQty > 1 ? "Nhận \(totalRecv)" : "OK", width: (bQty > 1 ? 48.0 : 32.0) * s, height: 19.0 * s, scale: s) {
                         let msg = inventory.buy(item, quantity: selectedBulkQty, useAltGem: false)
                         bulkQtyPickerOpen = false
                         showToast(msg)
@@ -1028,6 +1113,10 @@ struct QuartermasterDualShopView: View {
             .padding(.horizontal, 6.0 * s)
             .frame(height: 22.0 * s)
             .background(subBarCyan)
+
+            CombatBaloLoadoutStrip(inventory: inventory, scale: s) { msg in
+                showToast(msg)
+            }
 
             ScrollView(.vertical, showsIndicators: true) {
                 LazyVStack(spacing: 0.0) {
@@ -1219,9 +1308,17 @@ struct QuartermasterDualShopView: View {
                             expandedBagSlotIndex = nil
                             showToast(msg)
                         }
-                    } else if item.id == 477 || item.id == 256 {
+                    } else if item.isLobbyConsumable {
                         ClassicDrawerGoldButton(title: "Sử dụng", width: 62.0 * s, height: 24.5 * s, scale: s) {
                             let msg = inventory.useItem(entry: entry)
+                            if inventory.bagEntries.first(where: { $0.id == entry.id }) == nil {
+                                expandedBagSlotIndex = nil
+                            }
+                            showToast(msg)
+                        }
+                    } else if item.isPackableBattleItem {
+                        ClassicDrawerGoldButton(title: "Cất balô", width: 62.0 * s, height: 24.5 * s, scale: s) {
+                            let msg = inventory.packIntoCombatBalo(entry: entry)
                             if inventory.bagEntries.first(where: { $0.id == entry.id }) == nil {
                                 expandedBagSlotIndex = nil
                             }
