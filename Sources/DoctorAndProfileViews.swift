@@ -9,6 +9,16 @@ struct SocketPipsRow: View {
 
     private func gemColor(for gemId: Int) -> Color {
         if let def = Army3AssetStore.shared.data?.shopCatalog.first(where: { $0.id == gemId }) {
+            if def.isInfinityStone {
+                switch def.id {
+                case 627: return Color(red: 0.22, green: 0.72, blue: 1.00) // Không Gian
+                case 628: return Color(red: 1.00, green: 0.86, blue: 0.22) // Tâm Trí
+                case 629: return Color(red: 1.00, green: 0.24, blue: 0.30) // Thực Tại
+                case 630: return Color(red: 1.00, green: 0.55, blue: 0.14) // Linh Hồn
+                case 631: return Color(red: 0.78, green: 0.32, blue: 1.00) // Quyền Năng
+                default:  return Color(red: 0.24, green: 0.92, blue: 0.48) // Thời Gian
+                }
+            }
             if def.isGalaxyStone { return Color(red: 0.35, green: 0.94, blue: 1.0) }
             if def.isStarStone {
                 switch def.id {
@@ -30,7 +40,7 @@ struct SocketPipsRow: View {
 
     var body: some View {
         HStack(spacing: 2.0 * scale) {
-            ForEach(0..<min(4, max(0, meta.holes)), id: \.self) { idx in
+            ForEach(0..<min(6, max(0, meta.holes)), id: \.self) { idx in
                 let filled = idx < meta.gemIds.count
                 ZStack {
                     if let sockImg = Army3AssetStore.shared.uiImage(named: "socket.png") {
@@ -389,7 +399,7 @@ struct StandaloneBagOverlayView: View {
         ZStack(alignment: .bottomTrailing) {
             HStack(spacing: 5.5 * s) {
                 ZStack(alignment: .bottomTrailing) {
-                    AuthenticScaledItemIcon(iconId: item.iconId, isGun: isGun, scale: s)
+                    AuthenticScaledItemIcon(iconId: item.iconId, isGun: isGun, scale: s, gauntletMask: meta.infinityStoneBitmask)
                         .frame(width: iconColW, height: 23.0 * s)
                     if let q = quantity {
                         Text("\(q)")
@@ -439,7 +449,7 @@ struct StandaloneBagOverlayView: View {
 
     @ViewBuilder
     private func equippedDrawer(slot: EquippedSlotDisplay, item: ShopItemDef, scale s: CGFloat) -> some View {
-        let canUnequip = (slot.id == 0 || slot.id == 4)
+        let canUnequip = (slot.id == 0 || slot.id == 4 || slot.id == 6)
         let gemNames = slot.socketMeta.gemIds.compactMap { inventory.itemDef(forId: $0)?.name }
         VStack(spacing: 4.0 * s) {
             VStack(alignment: .leading, spacing: 1.5 * s) {
@@ -465,7 +475,14 @@ struct StandaloneBagOverlayView: View {
 
             if canUnequip {
                 ClassicDrawerGoldButton(title: "Tháo ra", width: 64.0 * s, height: 24.0 * s, scale: s) {
-                    let msg = (slot.id == 0) ? inventory.unequipHair() : inventory.unequipBag()
+                    let msg: String
+                    if slot.id == 0 {
+                        msg = inventory.unequipHair()
+                    } else if slot.id == 4 {
+                        msg = inventory.unequipBag()
+                    } else {
+                        msg = inventory.unequipAccessorySlot()
+                    }
                     expandedEquippedSlot = nil
                     showToast(msg)
                 }
@@ -696,13 +713,13 @@ struct CharacterProfileView: View {
                                 }
                             }
 
-                            // Lưới nhỏ 6 món trang bị đang mặc & số lỗ
-                            VStack(spacing: 2.5 * s) {
-                                ForEach(inventory.allEquippedSlots.prefix(6)) { slot in
+                            // Lưới nhỏ 7 món trang bị đang mặc & số lỗ (kể cả Găng vô cực ô 7)
+                            VStack(spacing: 2.2 * s) {
+                                ForEach(inventory.allEquippedSlots) { slot in
                                     HStack(spacing: 4.0 * s) {
-                                        Text(slot.label)
-                                            .font(.system(size: 7.6 * s, weight: .semibold))
-                                            .foregroundColor(Color.white.opacity(0.68))
+                                        Text(slot.id == 6 ? "Ô 7" : slot.label)
+                                            .font(.system(size: 7.4 * s, weight: .semibold))
+                                            .foregroundColor(slot.id == 6 && slot.item != nil ? Color(red: 1.0, green: 0.86, blue: 0.28) : Color.white.opacity(0.68))
                                             .frame(width: 26.0 * s, alignment: .leading)
                                         Text(slot.item?.name ?? "Trống")
                                             .font(.system(size: 7.8 * s, weight: .medium))
@@ -817,6 +834,34 @@ struct CharacterProfileView: View {
                                         if summary.regenPct > 0 {
                                             combatLine("Hồi sát thương (Đá Phượng Hoàng)", value: "+\(summary.regenPct)%", valueColor: Color(red: 0.50, green: 0.98, blue: 0.62), scale: s)
                                         }
+                                    }
+
+                                    if summary.gauntletEquipped {
+                                        Rectangle().fill(Color.white.opacity(0.18)).frame(height: 0.7).padding(.vertical, 1.5 * s)
+                                        HStack(spacing: 5.0 * s) {
+                                            AuthenticScaledItemIcon(iconId: 9940, isGun: false, scale: s * 0.75, gauntletMask: summary.gauntletBitmask)
+                                            Text("Găng vô cực (\(summary.gauntletStoneCount)/6 đá)")
+                                                .font(.system(size: 8.5 * s, weight: .bold))
+                                                .foregroundColor(Color(red: 1.0, green: 0.86, blue: 0.30))
+                                        }
+                                        combatLine(
+                                            "Mốc 2 đá: -10% chỉ số đối thủ",
+                                            value: summary.gauntletStoneCount >= 2 ? "ĐÃ MỞ" : "Chưa mở",
+                                            valueColor: summary.gauntletStoneCount >= 2 ? Color(red: 0.44, green: 0.96, blue: 0.56) : Color.white.opacity(0.42),
+                                            scale: s
+                                        )
+                                        combatLine(
+                                            "Mốc 4 đá: +50 POW, tái dùng 1 item",
+                                            value: summary.gauntletStoneCount >= 4 ? "ĐÃ MỞ" : "Chưa mở",
+                                            valueColor: summary.gauntletStoneCount >= 4 ? Color(red: 0.44, green: 0.96, blue: 0.56) : Color.white.opacity(0.42),
+                                            scale: s
+                                        )
+                                        combatLine(
+                                            "Mốc 6 đá: Búng tay kết liễu <15% HP",
+                                            value: summary.gauntletStoneCount >= 6 ? "ĐÃ MỞ" : "Chưa mở",
+                                            valueColor: summary.gauntletStoneCount >= 6 ? Color(red: 1.0, green: 0.84, blue: 0.24) : Color.white.opacity(0.42),
+                                            scale: s
+                                        )
                                     }
                                 }
                                 .padding(7.5 * s)
@@ -994,6 +1039,8 @@ struct DoctorWorkshopView: View {
                         nhapNgocContent(scale: s)
                     case .thaoNgoc:
                         thaoNgocContent(scale: s)
+                    case .ghepGang:
+                        ghepGangContent(scale: s)
                     }
                 }
                 .padding(8.5 * s)
@@ -1009,11 +1056,38 @@ struct DoctorWorkshopView: View {
         .overlay(HStack { Spacer(); Rectangle().fill(headerNavy).frame(width: 1.5) })
     }
 
-    // --- Tab 1: ĐỤC LỖ ---
+    // --- Helper hiển thị 4 lỗ (đồ thường) hoặc 6 lỗ (Găng vô cực) gọn gàng ---
+    @ViewBuilder
+    private func socketGridView(meta: ItemSocketMeta, maxHoles: Int, scale s: CGFloat) -> some View {
+        if maxHoles == 6 {
+            VStack(spacing: 5.0 * s) {
+                HStack(spacing: 8.0 * s) {
+                    ForEach(0..<3, id: \.self) { idx in
+                        socketDetailCell(meta: meta, index: idx, scale: s)
+                    }
+                }
+                HStack(spacing: 8.0 * s) {
+                    ForEach(3..<6, id: \.self) { idx in
+                        socketDetailCell(meta: meta, index: idx, scale: s)
+                    }
+                }
+            }
+        } else {
+            HStack(spacing: 6.0 * s) {
+                ForEach(0..<4, id: \.self) { idx in
+                    socketDetailCell(meta: meta, index: idx, scale: s)
+                }
+            }
+        }
+    }
+
+    // --- Tab 1: ĐỤC LỖ (4 lỗ đồ thường & 6 lỗ Găng vô cực) ---
     @ViewBuilder
     private func ducLoContent(scale s: CGFloat) -> some View {
         let eqDef = selectedEquip.flatMap { inventory.itemDef(for: $0) }
         let eqMeta = selectedEquip.map { inventory.socketMeta(for: $0) } ?? .empty
+        let isGauntlet = eqDef?.isInfinityGauntlet ?? false
+        let maxHoles = eqDef?.maxSocketHoles ?? 4
         let hammerEntry = selectedHammerId.flatMap { hid in inventory.bagEntries.first(where: { $0.id == hid }) }
         let hammerDef = hammerEntry.flatMap { inventory.itemDef(forId: $0.itemId) }
 
@@ -1021,7 +1095,8 @@ struct DoctorWorkshopView: View {
             workshopSlotBox(
                 title: "Ô trang bị",
                 item: eqDef,
-                badge: eqDef != nil ? "\(eqMeta.holes)/4 lỗ" : nil,
+                badge: eqDef != nil ? "\(eqMeta.holes)/\(maxHoles) lỗ" : nil,
+                gauntletMask: eqMeta.infinityStoneBitmask,
                 scale: s
             ) {
                 selectedEquip = nil
@@ -1049,23 +1124,21 @@ struct DoctorWorkshopView: View {
             }
         }
 
-        // Hàng 4 lỗ trực quan dùng socket.png
         if eqDef != nil {
-            VStack(spacing: 4.0 * s) {
-                HStack(spacing: 6.0 * s) {
-                    ForEach(0..<4, id: \.self) { idx in
-                        socketDetailCell(meta: eqMeta, index: idx, scale: s)
-                    }
-                }
-                if eqMeta.holes < 4 {
-                    let rate = inventory.punchHoleRate(currentHoles: eqMeta.holes)
-                    let reqName = eqMeta.holes >= 3 ? "Búa hợp kim" : "Búa chuyên dụng"
-                    Text("Đục lỗ thứ \(eqMeta.holes + 1): tỉ lệ \(rate)% · Cần 1 \(reqName)")
-                        .font(.system(size: 8.4 * s, weight: .semibold))
+            VStack(spacing: 4.5 * s) {
+                socketGridView(meta: eqMeta, maxHoles: maxHoles, scale: s)
+
+                if eqMeta.holes < maxHoles {
+                    let rate = inventory.punchHoleRate(currentHoles: eqMeta.holes, isGauntlet: isGauntlet)
+                    let xuCost = inventory.punchHoleXuCost(currentHoles: eqMeta.holes, isGauntlet: isGauntlet)
+                    let reqName = (isGauntlet || eqMeta.holes >= 3) ? "Búa hợp kim" : "Búa chuyên dụng"
+                    let costTail = xuCost > 0 ? " + \(PlayerInventoryStore.formatCurrency(xuCost)) xu" : ""
+                    Text("Đục lỗ \(eqMeta.holes + 1)/\(maxHoles): tỉ lệ \(rate)% · Cần 1 \(reqName)\(costTail)")
+                        .font(.system(size: 8.2 * s, weight: .semibold))
                         .foregroundColor(Color(red: 1.0, green: 0.90, blue: 0.36))
                         .multilineTextAlignment(.center)
                 } else {
-                    Text("Trang bị đã đạt tối đa 4 lỗ.")
+                    Text("\(isGauntlet ? "Găng vô cực" : "Trang bị") đã đạt tối đa \(maxHoles) lỗ.")
                         .font(.system(size: 8.5 * s, weight: .semibold))
                         .foregroundColor(Color(red: 0.48, green: 0.96, blue: 0.58))
                 }
@@ -1075,7 +1148,7 @@ struct DoctorWorkshopView: View {
             .background(RoundedRectangle(cornerRadius: 5.0 * s).fill(slotCardBg))
         }
 
-        if let eq = selectedEquip, let hid = selectedHammerId, eqMeta.holes < 4 {
+        if let eq = selectedEquip, let hid = selectedHammerId, eqMeta.holes < maxHoles {
             ClassicDrawerGoldButton(title: "Đục lỗ", width: 84.0 * s, height: 27.0 * s, scale: s) {
                 hammerAnimToggle.toggle()
                 let res = inventory.punchHole(target: eq, hammerEntryId: hid)
@@ -1088,20 +1161,21 @@ struct DoctorWorkshopView: View {
 
         guideBox(
             lines: [
-                "- Chọn trang bị (đang mặc hoặc trong hành trang) và búa ở bên phải, mỗi món tự vào đúng ô.",
-                "- Lỗ 1–3 dùng Búa chuyên dụng (90% / 65% / 40%).",
-                "- Lỗ 4 dùng Búa hợp kim (30%), chỉ đính được Đá thiên hà.",
-                "- Thất bại cũng tiêu hao 1 búa."
+                "- Đồ thường: Lỗ 1–3 dùng Búa chuyên dụng (90%/65%/40%); Lỗ 4 dùng Búa hợp kim (30%).",
+                "- Găng vô cực (6 lỗ): Cả 6 lỗ dùng 1 Búa hợp kim + Xu (100k → 1.2M xu), tỉ lệ 55% → 40% → 28% → 18% → 12% → 7%.",
+                "- Đục lỗ không dùng Đá may mắn · Thất bại mất búa + xu, không tụt lỗ cũ."
             ],
             scale: s
         )
     }
 
-    // --- Tab 2: ĐÍNH NGỌC ---
+    // --- Tab 2: ĐÍNH NGỌC (Ngọc thường / Đá sao / Đá thiên hà / 6 Đá vô cực) ---
     @ViewBuilder
     private func dinhNgocContent(scale s: CGFloat) -> some View {
         let eqDef = selectedEquip.flatMap { inventory.itemDef(for: $0) }
         let eqMeta = selectedEquip.map { inventory.socketMeta(for: $0) } ?? .empty
+        let isGauntlet = eqDef?.isInfinityGauntlet ?? false
+        let maxHoles = eqDef?.maxSocketHoles ?? 4
         let gemEntry = selectedSocketGemId.flatMap { gid in inventory.bagEntries.first(where: { $0.id == gid }) }
         let gemDef = gemEntry.flatMap { inventory.itemDef(forId: $0.itemId) }
 
@@ -1110,6 +1184,7 @@ struct DoctorWorkshopView: View {
                 title: "Ô trang bị",
                 item: eqDef,
                 badge: eqDef != nil ? "\(eqMeta.gemIds.count)/\(eqMeta.holes) lỗ" : nil,
+                gauntletMask: eqMeta.infinityStoneBitmask,
                 scale: s
             ) {
                 selectedEquip = nil
@@ -1120,7 +1195,7 @@ struct DoctorWorkshopView: View {
                 .foregroundColor(Color(red: 0.56, green: 0.94, blue: 1.0))
 
             workshopSlotBox(
-                title: "Ô ngọc",
+                title: isGauntlet ? "Đá vô cực" : "Ô ngọc",
                 item: gemDef,
                 badge: gemEntry != nil ? "x\(gemEntry!.quantity)" : nil,
                 scale: s
@@ -1130,9 +1205,13 @@ struct DoctorWorkshopView: View {
         }
 
         if eqDef != nil {
-            HStack(spacing: 6.0 * s) {
-                ForEach(0..<4, id: \.self) { idx in
-                    socketDetailCell(meta: eqMeta, index: idx, scale: s)
+            VStack(spacing: 4.5 * s) {
+                socketGridView(meta: eqMeta, maxHoles: maxHoles, scale: s)
+                if isGauntlet {
+                    let c = eqMeta.distinctInfinityStoneCount
+                    Text("Mốc Găng vô cực: \(c >= 2 ? "✓" : "○") 2 đá  ·  \(c >= 4 ? "✓" : "○") 4 đá  ·  \(c >= 6 ? "✓" : "○") 6 đá")
+                        .font(.system(size: 7.9 * s, weight: .semibold))
+                        .foregroundColor(Color(red: 1.0, green: 0.88, blue: 0.34))
                 }
             }
             .padding(6.0 * s)
@@ -1160,15 +1239,15 @@ struct DoctorWorkshopView: View {
 
         guideBox(
             lines: [
-                "- Đính luôn thành công 100%, trừ 1 viên ngọc.",
-                "- Lỗ 1–3: Hồng ngọc (HP), Lam ngọc (Giáp), Thạch anh tím (Công), Hoàng ngọc (May mắn), Lục bảo (Đồng đội).",
-                "- Lỗ 4: 5 Đá sao ngũ hành (mọi đồ) hoặc Đá thiên hà (Lưu Tinh: Súng, Phá Quân: Áo/Quần, Huyết Nguyệt: Tóc, Phượng Hoàng: Nón/Balo)."
+                "- Đính luôn thành công 100%, trừ 1 viên ngọc/đá.",
+                "- Đồ thường: Lỗ 1–3 ngọc thường; Lỗ 4 Đá sao hoặc Đá thiên hà đúng lớp đồ.",
+                "- Găng vô cực: Mỗi lỗ khảm 1 Đá vô cực khác loại (đủ 2 / 4 / 6 viên mở nội tại đặc biệt)."
             ],
             scale: s
         )
     }
 
-    // --- Tab 3: NHẬP NGỌC (GHÉP NGỌC) ---
+    // --- Tab 3: NHẬP NGỌC (GHÉP NGỌC — ĐÁ MAY MẮN NHÂN THEO TỈ LỆ GỐC) ---
     @ViewBuilder
     private func nhapNgocContent(scale s: CGFloat) -> some View {
         let gemEntry = selectedMergeGemId.flatMap { gid in inventory.bagEntries.first(where: { $0.id == gid }) }
@@ -1190,7 +1269,7 @@ struct DoctorWorkshopView: View {
             workshopSlotBox(
                 title: "Đá may mắn",
                 item: luckDef,
-                badge: luckDef != nil ? "+\(luckDef!.luckStoneBonusPct)%" : nil,
+                badge: luckDef != nil ? "×\(String(format: "%.1f", 1.0 + Double(luckDef!.luckStoneBonusPct) / 100.0))" : nil,
                 scale: s
             ) {
                 selectedLuckStoneId = nil
@@ -1213,7 +1292,10 @@ struct DoctorWorkshopView: View {
                         .font(.system(size: 8.6 * s, weight: .bold))
                         .foregroundColor(Color(red: 0.56, green: 0.96, blue: 1.0))
                         .multilineTextAlignment(.center)
-                    Text("Tỉ lệ thành công: \(info.finalRate)%" + (luckDef != nil ? " (gốc \(info.baseRate)% + \(luckDef!.luckStoneBonusPct)%)" : ""))
+                    let finalStr = PlayerInventoryStore.formatRatePct(info.finalRate)
+                    let baseStr = PlayerInventoryStore.formatRatePct(info.baseRate)
+                    let multStr = String(format: "%.1f", 1.0 + Double(info.luckPct) / 100.0)
+                    Text("Tỉ lệ thành công: \(finalStr)" + (info.luckPct > 0 ? " (gốc \(baseStr) × \(multStr))" : ""))
                         .font(.system(size: 8.4 * s, weight: .semibold))
                         .foregroundColor(Color(red: 1.0, green: 0.90, blue: 0.35))
                 } else {
@@ -1254,7 +1336,7 @@ struct DoctorWorkshopView: View {
         guideBox(
             lines: [
                 "- Mỗi lượt ghép cần 5 viên ngọc cùng loại, cùng cấp -> 1 viên cấp cao hơn (tối đa cấp XI).",
-                "- Đá thiên hà V (5 viên) ghép được lên Đá thiên hà VI.",
+                "- Đá may mắn tăng nhân theo tỉ lệ gốc: ×1.2 (+20%), ×1.3 (+30%), ×1.4 (+40%).",
                 "- Thất bại mất 1 viên (bỏ Bảo hiểm vào sẽ giữ lại toàn bộ ngọc)."
             ],
             scale: s
@@ -1266,11 +1348,13 @@ struct DoctorWorkshopView: View {
     private func thaoNgocContent(scale s: CGFloat) -> some View {
         let eqDef = selectedEquip.flatMap { inventory.itemDef(for: $0) }
         let eqMeta = selectedEquip.map { inventory.socketMeta(for: $0) } ?? .empty
+        let maxHoles = eqDef?.maxSocketHoles ?? 4
 
         workshopSlotBox(
             title: "Ô trang bị muốn tháo ngọc",
             item: eqDef,
             badge: eqDef != nil ? "\(eqMeta.gemIds.count)/\(eqMeta.holes) ngọc" : nil,
+            gauntletMask: eqMeta.infinityStoneBitmask,
             scale: s
         ) {
             selectedEquip = nil
@@ -1278,11 +1362,7 @@ struct DoctorWorkshopView: View {
 
         if let eq = selectedEquip, let def = eqDef {
             VStack(spacing: 5.0 * s) {
-                HStack(spacing: 6.0 * s) {
-                    ForEach(0..<4, id: \.self) { idx in
-                        socketDetailCell(meta: eqMeta, index: idx, scale: s)
-                    }
-                }
+                socketGridView(meta: eqMeta, maxHoles: maxHoles, scale: s)
                 if eqMeta.gemIds.isEmpty {
                     Text(eqMeta.holes > 0
                          ? "\(def.name): \(eqMeta.holes) lỗ trống · Có thể bấm Hủy lỗ."
@@ -1319,9 +1399,130 @@ struct DoctorWorkshopView: View {
 
         guideBox(
             lines: [
-                "- Chọn trang bị / vũ khí có lỗ hoặc đã đính ngọc ở Hành trang bên phải.",
-                "- Tháo ngọc: trả toàn bộ ngọc về hành trang, giữ nguyên các lỗ để đính lại.",
+                "- Chọn trang bị, vũ khí hoặc Găng vô cực có lỗ ở Hành trang bên phải.",
+                "- Tháo ngọc: trả toàn bộ ngọc/đá về hành trang, giữ nguyên các lỗ để đính lại.",
                 "- Hủy lỗ: xóa sạch lỗ trống sau khi đã tháo hết ngọc."
+            ],
+            scale: s
+        )
+    }
+
+    // --- Tab 5: GHÉP GĂNG VÔ CỰC (Rèn phôi 0/6 lỗ — có Đá may mắn nhân tỉ lệ gốc & Bảo hiểm) ---
+    @ViewBuilder
+    private func ghepGangContent(scale s: CGFloat) -> some View {
+        let luckEntry = selectedLuckStoneId.flatMap { lid in inventory.bagEntries.first(where: { $0.id == lid }) }
+        let luckDef = luckEntry.flatMap { inventory.itemDef(forId: $0.itemId) }
+        let insEntry = selectedInsuranceId.flatMap { iid in inventory.bagEntries.first(where: { $0.id == iid }) }
+        let insDef = insEntry.flatMap { inventory.itemDef(forId: $0.itemId) }
+
+        let ownedHammers = inventory.quantityOfItemInBag(469)
+        let hasXu = inventory.xu >= PlayerInventoryStore.gauntletCraftXuCost
+        let hasGem = inventory.ngoc >= PlayerInventoryStore.gauntletCraftGemCost
+        let hasHammers = ownedHammers >= PlayerInventoryStore.gauntletCraftHammerCount
+        let hasSpace = inventory.bagEntries.count < inventory.bagCapacity
+        let canCraft = hasXu && hasGem && hasHammers && hasSpace
+
+        let rateInfo = inventory.gauntletCraftRateInfo(luckStoneItemId: luckDef?.id)
+        let finalStr = PlayerInventoryStore.formatRatePct(rateInfo.finalRate)
+        let baseStr = PlayerInventoryStore.formatRatePct(rateInfo.baseRate)
+        let multStr = String(format: "%.1f", 1.0 + Double(rateInfo.luckPct) / 100.0)
+
+        // Thẻ xem trước Găng vô cực + yêu cầu nguyên liệu
+        HStack(spacing: 8.0 * s) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 6.0 * s, style: .continuous)
+                    .fill(slotCardBg)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6.0 * s, style: .continuous)
+                            .stroke(Color(red: 1.0, green: 0.82, blue: 0.25).opacity(0.85), lineWidth: 1.2)
+                    )
+                    .frame(width: 54.0 * s, height: 54.0 * s)
+
+                AuthenticScaledItemIcon(iconId: 9940, isGun: false, scale: s * 1.65, gauntletMask: 0)
+            }
+
+            VStack(alignment: .leading, spacing: 2.5 * s) {
+                Text("Găng vô cực (Phôi 0/6 lỗ)")
+                    .font(.system(size: 9.0 * s, weight: .bold))
+                    .foregroundColor(Color(red: 1.0, green: 0.88, blue: 0.34))
+
+                Text("• Xu: \(PlayerInventoryStore.formatCurrency(PlayerInventoryStore.gauntletCraftXuCost))")
+                    .font(.system(size: 7.9 * s, weight: .semibold))
+                    .foregroundColor(hasXu ? Color(red: 0.48, green: 0.96, blue: 0.58) : Color(red: 1.0, green: 0.48, blue: 0.44))
+                Text("• Ngọc: \(PlayerInventoryStore.gauntletCraftGemCost)")
+                    .font(.system(size: 7.9 * s, weight: .semibold))
+                    .foregroundColor(hasGem ? Color(red: 0.48, green: 0.96, blue: 0.58) : Color(red: 1.0, green: 0.48, blue: 0.44))
+                Text("• Búa hợp kim: \(ownedHammers)/\(PlayerInventoryStore.gauntletCraftHammerCount)")
+                    .font(.system(size: 7.9 * s, weight: .semibold))
+                    .foregroundColor(hasHammers ? Color(red: 0.48, green: 0.96, blue: 0.58) : Color(red: 1.0, green: 0.48, blue: 0.44))
+            }
+            Spacer(minLength: 0.0)
+        }
+        .padding(6.5 * s)
+        .background(RoundedRectangle(cornerRadius: 6.0 * s).fill(slotCardBg))
+
+        // 2 ô phụ trợ tùy chọn: Đá may mắn & Bảo hiểm
+        HStack(spacing: 10.0 * s) {
+            workshopSlotBox(
+                title: "Đá may mắn",
+                item: luckDef,
+                badge: luckDef != nil ? "×\(String(format: "%.1f", 1.0 + Double(luckDef!.luckStoneBonusPct) / 100.0))" : nil,
+                scale: s
+            ) {
+                selectedLuckStoneId = nil
+            }
+            workshopSlotBox(
+                title: "Bảo hiểm",
+                item: insDef,
+                badge: insEntry != nil ? "x\(insEntry!.quantity)" : nil,
+                scale: s
+            ) {
+                selectedInsuranceId = nil
+            }
+        }
+
+        // Bảng tỉ lệ thực
+        VStack(spacing: 3.0 * s) {
+            Text("Tỉ lệ thành công: \(finalStr)" + (rateInfo.luckPct > 0 ? " (gốc \(baseStr) × \(multStr))" : ""))
+                .font(.system(size: 8.6 * s, weight: .bold))
+                .foregroundColor(Color(red: 1.0, green: 0.90, blue: 0.35))
+            Text(insDef != nil
+                 ? "Có Bảo hiểm: trượt chỉ mất 500.000 xu công rèn (giữ nguyên Ngọc & Búa)."
+                 : "Không Bảo hiểm: trượt mất 500.000 xu, 150 ngọc & 3 Búa hợp kim.")
+                .font(.system(size: 7.7 * s, weight: .medium))
+                .foregroundColor(insDef != nil ? Color(red: 0.52, green: 0.96, blue: 0.85) : Color(red: 1.0, green: 0.68, blue: 0.52))
+                .multilineTextAlignment(.center)
+        }
+        .padding(6.0 * s)
+        .frame(maxWidth: .infinity)
+        .background(RoundedRectangle(cornerRadius: 5.0 * s).fill(slotCardBg))
+
+        if canCraft {
+            ClassicDrawerGoldButton(title: "Ghép Găng", width: 92.0 * s, height: 27.5 * s, scale: s) {
+                let res = inventory.craftInfinityGauntlet(
+                    luckStoneEntryId: selectedLuckStoneId,
+                    insuranceEntryId: selectedInsuranceId
+                )
+                if let lid = selectedLuckStoneId, inventory.bagEntries.first(where: { $0.id == lid }) == nil {
+                    selectedLuckStoneId = nil
+                }
+                if let iid = selectedInsuranceId, inventory.bagEntries.first(where: { $0.id == iid }) == nil {
+                    selectedInsuranceId = nil
+                }
+                showResult(res.message, ok: res.ok)
+            }
+        } else {
+            Text(!hasSpace ? "Hành trang cần ít nhất 1 ô trống." : "Thiếu nguyên liệu (mua Búa hợp kim & Đá ở Cửa hàng Tiến sĩ).")
+                .font(.system(size: 8.0 * s, weight: .semibold))
+                .foregroundColor(Color(red: 1.0, green: 0.62, blue: 0.45))
+                .multilineTextAlignment(.center)
+        }
+
+        guideBox(
+            lines: [
+                "- Ghép xong nhận Găng vô cực (0/6 lỗ) trong Hành trang, mặc vào ô số 7.",
+                "- Đục đủ 6 lỗ ở tab Đục lỗ, sau đó khảm 6 Đá vô cực khác loại ở tab Đính ngọc.",
+                "- 2 đá: -10% chỉ số địch · 4 đá: +50 POW, dùng lại 1 item · 6 đá: Búng tay kết liễu <15% HP."
             ],
             scale: s
         )
@@ -1427,23 +1628,26 @@ struct DoctorWorkshopView: View {
     private func isEquippedEligibleForCurrentTab(item: ShopItemDef, meta: ItemSocketMeta) -> Bool {
         guard item.isSocketableEquipment else { return false }
         switch activeTab {
-        case .ducLo: return meta.holes < 4
+        case .ducLo: return meta.holes < item.maxSocketHoles
         case .dinhNgoc: return meta.emptyHoleCount > 0
         case .nhapNgoc: return false
         case .thaoNgoc: return meta.holes > 0
+        case .ghepGang: return false
         }
     }
 
     private func isBagItemEligibleForCurrentTab(entry: BagItemEntry, item: ShopItemDef) -> Bool {
         switch activeTab {
         case .ducLo:
-            return (item.isSocketableEquipment && entry.holes < 4) || item.isHammer
+            return (item.isSocketableEquipment && entry.holes < item.maxSocketHoles) || item.isHammer
         case .dinhNgoc:
-            return (item.isSocketableEquipment && entry.socketMeta.emptyHoleCount > 0) || item.isRegularGem || item.isStarStone || item.isGalaxyStone
+            return (item.isSocketableEquipment && entry.socketMeta.emptyHoleCount > 0) || item.isRegularGem || item.isStarStone || item.isGalaxyStone || item.isInfinityStone
         case .nhapNgoc:
             return item.isRegularGem || item.isGalaxyStone || item.isLuckStone || item.isInsurance
         case .thaoNgoc:
             return item.isSocketableEquipment && entry.holes > 0
+        case .ghepGang:
+            return item.isLuckStone || item.isInsurance
         }
     }
 
@@ -1483,6 +1687,8 @@ struct DoctorWorkshopView: View {
                     showResult("\(item.name) chưa đục lỗ nào.", ok: false)
                 }
             }
+        case .ghepGang:
+            showResult("Tab Ghép Găng vô cực chỉ chọn Đá may mắn hoặc Bảo hiểm ở Hành trang.", ok: false)
         }
     }
 
@@ -1496,7 +1702,7 @@ struct DoctorWorkshopView: View {
             } else if item.isHammer {
                 selectedHammerId = entry.id
             } else {
-                showResult("Chỉ chọn trang bị/vũ khí hoặc Búa chuyên dụng / Búa hợp kim.", ok: false)
+                showResult("Chỉ chọn trang bị, vũ khí, Găng vô cực hoặc Búa chuyên dụng / Búa hợp kim.", ok: false)
             }
         case .dinhNgoc:
             if item.isSocketableEquipment {
@@ -1505,10 +1711,10 @@ struct DoctorWorkshopView: View {
                 } else {
                     showResult("\(item.name) chưa có lỗ trống (sang tab Đục lỗ trước).", ok: false)
                 }
-            } else if item.isRegularGem || item.isStarStone || item.isGalaxyStone {
+            } else if item.isRegularGem || item.isStarStone || item.isGalaxyStone || item.isInfinityStone {
                 selectedSocketGemId = entry.id
             } else {
-                showResult("Chọn trang bị có lỗ trống và viên ngọc muốn đính.", ok: false)
+                showResult("Chọn trang bị/Găng có lỗ trống và viên ngọc hoặc Đá vô cực muốn đính.", ok: false)
             }
         case .nhapNgoc:
             if item.isRegularGem || item.isGalaxyStone {
@@ -1528,7 +1734,15 @@ struct DoctorWorkshopView: View {
                     showResult("\(item.name) chưa đục lỗ nào.", ok: false)
                 }
             } else {
-                showResult("Chọn trang bị đã có lỗ hoặc đã đính ngọc.", ok: false)
+                showResult("Chọn trang bị hoặc Găng vô cực đã có lỗ.", ok: false)
+            }
+        case .ghepGang:
+            if item.isLuckStone {
+                selectedLuckStoneId = entry.id
+            } else if item.isInsurance {
+                selectedInsuranceId = entry.id
+            } else {
+                showResult("Chỉ cần chọn Đá may mắn hoặc Bảo hiểm (Xu, Ngọc & Búa hợp kim tự tính từ túi).", ok: false)
             }
         }
     }
@@ -1548,6 +1762,7 @@ struct DoctorWorkshopView: View {
         title: String,
         item: ShopItemDef?,
         badge: String?,
+        gauntletMask: Int = 0,
         scale s: CGFloat,
         onClear: @escaping () -> Void
     ) -> some View {
@@ -1567,7 +1782,7 @@ struct DoctorWorkshopView: View {
                         .frame(width: 64.0 * s, height: 46.0 * s)
 
                     if let it = item {
-                        AuthenticScaledItemIcon(iconId: it.iconId, isGun: (it.itype == 5 && !it.isFullBodySkin), scale: s * 0.95)
+                        AuthenticScaledItemIcon(iconId: it.iconId, isGun: (it.itype == 5 && !it.isFullBodySkin), scale: s * 0.95, gauntletMask: gauntletMask)
                             .frame(width: 60.0 * s, height: 42.0 * s)
                     } else {
                         Text("+")
@@ -1663,7 +1878,7 @@ struct DoctorWorkshopView: View {
         ZStack(alignment: .bottomTrailing) {
             HStack(spacing: 5.0 * s) {
                 ZStack(alignment: .bottomTrailing) {
-                    AuthenticScaledItemIcon(iconId: item.iconId, isGun: isGun, scale: s)
+                    AuthenticScaledItemIcon(iconId: item.iconId, isGun: isGun, scale: s, gauntletMask: meta.infinityStoneBitmask)
                         .frame(width: iconColW, height: 22.0 * s)
                     if let q = quantity {
                         Text("\(q)")

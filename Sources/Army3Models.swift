@@ -115,6 +115,13 @@ struct ShopItemDef: Codable, Identifiable, Equatable {
             default: break
             }
         }
+        // Găng vô cực (id 646, itype 17 — tối đa 6 lỗ Đá vô cực)
+        if isInfinityGauntlet {
+            return [
+                "Trang bị đặc biệt ô 7 · Tối đa 6 lỗ Đá vô cực",
+                "Mỗi lỗ khảm 1 Đá vô cực khác loại · Đủ 2 / 4 / 6 đá mở thưởng"
+            ]
+        }
         // 6 Đá vô cực (627..632 — dùng cho Găng vô cực)
         if isInfinityStone {
             switch id {
@@ -266,7 +273,28 @@ struct ShopItemDef: Codable, Identifiable, Equatable {
         }
     }
     var isFullBodySkin: Bool { fullBodySkinKey != nil }
-    var isSocketableEquipment: Bool { (0...5).contains(itype) && partId >= 0 }
+    var isInfinityGauntlet: Bool { id == 646 || itype == 17 }
+    var maxSocketHoles: Int { isInfinityGauntlet ? 6 : 4 }
+    var isSocketableEquipment: Bool { ((0...5).contains(itype) && partId >= 0) || isInfinityGauntlet }
+    var equipSlotIndex: Int? {
+        if (0...5).contains(itype) && partId >= 0 { return itype }
+        if isInfinityGauntlet { return 6 }
+        return nil
+    }
+
+    /// 6 Đá vô cực (id 627..632): mỗi viên cộng +15% theo hệ, riêng Đá Thời Gian (632) cộng +5% tất cả chỉ số
+    func infinityStoneBonus() -> (statIndex: Int?, pct: Int, isAllStats: Bool)? {
+        guard isInfinityStone else { return nil }
+        switch id {
+        case 627: return (4, 15, false) // Đá Không Gian -> Đồng đội +15%
+        case 628: return (3, 15, false) // Đá Tâm Trí -> May mắn +15%
+        case 629: return (1, 15, false) // Đá Thực Tại -> Giáp +15%
+        case 630: return (0, 15, false) // Đá Linh Hồn -> HP +15%
+        case 631: return (2, 15, false) // Đá Quyền Năng -> Tấn công +15%
+        case 632: return (nil, 5, true) // Đá Thời Gian -> Tất cả chỉ số +5%
+        default: return nil
+        }
+    }
 
     /// Ngọc thường I..XI: (statIdx: 0=HP, 1=Phòng thủ, 2=Tấn công, 3=May mắn, 4=Đồng đội, pct)
     func regularGemBonus() -> (statIndex: Int, pct: Int)? {
@@ -433,6 +461,25 @@ struct ItemSocketMeta: Codable, Equatable {
     var emptyHoleCount: Int {
         max(0, holes - gemIds.count)
     }
+
+    /// Mặt nạ 6 bit chuẩn gốc M#3223 ($eaU): bit 0..5 tương ứng 6 Đá vô cực id 627..632
+    var infinityStoneBitmask: Int {
+        var mask = 0
+        for gid in gemIds where (627...632).contains(gid) {
+            mask |= (1 << (gid - 627))
+        }
+        return mask
+    }
+
+    var distinctInfinityStoneCount: Int {
+        var count = 0
+        var m = infinityStoneBitmask
+        while m > 0 {
+            count += (m & 1)
+            m >>= 1
+        }
+        return count
+    }
 }
 
 enum EquipmentRef: Equatable, Hashable {
@@ -467,6 +514,9 @@ struct CharacterCombatSummary {
     let piercePct: Int
     let lifestealPct: Int
     let regenPct: Int
+    let gauntletEquipped: Bool
+    let gauntletStoneCount: Int
+    let gauntletBitmask: Int
 }
 
 struct BagItemEntry: Codable, Identifiable, Equatable {
@@ -529,7 +579,7 @@ private struct InventorySaveSnapshot: Codable {
 }
 
 final class PlayerInventoryStore: ObservableObject {
-    static let hiddenShopItemIds: Set<Int> = Set([295, 400, 401, 493] + Array(324...348) + Array(620...624)) // Ẩn 4 súng biến hình chưa có sprite & Ngọc VI..XI (chỉ ghép tại Tiến sĩ)
+    static let hiddenShopItemIds: Set<Int> = Set([295, 400, 401, 493, 646] + Array(324...348) + Array(620...624)) // Ẩn 4 súng biến hình chưa có sprite, Găng vô cực (chỉ ghép) & Ngọc VI..XI
     static let defaultPotentialPoints: Int = 100
     static let potentialSpecs: [PotentialStatSpec] = [
         PotentialStatSpec(id: 0, name: "Sinh lực",  iconFilename: "stat_0.png", baseValue: 1000, stepPerPoint: 10),
@@ -688,17 +738,17 @@ final class PlayerInventoryStore: ObservableObject {
     @discardableResult
     func equip(entry: BagItemEntry) -> String {
         guard let item = catalogById[entry.itemId] else { return "" }
-        guard (0...5).contains(item.itype), item.partId >= 0 else {
+        guard let targetSlot = item.equipSlotIndex else {
             return "\(item.name) dùng trong trận đấu hoặc nâng cấp."
         }
         guard let bagIdx = bagEntries.firstIndex(where: { $0.id == entry.id }) else { return "" }
 
-        let oldEquippedId = equippedByType[item.itype]
-        let oldEquippedMeta = equippedMetaByType[item.itype] ?? .empty
+        let oldEquippedId = equippedByType[targetSlot]
+        let oldEquippedMeta = equippedMetaByType[targetSlot] ?? .empty
         let incomingMeta = bagEntries[bagIdx].socketMeta
 
-        equippedByType[item.itype] = item.id
-        equippedMetaByType[item.itype] = incomingMeta
+        equippedByType[targetSlot] = item.id
+        equippedMetaByType[targetSlot] = incomingMeta
 
         bagEntries.remove(at: bagIdx)
         if let oldId = oldEquippedId {
@@ -745,6 +795,19 @@ final class PlayerInventoryStore: ObservableObject {
         equippedByType.removeValue(forKey: 4)
         bagEntries.insert(BagItemEntry(itemId: bagId, quantity: 1, holes: meta.holes, socketedGemIds: meta.gemIds), at: 0)
         applyOverridesToLoadout()
+        saveState()
+        return "Đã tháo \(item.name)!"
+    }
+
+    @discardableResult
+    func unequipAccessorySlot() -> String {
+        guard let accId = equippedByType[6], let item = catalogById[accId] else { return "" }
+        guard bagEntries.count < bagCapacity else {
+            return "Hành trang đã đầy, không thể tháo \(item.name)."
+        }
+        let meta = equippedMetaByType.removeValue(forKey: 6) ?? .empty
+        equippedByType.removeValue(forKey: 6)
+        bagEntries.insert(BagItemEntry(itemId: accId, quantity: 1, holes: meta.holes, socketedGemIds: meta.gemIds), at: 0)
         saveState()
         return "Đã tháo \(item.name)!"
     }
@@ -884,8 +947,11 @@ final class PlayerInventoryStore: ObservableObject {
         var piercePct = 0
         var lifestealPct = 0
         var regenPct = 0
+        var gauntletEquipped = false
+        var gauntletStoneCount = 0
+        var gauntletBitmask = 0
 
-        for slot in 0...5 {
+        for slot in 0...6 {
             guard let itemId = equippedByType[slot], let def = catalogById[itemId] else { continue }
             let fb = def.flatStatBonuses()
             flatBonus[0] += fb.hp
@@ -900,12 +966,23 @@ final class PlayerInventoryStore: ObservableObject {
             }
 
             let meta = equippedMetaByType[slot] ?? .empty
+            if def.isInfinityGauntlet {
+                gauntletEquipped = true
+                gauntletStoneCount = meta.distinctInfinityStoneCount
+                gauntletBitmask = meta.infinityStoneBitmask
+            }
             for gid in meta.gemIds {
                 guard let gdef = catalogById[gid] else { continue }
                 if let rb = gdef.regularGemBonus() {
                     pctBonus[rb.statIndex] += rb.pct
                 } else if let sb = gdef.starStoneBonus() {
                     pctBonus[sb.statIndex] += sb.pct
+                } else if let ib = gdef.infinityStoneBonus() {
+                    if ib.isAllStats {
+                        for k in 0..<6 { pctBonus[k] += ib.pct }
+                    } else if let sIdx = ib.statIndex {
+                        pctBonus[sIdx] += ib.pct
+                    }
                 } else if gdef.isGalaxyStone {
                     let p = gdef.galaxyStonePct
                     if gdef.name.contains("Lưu Tinh") { reloadReducePct += p }
@@ -972,7 +1049,10 @@ final class PlayerInventoryStore: ObservableObject {
             reloadReducePct: reloadReducePct,
             piercePct: piercePct,
             lifestealPct: lifestealPct,
-            regenPct: regenPct
+            regenPct: regenPct,
+            gauntletEquipped: gauntletEquipped,
+            gauntletStoneCount: gauntletStoneCount,
+            gauntletBitmask: gauntletBitmask
         )
     }
 
@@ -1032,7 +1112,51 @@ final class PlayerInventoryStore: ObservableObject {
         return true
     }
 
-    func punchHoleRate(currentHoles: Int) -> Int {
+    static let gauntletCraftXuCost: Int = 500_000
+    static let gauntletCraftGemCost: Int = 300
+    static let gauntletCraftHammerCount: Int = 3
+    static let gauntletCraftBaseRate: Double = 20.0
+    static let gauntletFailGemLoss: Int = 150
+
+    static func formatRatePct(_ pct: Double) -> String {
+        let rounded = (pct * 10.0).rounded() / 10.0
+        if abs(rounded - rounded.rounded()) < 0.05 {
+            return "\(Int(rounded.rounded()))%"
+        }
+        return String(format: "%.1f%%", rounded)
+    }
+
+    func quantityOfItemInBag(_ itemId: Int) -> Int {
+        bagEntries.filter { $0.itemId == itemId }.reduce(0) { $0 + $1.quantity }
+    }
+
+    private func consumeItemById(_ itemId: Int, amount: Int) -> Bool {
+        guard quantityOfItemInBag(itemId) >= amount else { return false }
+        var remaining = amount
+        for idx in bagEntries.indices.reversed() {
+            guard bagEntries[idx].itemId == itemId, remaining > 0 else { continue }
+            let take = min(bagEntries[idx].quantity, remaining)
+            bagEntries[idx].quantity -= take
+            remaining -= take
+            if bagEntries[idx].quantity <= 0 {
+                bagEntries.remove(at: idx)
+            }
+        }
+        return remaining == 0
+    }
+
+    func punchHoleRate(currentHoles: Int, isGauntlet: Bool = false) -> Int {
+        if isGauntlet {
+            switch currentHoles {
+            case 0: return 55
+            case 1: return 40
+            case 2: return 28
+            case 3: return 18
+            case 4: return 12
+            case 5: return 7
+            default: return 0
+            }
+        }
         switch currentHoles {
         case 0: return 90
         case 1: return 65
@@ -1042,40 +1166,68 @@ final class PlayerInventoryStore: ObservableObject {
         }
     }
 
-    func requiredHammerId(forCurrentHoles holes: Int) -> Int {
-        holes >= 3 ? 469 : 349 // Lỗ 1-3: Búa chuyên dụng (349); Lỗ 4: Búa hợp kim (469)
+    func punchHoleXuCost(currentHoles: Int, isGauntlet: Bool) -> Int {
+        guard isGauntlet else { return 0 }
+        switch currentHoles {
+        case 0: return 100_000
+        case 1: return 200_000
+        case 2: return 350_000
+        case 3: return 550_000
+        case 4: return 800_000
+        case 5: return 1_200_000
+        default: return 0
+        }
+    }
+
+    func requiredHammerId(forCurrentHoles holes: Int, isGauntlet: Bool = false) -> Int {
+        if isGauntlet { return 469 } // Găng vô cực cả 6 lỗ đều bắt buộc dùng Búa hợp kim (469)
+        return holes >= 3 ? 469 : 349 // Đồ thường: Lỗ 1-3 Búa chuyên dụng (349), Lỗ 4 Búa hợp kim (469)
     }
 
     func punchHole(target: EquipmentRef, hammerEntryId: UUID) -> (ok: Bool, message: String) {
         guard let equipDef = itemDef(for: target), equipDef.isSocketableEquipment else {
-            return (false, "Chọn trang bị hoặc vũ khí hợp lệ để đục lỗ.")
+            return (false, "Chọn trang bị, vũ khí hoặc Găng vô cực hợp lệ để đục lỗ.")
         }
+        let isGauntlet = equipDef.isInfinityGauntlet
+        let maxHoles = equipDef.maxSocketHoles
         var meta = socketMeta(for: target)
-        guard meta.holes < 4 else {
-            return (false, "\(equipDef.name) đã có tối đa 4 lỗ.")
+        guard meta.holes < maxHoles else {
+            return (false, "\(equipDef.name) đã có tối đa \(maxHoles) lỗ.")
         }
         guard let hEntry = bagEntries.first(where: { $0.id == hammerEntryId }),
               let hammerDef = catalogById[hEntry.itemId], hammerDef.isHammer else {
             return (false, "Hãy bỏ búa vào ô thứ 2.")
         }
-        let reqId = requiredHammerId(forCurrentHoles: meta.holes)
+        let reqId = requiredHammerId(forCurrentHoles: meta.holes, isGauntlet: isGauntlet)
         if hammerDef.id != reqId {
-            let needName = (reqId == 469) ? "Búa hợp kim (cho lỗ thứ 4)" : "Búa chuyên dụng (cho lỗ 1-3)"
+            let needName: String
+            if isGauntlet {
+                needName = "Búa hợp kim (cho cả 6 lỗ Găng vô cực)"
+            } else {
+                needName = (reqId == 469) ? "Búa hợp kim (cho lỗ thứ 4)" : "Búa chuyên dụng (cho lỗ 1-3)"
+            }
             return (false, "Lỗ thứ \(meta.holes + 1) cần \(needName).")
         }
 
-        let rate = punchHoleRate(currentHoles: meta.holes)
-        _ = consumeBagEntry(id: hammerEntryId, amount: 1) // Thất bại cũng mất búa chuẩn gốc
+        let xuCost = punchHoleXuCost(currentHoles: meta.holes, isGauntlet: isGauntlet)
+        if xuCost > 0 && xu < xuCost {
+            return (false, "Cần \(Self.formatCurrency(xuCost)) xu để đục lỗ \(meta.holes + 1)/6 Găng vô cực.")
+        }
+
+        let rate = punchHoleRate(currentHoles: meta.holes, isGauntlet: isGauntlet)
+        if xuCost > 0 { xu -= xuCost }
+        _ = consumeBagEntry(id: hammerEntryId, amount: 1) // Thất bại cũng mất búa + xu chuẩn gốc
 
         let roll = Int.random(in: 1...100)
         if roll <= rate {
             meta.holes += 1
             setSocketMeta(meta, for: target)
             saveState()
-            return (true, "Đục lỗ thành công! \(equipDef.name) hiện có \(meta.holes)/4 lỗ.")
+            return (true, "Đục lỗ thành công! \(equipDef.name) hiện có \(meta.holes)/\(maxHoles) lỗ.")
         } else {
             saveState()
-            return (false, "Đục lỗ thất bại (tỉ lệ \(rate)%) — đã tiêu hao 1 \(hammerDef.name).")
+            let xuNote = xuCost > 0 ? " + \(Self.formatCurrency(xuCost)) xu" : ""
+            return (false, "Đục lỗ thất bại (tỉ lệ \(rate)%) — mất 1 \(hammerDef.name)\(xuNote).")
         }
     }
 
@@ -1087,6 +1239,20 @@ final class PlayerInventoryStore: ObservableObject {
         guard meta.emptyHoleCount > 0 else {
             return (false, "\(equipDef.name) chưa có lỗ trống (sang tab Đục lỗ trước).")
         }
+
+        // Nhánh riêng cho Găng vô cực (6 lỗ — mỗi lỗ 1 Đá vô cực khác loại)
+        if equipDef.isInfinityGauntlet {
+            guard gemItem.isInfinityStone else {
+                return (false, "Găng vô cực chỉ khảm được 6 viên Đá vô cực (Không Gian, Tâm Trí, Thực Tại, Linh Hồn, Quyền Năng, Thời Gian).")
+            }
+            if meta.gemIds.contains(gemItem.id) {
+                return (false, "Găng vô cực đã khảm \(gemItem.name) rồi (mỗi loại chỉ khảm 1 viên).")
+            }
+            let nextIdx = meta.gemIds.count + 1
+            return (true, "Khảm \(gemItem.name) vào lỗ \(nextIdx)/\(meta.holes) · Thành công 100%.")
+        }
+
+        // Đồ thường (4 lỗ)
         let nextHoleIdx = meta.gemIds.count + 1
         if nextHoleIdx <= 3 {
             guard gemItem.isRegularGem else {
@@ -1124,40 +1290,47 @@ final class PlayerInventoryStore: ObservableObject {
         meta.gemIds.append(gemDef.id)
         setSocketMeta(meta, for: target)
         saveState()
+        if equipDef.isInfinityGauntlet {
+            let cnt = meta.distinctInfinityStoneCount
+            if cnt == 2 || cnt == 4 || cnt == 6 {
+                return (true, "Đã khảm \(gemDef.name)! Mở khóa mốc thưởng \(cnt)/6 Đá vô cực!")
+            }
+        }
         return (true, "Đã đính \(gemDef.name) vào \(equipDef.name)!")
     }
 
-    func mergeGemInfo(gemItem: ShopItemDef, luckStoneItemId: Int?) -> (nextItem: ShopItemDef?, baseRate: Int, finalRate: Int) {
+    /// Công thức Đá may mắn nhân theo tỉ lệ gốc: Tỉ lệ thực = Tỉ lệ gốc × (1 + %Đá / 100)
+    func mergeGemInfo(gemItem: ShopItemDef, luckStoneItemId: Int?) -> (nextItem: ShopItemDef?, baseRate: Double, finalRate: Double, luckPct: Int) {
         let nextId: Int?
-        let baseRate: Int
+        let baseRate: Double
         if gemItem.isRegularGem && gemItem.tier < 11 {
             if gemItem.tier == 10 && (344...348).contains(gemItem.id) {
                 nextId = 620 + (gemItem.id - 344) // Ngọc X -> Ngọc XI (động 8 frame)
-                baseRate = 6
+                baseRate = 6.0
             } else {
                 nextId = gemItem.id + 5
                 switch gemItem.tier {
-                case 1: baseRate = 85
-                case 2: baseRate = 70
-                case 3: baseRate = 55
-                case 4: baseRate = 40
-                case 5: baseRate = 30
-                case 6: baseRate = 22
-                case 7: baseRate = 16
-                case 8: baseRate = 12
-                default: baseRate = 8
+                case 1: baseRate = 85.0
+                case 2: baseRate = 70.0
+                case 3: baseRate = 55.0
+                case 4: baseRate = 40.0
+                case 5: baseRate = 30.0
+                case 6: baseRate = 22.0
+                case 7: baseRate = 16.0
+                case 8: baseRate = 12.0
+                default: baseRate = 8.0
                 }
             }
         } else if (543...546).contains(gemItem.id) {
             nextId = gemItem.id + 4 // Đá thiên hà V -> VI
-            baseRate = 35
+            baseRate = 35.0
         } else {
-            return (nil, 0, 0)
+            return (nil, 0.0, 0.0, 0)
         }
         let nextDef = nextId.flatMap { catalogById[$0] }
         let luckBonus = luckStoneItemId.flatMap { catalogById[$0]?.luckStoneBonusPct } ?? 0
-        let finalRate = min(100, baseRate + luckBonus)
-        return (nextDef, baseRate, finalRate)
+        let finalRate = min(100.0, baseRate * (1.0 + Double(luckBonus) / 100.0))
+        return (nextDef, baseRate, finalRate, luckBonus)
     }
 
     func mergeGems(gemEntryId: UUID, luckStoneEntryId: UUID?, insuranceEntryId: UUID?) -> (ok: Bool, message: String) {
@@ -1174,14 +1347,12 @@ final class PlayerInventoryStore: ObservableObject {
             return (false, "\(gemDef.name) đã đạt cấp tối đa, không ghép tiếp được.")
         }
 
-        // Kiểm tra còn chỗ cho viên ngọc cấp mới nếu chưa có sẵn trong hành trang
         let hasResultStack = bagEntries.contains(where: { $0.itemId == nextDef.id })
         let willFreeSourceSlot = (gEntry.quantity == 5)
         if !hasResultStack && !willFreeSourceSlot && bagEntries.count >= bagCapacity {
             return (false, "Hành trang cần ít nhất 1 ô trống cho \(nextDef.name).")
         }
 
-        // Tiêu hao Đá may mắn & Bảo hiểm (nếu có bỏ vào)
         if let lid = luckStoneEntryId {
             _ = consumeBagEntry(id: lid, amount: 1)
         }
@@ -1190,20 +1361,82 @@ final class PlayerInventoryStore: ObservableObject {
             hasInsurance = consumeBagEntry(id: iid, amount: 1)
         }
 
-        let roll = Int.random(in: 1...100)
-        if roll <= info.finalRate {
+        let rateText = Self.formatRatePct(info.finalRate)
+        let roll = Double.random(in: 0.0..<100.0)
+        if roll < info.finalRate {
             _ = consumeBagEntry(id: gemEntryId, amount: 5)
             _ = addStackableToBag(itemId: nextDef.id, quantity: 1)
             saveState()
-            return (true, "Ghép thành công! Nhận 1 \(nextDef.name) (tỉ lệ \(info.finalRate)%).")
+            return (true, "Ghép thành công! Nhận 1 \(nextDef.name) (tỉ lệ \(rateText)).")
         } else {
             if hasInsurance {
                 saveState()
-                return (false, "Ghép thất bại (tỉ lệ \(info.finalRate)%) — Bảo hiểm đã giữ lại ngọc!")
+                return (false, "Ghép thất bại (tỉ lệ \(rateText)) — Bảo hiểm đã giữ lại ngọc!")
             } else {
                 _ = consumeBagEntry(id: gemEntryId, amount: 1) // Chuẩn gốc $hsr::$KZL: thất bại mất 1 viên
                 saveState()
-                return (false, "Ghép thất bại (tỉ lệ \(info.finalRate)%) — mất 1 viên \(gemDef.name).")
+                return (false, "Ghép thất bại (tỉ lệ \(rateText)) — mất 1 viên \(gemDef.name).")
+            }
+        }
+    }
+
+    // MARK: - Ghép Phôi Găng Vô Cực (NPC Tiến sĩ -> Ghép Găng vô cực)
+
+    func gauntletCraftRateInfo(luckStoneItemId: Int?) -> (baseRate: Double, finalRate: Double, luckPct: Int) {
+        let luckBonus = luckStoneItemId.flatMap { catalogById[$0]?.luckStoneBonusPct } ?? 0
+        let finalRate = min(100.0, Self.gauntletCraftBaseRate * (1.0 + Double(luckBonus) / 100.0))
+        return (Self.gauntletCraftBaseRate, finalRate, luckBonus)
+    }
+
+    func craftInfinityGauntlet(luckStoneEntryId: UUID?, insuranceEntryId: UUID?) -> (ok: Bool, message: String) {
+        guard catalogById[646] != nil else {
+            return (false, "Không tìm thấy dữ liệu Găng vô cực.")
+        }
+        guard bagEntries.count < bagCapacity else {
+            return (false, "Hành trang cần ít nhất 1 ô trống để nhận Găng vô cực.")
+        }
+        guard xu >= Self.gauntletCraftXuCost else {
+            return (false, "Không đủ xu (cần \(Self.formatCurrency(Self.gauntletCraftXuCost)) xu).")
+        }
+        guard ngoc >= Self.gauntletCraftGemCost else {
+            return (false, "Không đủ ngọc (cần \(Self.gauntletCraftGemCost) ngọc).")
+        }
+        let ownedHammers = quantityOfItemInBag(469)
+        guard ownedHammers >= Self.gauntletCraftHammerCount else {
+            return (false, "Cần \(Self.gauntletCraftHammerCount) Búa hợp kim (hiện có \(ownedHammers)).")
+        }
+
+        let luckId = luckStoneEntryId.flatMap { lid in bagEntries.first(where: { $0.id == lid })?.itemId }
+        let info = gauntletCraftRateInfo(luckStoneItemId: luckId)
+        let rateText = Self.formatRatePct(info.finalRate)
+
+        // Tiêu hao tùy chọn Đá may mắn & Bảo hiểm
+        if let lid = luckStoneEntryId {
+            _ = consumeBagEntry(id: lid, amount: 1)
+        }
+        var hasInsurance = false
+        if let iid = insuranceEntryId {
+            hasInsurance = consumeBagEntry(id: iid, amount: 1)
+        }
+
+        let roll = Double.random(in: 0.0..<100.0)
+        if roll < info.finalRate {
+            xu -= Self.gauntletCraftXuCost
+            ngoc -= Self.gauntletCraftGemCost
+            _ = consumeItemById(469, amount: Self.gauntletCraftHammerCount)
+            bagEntries.insert(BagItemEntry(itemId: 646, quantity: 1, holes: 0, socketedGemIds: []), at: 0)
+            saveState()
+            return (true, "Rèn thành công Găng vô cực (0/6 lỗ) ở tỉ lệ \(rateText)! Đã cất vào Hành trang.")
+        } else {
+            xu -= Self.gauntletCraftXuCost
+            if hasInsurance {
+                saveState()
+                return (false, "Rèn Găng thất bại (tỉ lệ \(rateText)) — Bảo hiểm giữ nguyên \(Self.gauntletCraftGemCost) ngọc & \(Self.gauntletCraftHammerCount) Búa hợp kim, chỉ mất công rèn \(Self.formatCurrency(Self.gauntletCraftXuCost)) xu!")
+            } else {
+                ngoc = max(0, ngoc - Self.gauntletFailGemLoss)
+                _ = consumeItemById(469, amount: Self.gauntletCraftHammerCount)
+                saveState()
+                return (false, "Rèn Găng thất bại (tỉ lệ \(rateText)) — mất \(Self.formatCurrency(Self.gauntletCraftXuCost)) xu, \(Self.gauntletFailGemLoss) ngọc & \(Self.gauntletCraftHammerCount) Búa hợp kim!")
             }
         }
     }

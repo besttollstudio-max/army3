@@ -7,6 +7,7 @@ enum DoctorWorkshopTab: String, CaseIterable, Equatable, Identifiable {
     case dinhNgoc = "dinhngoc"
     case nhapNgoc = "nhapngoc"
     case thaoNgoc = "thaongoc"
+    case ghepGang = "ghepgang"
 
     var id: String { rawValue }
 
@@ -16,6 +17,7 @@ enum DoctorWorkshopTab: String, CaseIterable, Equatable, Identifiable {
         case .dinhNgoc: return "Đính\nngọc"
         case .nhapNgoc: return "Nhập\nngọc"
         case .thaoNgoc: return "Tháo\nngọc"
+        case .ghepGang: return "Găng\nvô cực"
         }
     }
 
@@ -25,6 +27,7 @@ enum DoctorWorkshopTab: String, CaseIterable, Equatable, Identifiable {
         case .dinhNgoc: return "ĐÍNH NGỌC"
         case .nhapNgoc: return "NHẬP NGỌC"
         case .thaoNgoc: return "THÁO NGỌC"
+        case .ghepGang: return "GHÉP GĂNG VÔ CỰC"
         }
     }
 }
@@ -156,7 +159,7 @@ struct NPCDialogOverlay: View {
                             onOpenDoctor(.thaoNgoc)
                         }
                         NPCMenuTileButton(title: "Ghép Găng\nvô cực", scale: s) {
-                            dialogMessage = "Chức năng Ghép Găng vô cực sẽ mở ở bản tiếp theo!"
+                            onOpenDoctor(.ghepGang)
                         }
                     }
                 } else {
@@ -228,9 +231,21 @@ struct AuthenticScaledItemIcon: View {
     let iconId: Int
     let isGun: Bool
     let scale: CGFloat
+    var gauntletMask: Int = 0
 
     private var isGemShimmer: Bool { (7600...7649).contains(iconId) || (7880...7884).contains(iconId) }
     private var isGalaxyAnim: Bool { Army3AssetStore.shared.isAnimatedGalaxyStone(iconId) }
+    private var isGauntletIcon: Bool { iconId == 9940 }
+
+    /// 6 vị trí lỗ đá & màu sắc chuẩn bit 0..5 (627..632) trên nền găng 96×96
+    private static let gauntletStoneNodes: [(bit: Int, nx: CGFloat, ny: CGFloat, radius: CGFloat, color: Color)] = [
+        (0, 0.61, 0.25, 0.082, Color(red: 0.22, green: 0.72, blue: 1.00)), // 627: Không Gian (Xanh dương)
+        (1, 0.59, 0.43, 0.112, Color(red: 1.00, green: 0.86, blue: 0.22)), // 628: Tâm Trí (Vàng - viên lớn giữa mu bàn tay)
+        (2, 0.69, 0.29, 0.082, Color(red: 1.00, green: 0.24, blue: 0.30)), // 629: Thực Tại (Đỏ)
+        (3, 0.76, 0.35, 0.082, Color(red: 1.00, green: 0.55, blue: 0.14)), // 630: Linh Hồn (Cam)
+        (4, 0.81, 0.42, 0.080, Color(red: 0.78, green: 0.32, blue: 1.00)), // 631: Quyền Năng (Tím)
+        (5, 0.47, 0.39, 0.084, Color(red: 0.24, green: 0.92, blue: 0.48))  // 632: Thời Gian (Xanh lá - ngón cái)
+    ]
 
     private func fittedSize(for img: UIImage) -> CGSize {
         let pxW = max(1.0, img.size.width)
@@ -322,6 +337,56 @@ struct AuthenticScaledItemIcon: View {
                         .blendMode(.plusLighter)
                         .opacity(pulse)
                 }
+            }
+        } else if isGauntletIcon, let img = Army3AssetStore.shared.spriteImage(forIconId: iconId) {
+            let sz = fittedSize(for: img)
+            let mask = gauntletMask
+            if mask > 0 {
+                TimelineView(.animation(minimumInterval: 1.0 / 24.0)) { timeline in
+                    let t = timeline.date.timeIntervalSinceReferenceDate
+                    ZStack {
+                        Image(uiImage: img)
+                            .resizable()
+                            .interpolation(.high)
+                            .frame(width: sz.width, height: sz.height)
+
+                        Canvas { ctx, cSize in
+                            let side = min(cSize.width, cSize.height)
+                            for node in Self.gauntletStoneNodes where (mask & (1 << node.bit)) != 0 {
+                                let pulse = 0.76 + 0.24 * (0.5 + 0.5 * Foundation.sin(t * 5.2 + Double(node.bit) * 1.05))
+                                let cx = node.nx * cSize.width
+                                let cy = node.ny * cSize.height
+                                let r = max(1.6, node.radius * side)
+                                let haloR = r * 2.15
+                                let haloRect = CGRect(x: cx - haloR, y: cy - haloR, width: haloR * 2.0, height: haloR * 2.0)
+                                ctx.fill(
+                                    Path(ellipseIn: haloRect),
+                                    with: .radialGradient(
+                                        Gradient(colors: [node.color.opacity(0.95 * pulse), node.color.opacity(0.0)]),
+                                        center: CGPoint(x: cx, y: cy),
+                                        startRadius: r * 0.2,
+                                        endRadius: haloR
+                                    )
+                                )
+                                let gemRect = CGRect(x: cx - r, y: cy - r, width: r * 2.0, height: r * 2.0)
+                                ctx.fill(Path(ellipseIn: gemRect), with: .color(node.color))
+                                let coreR = r * 0.45
+                                ctx.fill(
+                                    Path(ellipseIn: CGRect(x: cx - coreR, y: cy - coreR, width: coreR * 2.0, height: coreR * 2.0)),
+                                    with: .color(Color.white.opacity(0.92 * pulse))
+                                )
+                            }
+                        }
+                        .frame(width: sz.width, height: sz.height)
+                        .blendMode(.plusLighter)
+                    }
+                    .frame(width: sz.width, height: sz.height)
+                }
+            } else {
+                Image(uiImage: img)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: sz.width, height: sz.height)
             }
         } else {
             if let img = Army3AssetStore.shared.spriteImage(forIconId: iconId) {
@@ -1038,7 +1103,7 @@ struct QuartermasterDualShopView: View {
 
     @ViewBuilder
     private func equippedInlineDetailDrawer(slot: EquippedSlotDisplay, item: ShopItemDef, scale s: CGFloat) -> some View {
-        let canUnequip = (slot.id == 0 || slot.id == 4) // Chuẩn gốc: tháo được Tóc (0) và Balo (4)
+        let canUnequip = (slot.id == 0 || slot.id == 4 || slot.id == 6) // Tháo được Tóc (0), Balo (4) và ô 7 (Găng vô cực)
 
         VStack(spacing: 4.5 * s) {
             HStack(alignment: .top) {
@@ -1074,7 +1139,14 @@ struct QuartermasterDualShopView: View {
                 HStack {
                     Spacer()
                     ClassicDrawerGoldButton(title: "Tháo ra", width: 64.0 * s, height: 24.5 * s, scale: s) {
-                        let msg = (slot.id == 0) ? inventory.unequipHair() : inventory.unequipBag()
+                        let msg: String
+                        if slot.id == 0 {
+                            msg = inventory.unequipHair()
+                        } else if slot.id == 4 {
+                            msg = inventory.unequipBag()
+                        } else {
+                            msg = inventory.unequipAccessorySlot()
+                        }
                         expandedEquippedSlot = nil
                         showToast(msg)
                     }
@@ -1141,7 +1213,7 @@ struct QuartermasterDualShopView: View {
                         showToast(msg)
                     }
                 } else {
-                    if (0...5).contains(item.itype) && item.partId >= 0 {
+                    if item.isSocketableEquipment {
                         ClassicDrawerGoldButton(title: "Trang bị", width: 62.0 * s, height: 24.5 * s, scale: s) {
                             let msg = inventory.equip(entry: entry)
                             expandedBagSlotIndex = nil
@@ -1224,7 +1296,7 @@ struct QuartermasterDualShopView: View {
         ZStack(alignment: .bottomTrailing) {
             HStack(spacing: 5.5 * s) {
                 ZStack(alignment: .bottomTrailing) {
-                    AuthenticScaledItemIcon(iconId: item.iconId, isGun: isGun, scale: s)
+                    AuthenticScaledItemIcon(iconId: item.iconId, isGun: isGun, scale: s, gauntletMask: socketMeta.infinityStoneBitmask)
                         .frame(width: iconColW, height: 23.0 * s)
 
                     if let q = quantity {
