@@ -94,6 +94,164 @@ struct ShopItemDef: Codable, Identifiable, Equatable {
         return 1
     }
 
+    /// Bộ option chỉ số chuẩn gốc dataItem (optId: 0=HP, 1=Tấn công, 2=Giáp, 3=May mắn, 4=Đồng đội, 5=Tốc độ, 6..11=+%, 12=Đạn, 13=Ngăn chứa, 14=Nạp đạn, 18=Tất cả +%)
+    var statOptions: [ItemStatOption] {
+        // Ngọc thường I..XI (id 299..348, 620..624)
+        if let rb = regularGemBonus() {
+            switch rb.statIndex {
+            case 0: return [ItemStatOption(optId: 6, value: rb.pct)]
+            case 1: return [ItemStatOption(optId: 8, value: rb.pct)]
+            case 2: return [ItemStatOption(optId: 7, value: rb.pct)]
+            case 3: return [ItemStatOption(optId: 9, value: rb.pct)]
+            case 4: return [ItemStatOption(optId: 10, value: rb.pct)]
+            default: break
+            }
+        }
+        // 5 Đá sao (470..474)
+        if isStarStone {
+            switch id {
+            case 470: return [ItemStatOption(optId: 7, value: 3)]
+            case 471: return [ItemStatOption(optId: 6, value: 3)]
+            case 472: return [ItemStatOption(optId: 8, value: 3)]
+            case 473: return [ItemStatOption(optId: 9, value: 3)]
+            case 474: return [ItemStatOption(optId: 10, value: 3)]
+            default: break
+            }
+        }
+        // 6 Đá vô cực (627..632)
+        if isInfinityStone {
+            switch id {
+            case 627: return [ItemStatOption(optId: 10, value: 15)]
+            case 628: return [ItemStatOption(optId: 9, value: 15)]
+            case 629: return [ItemStatOption(optId: 8, value: 15)]
+            case 630: return [ItemStatOption(optId: 6, value: 15)]
+            case 631: return [ItemStatOption(optId: 7, value: 15)]
+            case 632: return [ItemStatOption(optId: 18, value: 5)]
+            default: break
+            }
+        }
+        // Đá thiên hà V..VI (543..550)
+        if itype == 12 && (543...550).contains(id) {
+            let pct = (id >= 547) ? 6 : 5
+            if name.contains("Lưu Tinh") { return [ItemStatOption(optId: 34, value: pct)] }
+            if name.contains("Phá Quân") { return [ItemStatOption(optId: 35, value: pct)] }
+            if name.contains("Huyết Nguyệt") { return [ItemStatOption(optId: 36, value: pct)] }
+            if name.contains("Phượng Hoàng") { return [ItemStatOption(optId: 37, value: pct)] }
+        }
+        // Tóc (itype == 0): opt[6..10] hoặc opt[18]
+        if let hb = hairStatBonus() {
+            if hb.isAllStats {
+                return [ItemStatOption(optId: 18, value: hb.pct)]
+            }
+            switch hb.statIndex {
+            case 0: return [ItemStatOption(optId: 6, value: hb.pct)]
+            case 1: return [ItemStatOption(optId: 8, value: hb.pct)]
+            case 2: return [ItemStatOption(optId: 7, value: hb.pct)]
+            case 3: return [ItemStatOption(optId: 9, value: hb.pct)]
+            case 4: return [ItemStatOption(optId: 10, value: hb.pct)]
+            case 5: return [ItemStatOption(optId: 11, value: hb.pct)]
+            default: break
+            }
+        }
+        // Bộ Skin biến hình toàn thân
+        if isFullBodySkin {
+            return [
+                ItemStatOption(optId: 0, value: 400),
+                ItemStatOption(optId: 1, value: 320),
+                ItemStatOption(optId: 2, value: 25),
+                ItemStatOption(optId: 5, value: 15),
+                ItemStatOption(optId: 12, value: 2),
+                ItemStatOption(optId: 14, value: 240)
+            ]
+        }
+        // Vũ khí (itype == 5)
+        if itype == 5 {
+            let baseDmg: Int
+            let bullets: Int
+            let reload: Int
+            let lower = name.lowercased()
+            if lower.contains("k98") || lower.contains("garand") || lower.contains("carbine") || lower.contains("dragunov") || lower.contains("mg36") {
+                baseDmg = 125; bullets = 2; reload = 250
+            } else if lower.contains("mg42") || lower.contains("mg60") || lower.contains("m134") || lower.contains("vulcan") || lower.contains("xm196") || lower.contains("m61") {
+                baseDmg = 70; bullets = 3; reload = 350
+            } else if lower.contains("chuối") {
+                baseDmg = 140; bullets = 2; reload = 280
+            } else if lower.contains("flint") || lower.contains("rm-870") || lower.contains("leone") || lower.contains("gp-30") || lower.contains("m1216") {
+                baseDmg = 110; bullets = 3; reload = 300
+            } else if lower.contains("cối") || lower.contains("rocket") {
+                baseDmg = 260; bullets = 1; reload = 290
+            } else if lower.contains("gà") {
+                baseDmg = 155; bullets = 2; reload = 270
+            } else if lower.contains("rìu") || lower.contains("apache") {
+                baseDmg = 240; bullets = 1; reload = 260
+            } else if lower.contains("boomerang") {
+                baseDmg = 210; bullets = 1; reload = 240
+            } else if lower.contains("lazer") {
+                baseDmg = 250; bullets = 1; reload = 280
+            } else {
+                baseDmg = 280; bullets = 1; reload = 280
+            }
+            let scaledDmg = baseDmg + max(0, tier - 1) * 45
+            return [
+                ItemStatOption(optId: 1, value: scaledDmg),
+                ItemStatOption(optId: 12, value: bullets),
+                ItemStatOption(optId: 14, value: reload)
+            ]
+        }
+        // Balo (itype == 4)
+        if itype == 4 {
+            let t = max(1, tier)
+            return [ItemStatOption(optId: 13, value: t + 1)]
+        }
+        // Quần / Áo / Nón (itype 1..3): bảng chỉ số chuẩn gốc 5 bộ SWAT/SAS/SEAL/DELTA/CYBER bậc I..V
+        if (1...3).contains(itype) {
+            let t = max(1, min(5, tier))
+            let upper = name.uppercased()
+            if upper.contains("SWAT") {
+                switch t {
+                case 1: return [ItemStatOption(optId: 0, value: 50)]
+                case 2: return [ItemStatOption(optId: 0, value: 100), ItemStatOption(optId: 2, value: 4)]
+                case 3: return [ItemStatOption(optId: 0, value: 150), ItemStatOption(optId: 2, value: 8), ItemStatOption(optId: 1, value: 10)]
+                case 4: return [ItemStatOption(optId: 0, value: 300), ItemStatOption(optId: 2, value: 15), ItemStatOption(optId: 1, value: 20), ItemStatOption(optId: 3, value: 15)]
+                default: return [ItemStatOption(optId: 0, value: 600), ItemStatOption(optId: 2, value: 30), ItemStatOption(optId: 1, value: 30), ItemStatOption(optId: 3, value: 20)]
+                }
+            } else if upper.contains("SAS") {
+                switch t {
+                case 1: return [ItemStatOption(optId: 1, value: 5)]
+                case 2: return [ItemStatOption(optId: 1, value: 10), ItemStatOption(optId: 2, value: 4)]
+                case 3: return [ItemStatOption(optId: 1, value: 15), ItemStatOption(optId: 2, value: 8), ItemStatOption(optId: 3, value: 10)]
+                case 4: return [ItemStatOption(optId: 1, value: 30), ItemStatOption(optId: 2, value: 15), ItemStatOption(optId: 3, value: 20), ItemStatOption(optId: 4, value: 10)]
+                default: return [ItemStatOption(optId: 1, value: 60), ItemStatOption(optId: 2, value: 30), ItemStatOption(optId: 3, value: 30), ItemStatOption(optId: 4, value: 20)]
+                }
+            } else if upper.contains("SEAL") {
+                switch t {
+                case 1: return [ItemStatOption(optId: 2, value: 5)]
+                case 2: return [ItemStatOption(optId: 2, value: 10), ItemStatOption(optId: 0, value: 50)]
+                case 3: return [ItemStatOption(optId: 2, value: 15), ItemStatOption(optId: 0, value: 100), ItemStatOption(optId: 4, value: 10)]
+                case 4: return [ItemStatOption(optId: 2, value: 30), ItemStatOption(optId: 0, value: 200), ItemStatOption(optId: 4, value: 20), ItemStatOption(optId: 3, value: 15)]
+                default: return [ItemStatOption(optId: 2, value: 60), ItemStatOption(optId: 0, value: 400), ItemStatOption(optId: 4, value: 30), ItemStatOption(optId: 3, value: 20)]
+                }
+            } else if upper.contains("DELTA") {
+                switch t {
+                case 1: return [ItemStatOption(optId: 3, value: 5)]
+                case 2: return [ItemStatOption(optId: 3, value: 10), ItemStatOption(optId: 1, value: 5)]
+                case 3: return [ItemStatOption(optId: 3, value: 15), ItemStatOption(optId: 1, value: 10), ItemStatOption(optId: 4, value: 10)]
+                case 4: return [ItemStatOption(optId: 3, value: 30), ItemStatOption(optId: 1, value: 20), ItemStatOption(optId: 4, value: 20), ItemStatOption(optId: 2, value: 10)]
+                default: return [ItemStatOption(optId: 3, value: 60), ItemStatOption(optId: 1, value: 30), ItemStatOption(optId: 4, value: 30), ItemStatOption(optId: 2, value: 20)]
+                }
+            } else if upper.contains("CYBER") {
+                switch t {
+                case 1: return [ItemStatOption(optId: 4, value: 5)]
+                case 2: return [ItemStatOption(optId: 4, value: 10), ItemStatOption(optId: 3, value: 5)]
+                case 3: return [ItemStatOption(optId: 4, value: 15), ItemStatOption(optId: 3, value: 10), ItemStatOption(optId: 0, value: 100)]
+                case 4: return [ItemStatOption(optId: 4, value: 30), ItemStatOption(optId: 3, value: 20), ItemStatOption(optId: 0, value: 200), ItemStatOption(optId: 1, value: 15)]
+                default: return [ItemStatOption(optId: 4, value: 60), ItemStatOption(optId: 3, value: 30), ItemStatOption(optId: 0, value: 400), ItemStatOption(optId: 1, value: 30)]
+                }
+            }
+        }
+        return []
+    }
+
     var statSummaryLines: [String] {
         // Ngọc thường I..XI (299..348 & 620..624)
         if isRegularGem {
@@ -210,75 +368,30 @@ struct ShopItemDef: Codable, Identifiable, Equatable {
             let t = max(1, tier)
             return ["Ngăn chứa +\(t + 1)"]
         }
-        // Quần / Áo / Nón (itype 1..3): chuẩn theo mô tả bộ gốc dataItem
-        if (1...3).contains(itype) {
-            let t = max(1, tier)
-            let upper = name.uppercased()
-            if upper.contains("SWAT") {
-                return t == 1 ? ["HP +100"] : ["HP +\(t * 100)", "Giáp +\((t - 1) * 5)"]
-            } else if upper.contains("SAS") {
-                return t == 1 ? ["Tấn công +10"] : ["Tấn công +\(t * 10)", "HP +\((t - 1) * 60)"]
-            } else if upper.contains("SEAL") {
-                return t == 1 ? ["Giáp +10"] : ["Giáp +\(t * 10)", "HP +\((t - 1) * 60)"]
-            } else if upper.contains("DELTA") {
-                return t == 1 ? ["May mắn +15"] : ["May mắn +\(t * 15)", "Tấn công +\((t - 1) * 8)"]
-            } else if upper.contains("CYBER") {
-                return t == 1 ? ["Đồng đội +15"] : ["Đồng đội +\(t * 15)", "Tốc độ +\((t - 1) * 5)"]
-            }
+        let opts = statOptions
+        if !opts.isEmpty {
+            return opts.map { $0.formattedText }
         }
         return []
     }
 
-    /// Trả về bộ 6 chỉ số cộng phẳng (HP, Tấn công, Phòng thủ, May mắn, Đồng đội, Tốc độ) của trang bị/vũ khí
+    /// Trả về bộ 6 chỉ số cộng phẳng (HP, Tấn công, Phòng thủ, May mắn, Đồng đội, Tốc độ) đồng bộ 100% từ statOptions
     func flatStatBonuses() -> (hp: Int, atk: Int, def: Int, luck: Int, team: Int, speed: Int, bullets: Int, reload: Int) {
-        if isFullBodySkin {
-            return (hp: 400, atk: 320, def: 25, luck: 20, team: 20, speed: 15, bullets: 2, reload: 240)
-        }
-        if itype == 5 {
-            let baseDmg: Int
-            let bullets: Int
-            let reload: Int
-            let lower = name.lowercased()
-            if lower.contains("k98") || lower.contains("garand") || lower.contains("carbine") || lower.contains("dragunov") || lower.contains("mg36") {
-                baseDmg = 125; bullets = 2; reload = 250
-            } else if lower.contains("mg42") || lower.contains("mg60") || lower.contains("m134") || lower.contains("vulcan") || lower.contains("xm196") || lower.contains("m61") {
-                baseDmg = 70; bullets = 3; reload = 350
-            } else if lower.contains("chuối") {
-                baseDmg = 140; bullets = 2; reload = 280
-            } else if lower.contains("flint") || lower.contains("rm-870") || lower.contains("leone") || lower.contains("gp-30") || lower.contains("m1216") {
-                baseDmg = 110; bullets = 3; reload = 300
-            } else if lower.contains("cối") || lower.contains("rocket") {
-                baseDmg = 260; bullets = 1; reload = 290
-            } else if lower.contains("gà") {
-                baseDmg = 155; bullets = 2; reload = 270
-            } else if lower.contains("rìu") || lower.contains("apache") {
-                baseDmg = 240; bullets = 1; reload = 260
-            } else if lower.contains("boomerang") {
-                baseDmg = 210; bullets = 1; reload = 240
-            } else if lower.contains("lazer") {
-                baseDmg = 250; bullets = 1; reload = 280
-            } else {
-                baseDmg = 280; bullets = 1; reload = 280
-            }
-            let scaledDmg = baseDmg + max(0, tier - 1) * 45
-            return (0, scaledDmg, 0, 0, 0, 0, bullets, reload)
-        }
-        if (1...3).contains(itype) {
-            let t = max(1, tier)
-            let upper = name.uppercased()
-            if upper.contains("SWAT") {
-                return (t * 100, 0, t == 1 ? 0 : (t - 1) * 5, 0, 0, 0, 0, 0)
-            } else if upper.contains("SAS") {
-                return (t == 1 ? 0 : (t - 1) * 60, t * 10, 0, 0, 0, 0, 0, 0)
-            } else if upper.contains("SEAL") {
-                return (t == 1 ? 0 : (t - 1) * 60, 0, t * 10, 0, 0, 0, 0, 0)
-            } else if upper.contains("DELTA") {
-                return (0, t == 1 ? 0 : (t - 1) * 8, 0, t * 15, 0, 0, 0, 0)
-            } else if upper.contains("CYBER") {
-                return (0, 0, 0, 0, t * 15, t == 1 ? 0 : (t - 1) * 5, 0, 0)
+        var hp = 0, atk = 0, def = 0, luck = 0, team = 0, speed = 0, bullets = 0, reload = 0
+        for opt in statOptions {
+            switch opt.optId {
+            case 0: hp += opt.value
+            case 1: atk += opt.value
+            case 2: def += opt.value
+            case 3: luck += opt.value
+            case 4: team += opt.value
+            case 5: speed += opt.value
+            case 12: bullets = max(bullets, opt.value)
+            case 14: reload = opt.value
+            default: break
             }
         }
-        return (0, 0, 0, 0, 0, 0, 0, 0)
+        return (hp, atk, def, luck, team, speed, bullets, reload)
     }
 
     var isRegularGem: Bool { itype == 12 && ((299...348).contains(id) || (620...624).contains(id)) }
@@ -653,6 +766,72 @@ struct TrashItemEntry: Codable, Identifiable, Equatable {
     }
 }
 
+struct ItemStatOption: Hashable {
+    let optId: Int
+    let value: Int
+
+    var formattedText: String {
+        switch optId {
+        case 0: return "HP +\(value)"
+        case 1: return "Tấn công +\(value)"
+        case 2: return "Giáp +\(value)"
+        case 3: return "May mắn +\(value)"
+        case 4: return "Đồng đội +\(value)"
+        case 5: return "Tốc độ +\(value)"
+        case 6: return "HP +\(value)%"
+        case 7: return "Tấn công +\(value)%"
+        case 8: return "Giáp +\(value)%"
+        case 9: return "May mắn +\(value)%"
+        case 10: return "Đồng đội +\(value)%"
+        case 11: return "Tốc độ +\(value)%"
+        case 12: return "Đạn +\(value)"
+        case 13: return "Ngăn chứa +\(value)"
+        case 14: return "Thời gian nạp đạn \(value)"
+        case 18: return "Tất cả chỉ số +\(value)%"
+        case 34: return "Giảm thời gian nạp đạn \(value)%"
+        case 35: return "Xuyên giáp \(value)%"
+        case 36: return "Hút máu \(value)% sát thương gây ra"
+        case 37: return "Hồi \(value)% sát thương nhận vào"
+        default: return "+\(value)"
+        }
+    }
+
+    /// Chuẩn $mPM::$iLm khi đồ mới KHÔNG có chỉ số mà đồ đang mặc đang có (hiển thị màu đỏ -val)
+    var formattedLostText: String {
+        switch optId {
+        case 0: return "HP -\(value)"
+        case 1: return "Tấn công -\(value)"
+        case 2: return "Giáp -\(value)"
+        case 3: return "May mắn -\(value)"
+        case 4: return "Đồng đội -\(value)"
+        case 5: return "Tốc độ -\(value)"
+        case 6: return "HP -\(value)%"
+        case 7: return "Tấn công -\(value)%"
+        case 8: return "Giáp -\(value)%"
+        case 9: return "May mắn -\(value)%"
+        case 10: return "Đồng đội -\(value)%"
+        case 11: return "Tốc độ -\(value)%"
+        case 12: return "Đạn -\(value)"
+        case 13: return "Ngăn chứa -\(value)"
+        case 14: return "Thời gian nạp đạn -\(value)"
+        case 18: return "Tất cả chỉ số -\(value)%"
+        default: return "-\(value)"
+        }
+    }
+}
+
+enum StatCompareTone: Hashable {
+    case neutral
+    case positive
+    case negative
+}
+
+struct ComparedStatLine: Identifiable, Hashable {
+    let id: String
+    let text: String
+    let tone: StatCompareTone
+}
+
 struct EquippedSlotDisplay: Identifiable {
     let id: Int       // 0: Tóc, 1: Quần, 2: Áo, 3: Nón, 4: Balo, 5: Súng, 6: Huy chương / Găng vô cực
     let label: String
@@ -814,6 +993,64 @@ final class PlayerInventoryStore: ObservableObject {
         self.bagEntries = starterBag
         applyOverridesToLoadout()
         saveState()
+    }
+
+    /// So sánh chỉ số trang bị chuẩn 100% $hsr::$lvQ + $hsr::$XKW + $hsr::$ymR + $mPM::$iLm
+    /// - delta > 0: xanh lá "(+X)" · delta < 0: đỏ "(-X)" · delta == 0: trắng · chỉ số mất đi: đỏ "-X"
+    func comparedStatLines(for item: ShopItemDef, compareWithEquipped: Bool = true) -> [ComparedStatLine] {
+        let newOpts = item.statOptions
+        guard compareWithEquipped,
+              let slotIdx = item.equipSlotIndex,
+              let eqId = equippedByType[slotIdx],
+              let eqItem = catalogById[eqId],
+              !newOpts.isEmpty else {
+            return item.statSummaryLines.enumerated().map { idx, line in
+                ComparedStatLine(id: "s_\(idx)_\(line)", text: line, tone: .neutral)
+            }
+        }
+        let eqOpts = eqItem.statOptions
+        guard !eqOpts.isEmpty else {
+            return newOpts.enumerated().map { idx, opt in
+                ComparedStatLine(id: "n_\(idx)_\(opt.optId)", text: opt.formattedText, tone: .neutral)
+            }
+        }
+
+        var result: [ComparedStatLine] = []
+        // 1. Duyệt toàn bộ chỉ số của đồ mới so với đồ đang mặc ($hsr::$XKW vòng 1)
+        for (idx, opt) in newOpts.enumerated() {
+            let oldVal = eqOpts.first(where: { $0.optId == opt.optId })?.value ?? 0
+            let delta = opt.value - oldVal
+            if delta > 0 {
+                result.append(ComparedStatLine(
+                    id: "c_\(idx)_\(opt.optId)",
+                    text: "\(opt.formattedText) (+\(delta))",
+                    tone: .positive
+                ))
+            } else if delta < 0 {
+                result.append(ComparedStatLine(
+                    id: "c_\(idx)_\(opt.optId)",
+                    text: "\(opt.formattedText) (\(delta))",
+                    tone: .negative
+                ))
+            } else {
+                result.append(ComparedStatLine(
+                    id: "c_\(idx)_\(opt.optId)",
+                    text: opt.formattedText,
+                    tone: .neutral
+                ))
+            }
+        }
+        // 2. Các chỉ số đồ đang mặc có nhưng đồ mới KHÔNG có -> màu đỏ -val ($hsr::$XKW vòng 2 + $mPM::$iLm)
+        for (idx, eqOpt) in eqOpts.enumerated() {
+            if !newOpts.contains(where: { $0.optId == eqOpt.optId }) {
+                result.append(ComparedStatLine(
+                    id: "lost_\(idx)_\(eqOpt.optId)",
+                    text: eqOpt.formattedLostText,
+                    tone: .negative
+                ))
+            }
+        }
+        return result
     }
 
     func itemDef(forId id: Int) -> ShopItemDef? {

@@ -1314,7 +1314,7 @@ struct QuartermasterDualShopView: View {
         self.onClose = onClose
         let initKey: String
         switch mode {
-        case .quanTrang: initKey = "sung"
+        case .quanTrang: initKey = "giap"
         case .tienSiShop: initKey = "tiensi"
         case .phaHuy: initKey = "phahuy"
         default: initKey = "vatpham"
@@ -1331,13 +1331,11 @@ struct QuartermasterDualShopView: View {
             ]
         case .quanTrang:
             return [
+                ("giap", "Giáp"),
+                ("nontoc", "Nón\nTóc"),
+                ("hotro", "Hỗ\nTrợ"),
                 ("sung", "Súng"),
-                ("skin", "Skin"),
-                ("toc", "Tóc"),
-                ("ao", "Áo"),
-                ("quan", "Quần"),
-                ("non", "Nón"),
-                ("balo", "Balo")
+                ("skin", "Skin")
             ]
         case .tienSiShop:
             return [
@@ -1360,6 +1358,22 @@ struct QuartermasterDualShopView: View {
             return all.filter {
                 $0.isHammer || $0.isLuckStone || $0.isInsurance || $0.isStarStone || $0.isGalaxyStone || $0.isInfinityStone
             }
+        }
+        if selectedTabKey == "giap" {
+            // Tab Giáp chuẩn gốc: Quần (itype 1) + Áo (itype 2)
+            let pants = all.filter { $0.category == "quan" && !PlayerInventoryStore.hiddenShopItemIds.contains($0.id) }
+            let shirts = all.filter { $0.category == "ao" && !PlayerInventoryStore.hiddenShopItemIds.contains($0.id) }
+            return pants + shirts
+        }
+        if selectedTabKey == "nontoc" {
+            // Tab Nón Tóc chuẩn gốc: Nón (itype 3) + Tóc (itype 0)
+            let hats = all.filter { $0.category == "non" && !PlayerInventoryStore.hiddenShopItemIds.contains($0.id) }
+            let hairs = all.filter { $0.category == "toc" && !PlayerInventoryStore.hiddenShopItemIds.contains($0.id) }
+            return hats + hairs
+        }
+        if selectedTabKey == "hotro" {
+            // Tab Hỗ Trợ chuẩn gốc: Balo (itype 4)
+            return all.filter { $0.category == "balo" && !PlayerInventoryStore.hiddenShopItemIds.contains($0.id) }
         }
         if selectedTabKey == "skin" {
             return all.filter {
@@ -1477,26 +1491,29 @@ struct QuartermasterDualShopView: View {
         let safePage = max(1, min(currentPage, totalPages))
 
         VStack(spacing: 0.0) {
-            // 1. Header tabs
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6.0 * s) {
-                    ForEach(tabs, id: \.key) { tab in
-                        let isAct = (selectedTabKey == tab.key)
-                        ShopTabPillButton(title: tab.label, isSelected: isAct, scale: s) {
-                            selectedTabKey = tab.key
-                            currentPage = 1
-                            expandedShopItemId = nil
-                            pullNextArmed = false
-                            pullPrevArmed = false
-                            lastTopMinY = 0.0
-                            pageEnteredAt = Date().timeIntervalSinceReferenceDate
-                        }
+            // 1. Header tabs (tự co khít khi >= 4 tab như Giáp · Nón Tóc · Hỗ Trợ · Súng · Skin, không bị ẩn khuất tab)
+            let fitWidth = (tabs.count >= 4)
+            HStack(spacing: (fitWidth ? 3.0 : 6.0) * s) {
+                ForEach(tabs, id: \.key) { tab in
+                    let isAct = (selectedTabKey == tab.key)
+                    ShopTabPillButton(title: tab.label, isSelected: isAct, scale: s, flexibleWidth: fitWidth) {
+                        selectedTabKey = tab.key
+                        currentPage = 1
+                        expandedShopItemId = nil
+                        pullNextArmed = false
+                        pullPrevArmed = false
+                        lastTopMinY = 0.0
+                        pageEnteredAt = Date().timeIntervalSinceReferenceDate
                     }
                 }
-                .padding(.horizontal, 8.0 * s)
-                .padding(.vertical, 3.5 * s)
+                if !fitWidth {
+                    Spacer(minLength: 0.0)
+                }
             }
+            .padding(.horizontal, (fitWidth ? 4.0 : 8.0) * s)
+            .padding(.vertical, 3.5 * s)
             .frame(height: 35.0 * s)
+            .frame(maxWidth: .infinity)
             .background(headerNavy)
 
             // 2. Thanh phụ cyan có logo 12+ và tiêu đề (Trang X/Y)
@@ -1753,10 +1770,11 @@ struct QuartermasterDualShopView: View {
             // 1. Phần trên: chỉ số & cấp độ yêu cầu (trắng khi đủ cấp, đỏ khi thiếu cấp) + giá ngọc phụ
             HStack(alignment: .top, spacing: 6.0 * s) {
                 VStack(alignment: .leading, spacing: 1.8 * s) {
-                    ForEach(item.statSummaryLines, id: \.self) { line in
-                        Text(line)
-                            .font(.system(size: 8.6 * s, weight: .medium))
-                            .foregroundColor(Color.white)
+                    ForEach(inventory.comparedStatLines(for: item, compareWithEquipped: true)) { statLine in
+                        Text(statLine.text)
+                            .font(.system(size: 8.6 * s, weight: statLine.tone == .neutral ? .medium : .bold))
+                            .foregroundColor(statCompareColor(for: statLine.tone))
+                            .shadow(color: statLine.tone == .neutral ? Color.clear : Color.black.opacity(0.45), radius: 0.5, x: 0.0, y: 0.5)
                     }
                     Text("Cấp độ yêu cầu: \(item.requiredLevel)")
                         .font(.system(size: 8.6 * s, weight: meetsLv ? .regular : .bold))
@@ -2028,10 +2046,11 @@ struct QuartermasterDualShopView: View {
         VStack(spacing: 4.5 * s) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 1.8 * s) {
-                    ForEach(item.statSummaryLines, id: \.self) { line in
-                        Text(line)
-                            .font(.system(size: 8.5 * s, weight: .medium))
-                            .foregroundColor(Color.white)
+                    ForEach(inventory.comparedStatLines(for: item, compareWithEquipped: true)) { statLine in
+                        Text(statLine.text)
+                            .font(.system(size: 8.5 * s, weight: statLine.tone == .neutral ? .medium : .bold))
+                            .foregroundColor(statCompareColor(for: statLine.tone))
+                            .shadow(color: statLine.tone == .neutral ? Color.clear : Color.black.opacity(0.45), radius: 0.5, x: 0.0, y: 0.5)
                     }
                     Text("Cấp độ yêu cầu: \(item.requiredLevel)")
                         .font(.system(size: 8.4 * s, weight: meetsLv ? .regular : .bold))
@@ -2568,10 +2587,19 @@ struct QuartermasterDualShopView: View {
     }
 }
 
+func statCompareColor(for tone: StatCompareTone) -> Color {
+    switch tone {
+    case .positive: return Color(red: 0.22, green: 1.0, blue: 0.38)
+    case .negative: return Color(red: 1.0, green: 0.24, blue: 0.22)
+    case .neutral: return Color.white
+    }
+}
+
 struct ShopTabPillButton: View {
     let title: String
     let isSelected: Bool
     let scale: CGFloat
+    var flexibleWidth: Bool = false
     let onTap: () -> Void
 
     var body: some View {
@@ -2588,22 +2616,21 @@ struct ShopTabPillButton: View {
                     Image(uiImage: img)
                         .resizable()
                         .interpolation(.high)
-                        .frame(width: w, height: h)
                 } else {
                     RoundedRectangle(cornerRadius: 5.0 * scale)
                         .fill(isSelected ? Color.orange : Color.yellow)
-                        .frame(width: w, height: h)
                 }
 
                 Text(title)
-                    .font(.system(size: 8.4 * scale, weight: .bold))
+                    .font(.system(size: (flexibleWidth ? 7.9 : 8.4) * scale, weight: .bold))
                     .foregroundColor(Color(red: 0.22, green: 0.08, blue: 0.01))
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
-                    .minimumScaleFactor(0.72)
-                    .padding(.horizontal, 3.0 * scale)
+                    .minimumScaleFactor(0.68)
+                    .padding(.horizontal, 2.5 * scale)
             }
-            .frame(width: w, height: h)
+            .frame(maxWidth: flexibleWidth ? .infinity : w)
+            .frame(height: h)
         }
         .buttonStyle(.plain)
     }

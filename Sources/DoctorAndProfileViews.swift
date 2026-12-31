@@ -672,10 +672,11 @@ struct LobbyLeftMenuDrawerView: View {
         let gemNames = entry.socketedGemIds.compactMap { inventory.itemDef(forId: $0)?.name }
         VStack(spacing: 4.0 * s) {
             VStack(alignment: .leading, spacing: 1.5 * s) {
-                ForEach(item.statSummaryLines, id: \.self) { line in
-                    Text(line)
-                        .font(.system(size: 8.4 * s, weight: .medium))
-                        .foregroundColor(Color.white)
+                ForEach(inventory.comparedStatLines(for: item, compareWithEquipped: true)) { statLine in
+                    Text(statLine.text)
+                        .font(.system(size: 8.4 * s, weight: statLine.tone == .neutral ? .medium : .bold))
+                        .foregroundColor(statCompareColor(for: statLine.tone))
+                        .shadow(color: statLine.tone == .neutral ? Color.clear : Color.black.opacity(0.45), radius: 0.5, x: 0.0, y: 0.5)
                 }
                 Text("Cấp độ yêu cầu: \(item.requiredLevel)")
                     .font(.system(size: 8.3 * s, weight: meetsLv ? .regular : .bold))
@@ -980,10 +981,11 @@ struct LobbyLeftMenuDrawerView: View {
         let gemNames = entry.socketedGemIds.compactMap { inventory.itemDef(forId: $0)?.name }
         VStack(spacing: 4.0 * s) {
             VStack(alignment: .leading, spacing: 1.5 * s) {
-                ForEach(item.statSummaryLines, id: \.self) { line in
-                    Text(line)
-                        .font(.system(size: 8.4 * s, weight: .medium))
-                        .foregroundColor(Color.white)
+                ForEach(inventory.comparedStatLines(for: item, compareWithEquipped: true)) { statLine in
+                    Text(statLine.text)
+                        .font(.system(size: 8.4 * s, weight: statLine.tone == .neutral ? .medium : .bold))
+                        .foregroundColor(statCompareColor(for: statLine.tone))
+                        .shadow(color: statLine.tone == .neutral ? Color.clear : Color.black.opacity(0.45), radius: 0.5, x: 0.0, y: 0.5)
                 }
                 Text("Cấp độ yêu cầu: \(item.requiredLevel)")
                     .font(.system(size: 8.3 * s, weight: meetsLv ? .regular : .bold))
