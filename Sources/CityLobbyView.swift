@@ -381,7 +381,8 @@ struct CyberLobbyWorldCanvas: View {
                 showGroundShadow: true,
                 elapsedTime: t,
                 skinRow: engine.fullBodySkinRow,
-                skinCol: engine.fullBodySkinCol
+                skinCol: engine.fullBodySkinCol,
+                showEffects: showEffects
             )
 
             if !hideIcons {

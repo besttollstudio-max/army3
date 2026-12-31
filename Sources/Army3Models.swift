@@ -457,6 +457,8 @@ struct ArmyClassicLoadout: Equatable {
     var overrideGunPartId: Int? = nil
     var fullBodySkinId: String? = nil
     var skinPartsOverride: ArmySkinPartsOverride? = nil
+    var equippedSkinItemId: Int? = nil
+    var techAuraVariant: Int = 0
 
     static let defaultStarter = ArmyClassicLoadout(
         hairIndex: 3,    // Tóc lá cây
@@ -714,6 +716,7 @@ struct ItemStatOption: Hashable {
         case 35: return "Xuyên giáp \(value)%"
         case 36: return "Hút máu \(value)% sát thương gây ra"
         case 37: return "Hồi \(value)% sát thương nhận vào"
+        case 48: return "Gen công nghệ: Tất cả chỉ số +\(value)%"
         default: return "+\(value)"
         }
     }
@@ -2281,10 +2284,25 @@ final class PlayerInventoryStore: ObservableObject {
             next.overrideGunPartId = it.partId
             next.fullBodySkinId = it.fullBodySkinKey
             next.skinPartsOverride = it.skinPartsOverride
+            next.equippedSkinItemId = it.isFullBodySkin ? it.id : nil
         } else {
             next.fullBodySkinId = nil
             next.skinPartsOverride = nil
+            next.equippedSkinItemId = nil
         }
+        // Tự kích hoạt hào quang SetAura gốc khi mặc trang bị Công Nghệ (506..525) hoặc Rìa Công Nghệ (672..691)
+        var detectedAura = 0
+        for slot in 1...4 {
+            if let eqId = equippedByType[slot] {
+                if (672...691).contains(eqId) || eqId == 514 || eqId == 515 || eqId == 517 {
+                    detectedAura = 2
+                    break
+                } else if (506...525).contains(eqId) {
+                    detectedAura = max(detectedAura, 1)
+                }
+            }
+        }
+        next.techAuraVariant = detectedAura
         loadout = next
     }
 
@@ -2651,6 +2669,43 @@ final class Army3AssetStore {
         tileSheetCache[sheetName] = tiles
         lock.unlock()
         return tiles
+    }
+
+    func packedEffectFrames(packedKey: String, count: Int) -> [UIImage] {
+        let key = "pk_\(packedKey)_\(count)"
+        lock.lock()
+        if let cached = fxFramesCache[key] {
+            lock.unlock()
+            return cached
+        }
+        lock.unlock()
+
+        guard let raw = packedAssets[packedKey],
+              let img = UIImage(data: raw),
+              let cg = img.cgImage,
+              count > 0 else {
+            return []
+        }
+        let fw = cg.width
+        let fh = cg.height / count
+        guard fw > 0, fh > 0 else { return [] }
+
+        var frames: [UIImage] = []
+        frames.reserveCapacity(count)
+        if count == 1 {
+            frames.append(img)
+        } else {
+            for i in 0..<count {
+                let rect = CGRect(x: 0, y: i * fh, width: fw, height: fh)
+                if let sub = cg.cropping(to: rect) {
+                    frames.append(UIImage(cgImage: sub, scale: 1.0, orientation: .up))
+                }
+            }
+        }
+        lock.lock()
+        fxFramesCache[key] = frames
+        lock.unlock()
+        return frames
     }
 
     func effectFrames(named filename: String, count: Int) -> [UIImage] {
