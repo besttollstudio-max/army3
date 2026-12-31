@@ -452,14 +452,9 @@ struct CombatBaloLoadoutStrip: View {
                                 )
                                 .frame(width: 28.0 * s, height: 26.0 * s)
 
-                            if let it = item, let sl = slot {
-                                AuthenticScaledItemIcon(iconId: it.iconId, isGun: false, scale: s * 0.92)
+                            if let it = item {
+                                AuthenticScaledItemIcon(iconId: it.iconId, isGun: false, scale: s * 0.94)
                                     .frame(width: 26.0 * s, height: 24.0 * s)
-                                Text("x\(sl.quantity)")
-                                    .font(.system(size: 6.8 * s, weight: .heavy))
-                                    .foregroundColor(Color(red: 1.0, green: 0.92, blue: 0.24))
-                                    .shadow(color: Color.black, radius: 0.5, x: 0.5, y: 0.5)
-                                    .padding(1.2 * s)
                             } else {
                                 Text("\(idx + 1)")
                                     .font(.system(size: 7.5 * s, weight: .semibold))
@@ -482,6 +477,68 @@ struct CombatBaloLoadoutStrip: View {
                 Rectangle().fill(Color(red: 6.0 / 255.0, green: 152.0 / 255.0, blue: 214.0 / 255.0).opacity(0.7)).frame(height: 0.9)
             }
         )
+    }
+}
+
+// MARK: - 2c. Hộp Thoại Thông Báo Gốc Màu Kem + Nút OK (Cần đạt cấp X để mua/dùng...)
+
+struct ArmyClassicAlertDialog: View {
+    let message: String
+    let scale: CGFloat
+    let onDismiss: () -> Void
+
+    var body: some View {
+        let s = scale
+        let boxW = min(max(340.0 * s, 260.0), 480.0 * s)
+        let boxH = max(86.0 * s, 76.0)
+        let btnW = 84.0 * s
+        let btnH = 28.0 * s
+
+        ZStack {
+            Color.black.opacity(0.28)
+                .ignoresSafeArea(.all)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    let impact = UIImpactFeedbackGenerator(style: .light)
+                    impact.impactOccurred()
+                    onDismiss()
+                }
+
+            ZStack(alignment: .bottom) {
+                VStack(spacing: 0.0) {
+                    Spacer(minLength: 8.0 * s)
+                    Text(message)
+                        .font(.system(size: 11.2 * s, weight: .bold))
+                        .foregroundColor(Color(red: 42.0 / 255.0, green: 22.0 / 255.0, blue: 8.0 / 255.0))
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 18.0 * s)
+                    Spacer(minLength: 18.0 * s)
+                }
+                .frame(width: boxW, height: boxH)
+                .background(
+                    RoundedRectangle(cornerRadius: 8.5 * s, style: .continuous)
+                        .fill(Color(red: 247.0 / 255.0, green: 218.0 / 255.0, blue: 179.0 / 255.0))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8.5 * s, style: .continuous)
+                                .stroke(Color(red: 94.0 / 255.0, green: 58.0 / 255.0, blue: 28.0 / 255.0), lineWidth: 1.4)
+                        )
+                )
+                .shadow(color: Color.black.opacity(0.42), radius: 8.0 * s, x: 0.0, y: 3.0 * s)
+
+                ClassicDrawerGoldButton(title: "OK", width: btnW, height: btnH, scale: s) {
+                    onDismiss()
+                }
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6.0 * s, style: .continuous)
+                        .stroke(Color(red: 76.0 / 255.0, green: 42.0 / 255.0, blue: 14.0 / 255.0), lineWidth: 1.2)
+                        .allowsHitTesting(false)
+                )
+                .offset(y: btnH * 0.48)
+            }
+            .padding(.bottom, btnH * 0.5)
+        }
+        .ignoresSafeArea(.all)
     }
 }
 
@@ -565,6 +622,7 @@ struct QuartermasterDualShopView: View {
     @State private var expandedEquippedSlot: Int? = nil
     @State private var expandedBagSlotIndex: Int? = nil
     @State private var statusBanner: String? = nil
+    @State private var classicAlertMessage: String? = nil
 
     private let itemsPerPage = 20
 
@@ -695,6 +753,15 @@ struct QuartermasterDualShopView: View {
                 rightBagPanel(width: panelW, scale: s)
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
+            .overlay(
+                Group {
+                    if let alertMsg = classicAlertMessage {
+                        ArmyClassicAlertDialog(message: alertMsg, scale: s) {
+                            classicAlertMessage = nil
+                        }
+                    }
+                }
+            )
         }
         .ignoresSafeArea(.all)
     }
@@ -964,24 +1031,34 @@ struct QuartermasterDualShopView: View {
 
     /// Khung xổ dọc chuẩn 100% video gốc (00:06, 00:14, 00:16, 00:22, 00:24):
     /// Nền xanh xám #4C7596 · Chỉ số + Cấp độ yêu cầu (trái) · Giá Ngọc thứ 2 (phải) · Đường kẻ trắng · Mô tả căn giữa · Nút vàng tabshop0 căn giữa
+    private func triggerShopBuy(item: ShopItemDef, quantity: Int, useAltGem: Bool) {
+        if !inventory.meetsLevelRequirement(for: item) {
+            classicAlertMessage = "Cần đạt cấp \(item.requiredLevel) để mua \(item.name)."
+            return
+        }
+        showToast(inventory.buy(item, quantity: quantity, useAltGem: useAltGem))
+    }
+
     @ViewBuilder
     private func shopInlineDetailDrawer(item: ShopItemDef, scale s: CGFloat) -> some View {
         let hasDual = (item.altGemPrice != nil)
+        let meetsLv = inventory.meetsLevelRequirement(for: item)
         let btnW: CGFloat = (hasDual ? 55.0 : 62.0) * s
         let btnH: CGFloat = 25.5 * s
 
         VStack(spacing: 4.5 * s) {
-            // 1. Phần trên: chỉ số & cấp độ yêu cầu bên trái + giá ngọc phụ bên phải (như Ngọc V 18 ngọc)
+            // 1. Phần trên: chỉ số & cấp độ yêu cầu (trắng khi đủ cấp, đỏ khi thiếu cấp) + giá ngọc phụ
             HStack(alignment: .top, spacing: 6.0 * s) {
                 VStack(alignment: .leading, spacing: 1.8 * s) {
                     ForEach(item.statSummaryLines, id: \.self) { line in
                         Text(line)
                             .font(.system(size: 8.6 * s, weight: .medium))
-                            .foregroundColor(Color(red: 0.90, green: 0.95, blue: 1.0))
+                            .foregroundColor(Color.white)
                     }
                     Text("Cấp độ yêu cầu: \(item.requiredLevel)")
-                        .font(.system(size: 8.4 * s, weight: .regular))
-                        .foregroundColor(Color(red: 0.86, green: 0.92, blue: 0.97))
+                        .font(.system(size: 8.6 * s, weight: meetsLv ? .regular : .bold))
+                        .foregroundColor(meetsLv ? Color.white : Color(red: 1.0, green: 0.22, blue: 0.20))
+                        .shadow(color: meetsLv ? Color.clear : Color.black.opacity(0.45), radius: 0.6, x: 0.0, y: 0.6)
                 }
                 Spacer(minLength: 4.0 * s)
                 if let gemAlt = item.altGemPrice {
@@ -994,11 +1071,11 @@ struct QuartermasterDualShopView: View {
                 .fill(Color.white.opacity(0.45))
                 .frame(height: 0.75)
 
-            // 3. Mô tả căn giữa màu trắng
+            // 3. Mô tả căn giữa màu vàng sáng chuẩn gốc
             if !item.desc.isEmpty {
                 Text(item.desc)
-                    .font(.system(size: 8.5 * s, weight: .medium))
-                    .foregroundColor(Color.white)
+                    .font(.system(size: 8.5 * s, weight: .semibold))
+                    .foregroundColor(Color(red: 1.0, green: 0.90, blue: 0.26))
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 4.0 * s)
@@ -1029,9 +1106,8 @@ struct QuartermasterDualShopView: View {
                         .buttonStyle(.plain)
                     }
                     ClassicDrawerGoldButton(title: okTitle, width: okWidth, height: 19.0 * s, scale: s) {
-                        let msg = inventory.buy(item, quantity: selectedBulkQty, useAltGem: false)
                         bulkQtyPickerOpen = false
-                        showToast(msg)
+                        triggerShopBuy(item: item, quantity: selectedBulkQty, useAltGem: false)
                     }
                 }
                 .padding(.top, 1.0 * s)
@@ -1042,20 +1118,28 @@ struct QuartermasterDualShopView: View {
                 Spacer(minLength: 0.0)
                 if hasDual {
                     ClassicDrawerGoldButton(title: "Mua vàng", width: btnW, height: btnH, scale: s) {
-                        showToast(inventory.buy(item, quantity: 1, useAltGem: false))
+                        triggerShopBuy(item: item, quantity: 1, useAltGem: false)
                     }
                     ClassicDrawerGoldButton(title: "Mua ngọc", width: btnW, height: btnH, scale: s) {
-                        showToast(inventory.buy(item, quantity: 1, useAltGem: true))
+                        triggerShopBuy(item: item, quantity: 1, useAltGem: true)
                     }
                     ClassicDrawerGoldButton(title: "Mua\nnhiều", width: btnW, height: btnH, scale: s) {
-                        bulkQtyPickerOpen.toggle()
+                        if !inventory.meetsLevelRequirement(for: item) {
+                            classicAlertMessage = "Cần đạt cấp \(item.requiredLevel) để mua \(item.name)."
+                        } else {
+                            bulkQtyPickerOpen.toggle()
+                        }
                     }
                 } else {
                     ClassicDrawerGoldButton(title: "Mua", width: btnW, height: btnH, scale: s) {
-                        showToast(inventory.buy(item, quantity: 1, useAltGem: false))
+                        triggerShopBuy(item: item, quantity: 1, useAltGem: false)
                     }
                     ClassicDrawerGoldButton(title: "Mua\nnhiều", width: btnW, height: btnH, scale: s) {
-                        bulkQtyPickerOpen.toggle()
+                        if !inventory.meetsLevelRequirement(for: item) {
+                            classicAlertMessage = "Cần đạt cấp \(item.requiredLevel) để mua \(item.name)."
+                        } else {
+                            bulkQtyPickerOpen.toggle()
+                        }
                     }
                 }
                 Spacer(minLength: 0.0)
@@ -1115,10 +1199,6 @@ struct QuartermasterDualShopView: View {
             .padding(.horizontal, 6.0 * s)
             .frame(height: 22.0 * s)
             .background(subBarCyan)
-
-            CombatBaloLoadoutStrip(inventory: inventory, scale: s) { msg in
-                showToast(msg)
-            }
 
             ScrollView(.vertical, showsIndicators: true) {
                 LazyVStack(spacing: 0.0) {
@@ -1195,6 +1275,7 @@ struct QuartermasterDualShopView: View {
     @ViewBuilder
     private func equippedInlineDetailDrawer(slot: EquippedSlotDisplay, item: ShopItemDef, scale s: CGFloat) -> some View {
         let canUnequip = (slot.id == 0 || slot.id == 4 || slot.id == 6) // Tháo được Tóc (0), Balo (4) và ô 7 (Găng vô cực)
+        let meetsLv = inventory.meetsLevelRequirement(for: item)
 
         VStack(spacing: 4.5 * s) {
             HStack(alignment: .top) {
@@ -1202,11 +1283,12 @@ struct QuartermasterDualShopView: View {
                     ForEach(item.statSummaryLines, id: \.self) { line in
                         Text(line)
                             .font(.system(size: 8.5 * s, weight: .medium))
-                            .foregroundColor(Color(red: 0.90, green: 0.95, blue: 1.0))
+                            .foregroundColor(Color.white)
                     }
                     Text("Cấp độ yêu cầu: \(item.requiredLevel)")
-                        .font(.system(size: 8.2 * s, weight: .regular))
-                        .foregroundColor(Color(red: 0.86, green: 0.92, blue: 0.97))
+                        .font(.system(size: 8.4 * s, weight: meetsLv ? .regular : .bold))
+                        .foregroundColor(meetsLv ? Color.white : Color(red: 1.0, green: 0.22, blue: 0.20))
+                        .shadow(color: meetsLv ? Color.clear : Color.black.opacity(0.45), radius: 0.6, x: 0.0, y: 0.6)
                     if slot.socketMeta.holes > 0 {
                         socketSummaryBadge(meta: slot.socketMeta, scale: s)
                     }
@@ -1220,8 +1302,8 @@ struct QuartermasterDualShopView: View {
 
             if !item.desc.isEmpty {
                 Text(item.desc)
-                    .font(.system(size: 8.4 * s, weight: .medium))
-                    .foregroundColor(Color.white)
+                    .font(.system(size: 8.4 * s, weight: .semibold))
+                    .foregroundColor(Color(red: 1.0, green: 0.90, blue: 0.26))
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -1265,17 +1347,20 @@ struct QuartermasterDualShopView: View {
 
     @ViewBuilder
     private func bagInlineDetailDrawer(entry: BagItemEntry, item: ShopItemDef, scale s: CGFloat) -> some View {
+        let meetsLv = inventory.meetsLevelRequirement(for: item)
+
         VStack(spacing: 4.5 * s) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 1.8 * s) {
                     ForEach(item.statSummaryLines, id: \.self) { line in
                         Text(line)
                             .font(.system(size: 8.5 * s, weight: .medium))
-                            .foregroundColor(Color(red: 0.90, green: 0.95, blue: 1.0))
+                            .foregroundColor(Color.white)
                     }
                     Text("Cấp độ yêu cầu: \(item.requiredLevel)")
-                        .font(.system(size: 8.2 * s, weight: .regular))
-                        .foregroundColor(Color(red: 0.86, green: 0.92, blue: 0.97))
+                        .font(.system(size: 8.4 * s, weight: meetsLv ? .regular : .bold))
+                        .foregroundColor(meetsLv ? Color.white : Color(red: 1.0, green: 0.22, blue: 0.20))
+                        .shadow(color: meetsLv ? Color.clear : Color.black.opacity(0.45), radius: 0.6, x: 0.0, y: 0.6)
                     if entry.holes > 0 {
                         socketSummaryBadge(meta: entry.socketMeta, scale: s)
                     }
@@ -1289,8 +1374,8 @@ struct QuartermasterDualShopView: View {
 
             if !item.desc.isEmpty {
                 Text(item.desc)
-                    .font(.system(size: 8.4 * s, weight: .medium))
-                    .foregroundColor(Color.white)
+                    .font(.system(size: 8.4 * s, weight: .semibold))
+                    .foregroundColor(Color(red: 1.0, green: 0.90, blue: 0.26))
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -1306,12 +1391,20 @@ struct QuartermasterDualShopView: View {
                 } else {
                     if item.isSocketableEquipment {
                         ClassicDrawerGoldButton(title: "Trang bị", width: 62.0 * s, height: 24.5 * s, scale: s) {
+                            if !inventory.meetsLevelRequirement(for: item) {
+                                classicAlertMessage = "Cần đạt cấp \(item.requiredLevel) để trang bị \(item.name)."
+                                return
+                            }
                             let msg = inventory.equip(entry: entry)
                             expandedBagSlotIndex = nil
                             showToast(msg)
                         }
                     } else if item.isLobbyConsumable {
                         ClassicDrawerGoldButton(title: "Sử dụng", width: 62.0 * s, height: 24.5 * s, scale: s) {
+                            if !inventory.meetsLevelRequirement(for: item) {
+                                classicAlertMessage = "Cần đạt cấp \(item.requiredLevel) để dùng \(item.name)."
+                                return
+                            }
                             let msg = inventory.useItem(entry: entry)
                             if inventory.bagEntries.first(where: { $0.id == entry.id }) == nil {
                                 expandedBagSlotIndex = nil
@@ -1320,6 +1413,10 @@ struct QuartermasterDualShopView: View {
                         }
                     } else if item.isPackableBattleItem {
                         ClassicDrawerGoldButton(title: "Cất balô", width: 62.0 * s, height: 24.5 * s, scale: s) {
+                            if !inventory.meetsLevelRequirement(for: item) {
+                                classicAlertMessage = "Cần đạt cấp \(item.requiredLevel) để dùng \(item.name)."
+                                return
+                            }
                             let msg = inventory.packIntoCombatBalo(entry: entry)
                             if inventory.bagEntries.first(where: { $0.id == entry.id }) == nil {
                                 expandedBagSlotIndex = nil

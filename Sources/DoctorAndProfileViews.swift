@@ -64,224 +64,157 @@ struct SocketPipsRow: View {
     }
 }
 
-// MARK: - 2. Thanh Menu & Thông Tin Sảnh Chính (Lobby Top HUD + Quick Menu Tiles)
+// MARK: - 2. Nút Mũi Tên Góc Trên Trái/Phải Chuẩn Video Gốc (LobbyCornerArrowButton)
 
-struct LobbyTopHUDView: View {
-    let playerName: String
-    @ObservedObject var inventory: PlayerInventoryStore
+struct LobbyCornerArrowButton: View {
+    let pointsRight: Bool
     let scale: CGFloat
-    let topLeadPad: CGFloat
-    let topTrailPad: CGFloat
-    let onBack: () -> Void
-    let onOpenProfile: () -> Void
-    let onToggleMenu: () -> Void
+    let onTap: () -> Void
 
-    private var displayName: String {
-        let trimmed = playerName.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? "Chiến Binh" : trimmed
-    }
+    @State private var isPressed: Bool = false
 
     var body: some View {
         let s = scale
-        VStack {
-            HStack(alignment: .center, spacing: 8.0 * s) {
-                Button(action: {
-                    let impact = UIImpactFeedbackGenerator(style: .light)
-                    impact.impactOccurred()
-                    onBack()
-                }) {
-                    RetroBackArrowIcon(scale: s)
-                }
-                .buttonStyle(ArmyBackButtonStyle(scale: s))
+        let w: CGFloat = 29.0 * s
+        let h: CGFloat = 18.5 * s
+        let cr: CGFloat = 5.5 * s
 
-                // Thẻ thông tin nhân vật gọn trên góc trái (chạm mở THÔNG TIN CÁ NHÂN)
-                Button(action: {
-                    let impact = UIImpactFeedbackGenerator(style: .light)
-                    impact.impactOccurred()
-                    onOpenProfile()
-                }) {
-                    HStack(spacing: 6.5 * s) {
-                        if let rankImg = Army3AssetStore.shared.spriteImage(forIconId: 1300) {
-                            Image(uiImage: rankImg)
-                                .resizable()
-                                .interpolation(.high)
-                                .scaledToFit()
-                                .frame(width: 19.0 * s, height: 19.0 * s)
-                        }
-
-                        VStack(alignment: .leading, spacing: 1.0 * s) {
-                            HStack(spacing: 5.0 * s) {
-                                Text(displayName)
-                                    .font(.system(size: 9.8 * s, weight: .bold))
-                                    .foregroundColor(Color.white)
-                                    .lineLimit(1)
-                                Text("Tân binh")
-                                    .font(.system(size: 8.0 * s, weight: .semibold))
-                                    .foregroundColor(Color(red: 0.56, green: 0.94, blue: 1.0))
-                                    .lineLimit(1)
-                            }
-                            HStack(spacing: 8.0 * s) {
-                                HStack(spacing: 2.5 * s) {
-                                    if let xuImg = Army3AssetStore.shared.uiImage(named: "imgMoney.png") {
-                                        Image(uiImage: xuImg)
-                                            .resizable()
-                                            .interpolation(.high)
-                                            .scaledToFit()
-                                            .frame(width: 10.5 * s, height: 10.5 * s)
-                                    }
-                                    Text(PlayerInventoryStore.formatCurrency(inventory.xu))
-                                        .font(.system(size: 8.2 * s, weight: .bold))
-                                        .foregroundColor(Color(red: 1.0, green: 0.92, blue: 0.25))
-                                        .lineLimit(1)
-                                }
-                                HStack(spacing: 2.5 * s) {
-                                    if let gemImg = Army3AssetStore.shared.uiImage(named: "imgDiamond.png") {
-                                        Image(uiImage: gemImg)
-                                            .resizable()
-                                            .interpolation(.high)
-                                            .scaledToFit()
-                                            .frame(width: 10.5 * s, height: 10.5 * s)
-                                    }
-                                    Text(PlayerInventoryStore.formatCurrency(inventory.ngoc))
-                                        .font(.system(size: 8.2 * s, weight: .bold))
-                                        .foregroundColor(Color(red: 0.72, green: 0.94, blue: 1.0))
-                                        .lineLimit(1)
-                                }
-                            }
-                        }
-                    }
-                    .padding(.horizontal, 8.0 * s)
-                    .padding(.vertical, 4.0 * s)
-                    .background(
-                        RoundedRectangle(cornerRadius: 6.0 * s, style: .continuous)
-                            .fill(Color(red: 5.0 / 255.0, green: 42.0 / 255.0, blue: 74.0 / 255.0).opacity(0.86))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 6.0 * s, style: .continuous)
-                                    .stroke(Color(red: 86.0 / 255.0, green: 214.0 / 255.0, blue: 248.0 / 255.0).opacity(0.65), lineWidth: 1.0)
-                            )
+        ZStack {
+            RoundedRectangle(cornerRadius: cr, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: isPressed
+                            ? [Color(red: 0.92, green: 0.62, blue: 0.14), Color(red: 0.74, green: 0.44, blue: 0.08)]
+                            : [Color(red: 1.0, green: 0.87, blue: 0.36), Color(red: 0.93, green: 0.69, blue: 0.17)],
+                        startPoint: .top,
+                        endPoint: .bottom
                     )
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: cr, style: .continuous)
+                        .stroke(Color(red: 0.25, green: 0.12, blue: 0.02), lineWidth: 1.2)
+                )
+                .frame(width: w, height: h)
+                .shadow(color: Color.black.opacity(0.42), radius: 2.0 * s, x: 0.0, y: 1.2 * s)
+
+            Image(systemName: pointsRight ? "arrow.right" : "arrow.left")
+                .font(.system(size: 9.8 * s, weight: .heavy))
+                .foregroundColor(Color(red: 0.22, green: 0.10, blue: 0.02))
+        }
+        .scaleEffect(isPressed ? 0.94 : 1.0)
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 0.0)
+                .onChanged { _ in
+                    if !isPressed { isPressed = true }
                 }
-                .buttonStyle(.plain)
+                .onEnded { value in
+                    isPressed = false
+                    if abs(value.translation.width) < 34.0 && abs(value.translation.height) < 34.0 {
+                        let impact = UIImpactFeedbackGenerator(style: .light)
+                        impact.impactOccurred()
+                        onTap()
+                    }
+                }
+        )
+    }
+}
+
+struct LobbyTopLeftControlsView: View {
+    @ObservedObject var inventory: PlayerInventoryStore
+    let scale: CGFloat
+    let topLeadPad: CGFloat
+    let onOpenLeftMenu: () -> Void
+
+    var body: some View {
+        let s = scale
+        VStack(alignment: .leading, spacing: 5.0 * s) {
+            HStack(spacing: 6.0 * s) {
+                LobbyCornerArrowButton(pointsRight: true, scale: s) {
+                    onOpenLeftMenu()
+                }
 
                 if inventory.isExpBoostActive() {
                     TimelineView(.periodic(from: Date(), by: 30.0)) { timeline in
                         let now = timeline.date.timeIntervalSince1970
                         if let rem = inventory.remainingExpBoostText(at: now) {
-                            HStack(spacing: 3.5 * s) {
+                            HStack(spacing: 3.0 * s) {
                                 Text("x2 EXP")
-                                    .font(.system(size: 8.2 * s, weight: .heavy))
+                                    .font(.system(size: 7.8 * s, weight: .heavy))
                                     .foregroundColor(Color(red: 1.0, green: 0.90, blue: 0.25))
                                 Text(rem)
-                                    .font(.system(size: 7.8 * s, weight: .bold))
+                                    .font(.system(size: 7.4 * s, weight: .bold))
                                     .foregroundColor(Color.white)
                             }
-                            .padding(.horizontal, 6.5 * s)
-                            .padding(.vertical, 3.5 * s)
+                            .padding(.horizontal, 5.5 * s)
+                            .padding(.vertical, 2.8 * s)
                             .background(
-                                RoundedRectangle(cornerRadius: 5.0 * s, style: .continuous)
-                                    .fill(Color(red: 0.42, green: 0.22, blue: 0.04).opacity(0.90))
+                                RoundedRectangle(cornerRadius: 4.5 * s, style: .continuous)
+                                    .fill(Color(red: 0.40, green: 0.20, blue: 0.04).opacity(0.88))
                                     .overlay(
-                                        RoundedRectangle(cornerRadius: 5.0 * s, style: .continuous)
-                                            .stroke(Color(red: 1.0, green: 0.82, blue: 0.22).opacity(0.85), lineWidth: 1.0)
+                                        RoundedRectangle(cornerRadius: 4.5 * s, style: .continuous)
+                                            .stroke(Color(red: 1.0, green: 0.82, blue: 0.22).opacity(0.82), lineWidth: 0.9)
                                     )
                             )
                         }
                     }
                 }
-
-                Spacer()
-
-                // Nút Menu góc trên phải (dùng iconmenu.png / tabshop0.png chuẩn gốc)
-                Button(action: {
-                    let impact = UIImpactFeedbackGenerator(style: .light)
-                    impact.impactOccurred()
-                    onToggleMenu()
-                }) {
-                    ZStack {
-                        if let bgImg = Army3AssetStore.shared.uiImage(named: "tabshop0.png") {
-                            Image(uiImage: bgImg)
-                                .resizable()
-                                .interpolation(.high)
-                                .frame(width: 66.0 * s, height: 26.5 * s)
-                        } else {
-                            RoundedRectangle(cornerRadius: 6.0 * s)
-                                .fill(Color(red: 0.95, green: 0.72, blue: 0.16))
-                                .frame(width: 66.0 * s, height: 26.5 * s)
-                        }
-
-                        HStack(spacing: 4.0 * s) {
-                            if let mIcon = Army3AssetStore.shared.uiImage(named: "iconmenu.png") {
-                                Image(uiImage: mIcon)
-                                    .resizable()
-                                    .interpolation(.high)
-                                    .scaledToFit()
-                                    .frame(width: 14.0 * s, height: 10.0 * s)
-                            }
-                            Text("Menu")
-                                .font(.system(size: 9.8 * s, weight: .bold))
-                                .foregroundColor(Color(red: 0.22, green: 0.08, blue: 0.01))
-                        }
-                    }
-                    .frame(width: 66.0 * s, height: 26.5 * s)
-                    .shadow(color: Color.black.opacity(0.38), radius: 2.5 * s, x: 0.0, y: 1.5 * s)
-                }
-                .buttonStyle(.plain)
             }
-            .padding(.leading, topLeadPad)
-            .padding(.trailing, topTrailPad)
-            .padding(.top, 9.0 * s)
+
+            if !inventory.hideLobbyIcons, let ageImg = Army3AssetStore.shared.uiImage(named: "12+.png") {
+                Image(uiImage: ageImg)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFit()
+                    .frame(width: 21.0 * s, height: 21.0 * s)
+                    .opacity(0.92)
+            }
 
             Spacer()
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .padding(.leading, topLeadPad)
+        .padding(.top, 9.0 * s)
     }
 }
 
-struct LobbyQuickMenuOverlay: View {
-    let scale: CGFloat
-    let onOpenBag: () -> Void
-    let onOpenProfile: () -> Void
-    let onOpenPotential: () -> Void
-    let onDismiss: () -> Void
+// MARK: - 3. Menu Góc Trái 4 Tab Chuẩn Video Gốc (Trang bị · Ba lô · Rương Đồ · Chức Năng)
 
-    var body: some View {
-        let s = scale
-        ZStack {
-            Color.black.opacity(0.28)
-                .ignoresSafeArea(.all)
-                .contentShape(Rectangle())
-                .onTapGesture { onDismiss() }
+enum LobbyLeftMenuTab: String, CaseIterable, Equatable, Identifiable {
+    case trangBi = "trangbi"
+    case baLo = "balo"
+    case ruongDo = "ruongdo"
+    case chucNang = "chucnang"
 
-            VStack {
-                Spacer()
-                HStack(spacing: 6.0 * s) {
-                    NPCMenuTileButton(title: "Hành\ntrang", scale: s) {
-                        onOpenBag()
-                    }
-                    NPCMenuTileButton(title: "Thông tin\ncá nhân", scale: s) {
-                        onOpenProfile()
-                    }
-                    NPCMenuTileButton(title: "Tiềm\nnăng", scale: s) {
-                        onOpenPotential()
-                    }
-                    NPCMenuTileButton(title: "Đóng", scale: s) {
-                        onDismiss()
-                    }
-                }
-                .padding(.bottom, 16.0 * s)
-            }
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .trangBi: return "Trang\nbị"
+        case .baLo: return "Ba lô"
+        case .ruongDo: return "Rương\nĐồ"
+        case .chucNang: return "Chức\nNăng"
         }
     }
 }
 
-// MARK: - 3. Hành Trang Mở Nhanh Ngoài Sảnh (StandaloneBagOverlayView)
-
-struct StandaloneBagOverlayView: View {
+struct LobbyLeftMenuDrawerView: View {
     @ObservedObject var inventory: PlayerInventoryStore
+    let topTrailPad: CGFloat
+    let onOpenProfile: () -> Void
+    let onExitToSelect: () -> Void
     let onClose: () -> Void
 
+    @State private var activeTab: LobbyLeftMenuTab = .trangBi
     @State private var expandedEquippedSlot: Int? = nil
     @State private var expandedBagSlotIndex: Int? = nil
+    @State private var expandedBaloSlotId: UUID? = nil
+    @State private var expandedChestSlotIndex: Int? = nil
+    @State private var selectedFunctionIndex: Int? = nil
+    @State private var showZonePicker: Bool = false
+    @State private var showFunctionSubBar: Bool = false
     @State private var statusBanner: String? = nil
+    @State private var classicAlertMessage: String? = nil
 
     private let headerNavy = Color(red: 5.0 / 255.0, green: 51.0 / 255.0, blue: 86.0 / 255.0)
     private let subBarCyan = Color(red: 6.0 / 255.0, green: 152.0 / 255.0, blue: 214.0 / 255.0)
@@ -293,117 +226,139 @@ struct StandaloneBagOverlayView: View {
     private let equipGreen = Color(red: 58.0 / 255.0, green: 218.0 / 255.0, blue: 72.0 / 255.0)
     private let priceYellow = Color(red: 1.0, green: 0.92, blue: 0.22)
 
+    private static let sampleZoneCounts: [Int] = [1, 8, 4, 5, 5, 1, 0, 0, 0, 0]
+
     var body: some View {
         GeometryReader { proxy in
             let s = min(max(proxy.size.height / 390.0, 0.78), 1.32)
-            let panelW = min(max(proxy.size.width * 0.295, 206.0 * s), 252.0 * s)
+            let panelW = min(max(proxy.size.width * 0.295, 206.0 * s), 250.0 * s)
 
             HStack(spacing: 0.0) {
-                ZStack(alignment: .bottom) {
-                    Color.black.opacity(0.18)
+                leftPanel(width: panelW, scale: s)
+
+                ZStack {
+                    Color.black.opacity(0.14)
                         .contentShape(Rectangle())
-                        .onTapGesture { onClose() }
+                        .onTapGesture {
+                            if showFunctionSubBar {
+                                showFunctionSubBar = false
+                            } else {
+                                onClose()
+                            }
+                        }
+
+                    // Nút mũi tên vàng đóng menu ở góc trên phải (chuẩn video 00:04..00:32)
+                    VStack {
+                        HStack {
+                            Spacer()
+                            LobbyCornerArrowButton(pointsRight: false, scale: s) {
+                                onClose()
+                            }
+                            .padding(.trailing, topTrailPad)
+                            .padding(.top, 9.0 * s)
+                        }
+                        Spacer()
+                    }
+
+                    // Hàng 5 nút vàng Chức năng ở đáy khi bấm dòng "Chức năng" (chuẩn video 00:32)
+                    if showFunctionSubBar && activeTab == .chucNang && !showZonePicker {
+                        VStack {
+                            Spacer()
+                            HStack(spacing: 5.0 * s) {
+                                NPCMenuTileButton(
+                                    title: inventory.lowGraphicsMode ? "Đồ họa\ncao" : "Đồ họa\nthấp",
+                                    scale: s
+                                ) {
+                                    showToast(inventory.toggleLowGraphics())
+                                }
+                                NPCMenuTileButton(
+                                    title: inventory.soundEnabled ? "Tắt âm\nthanh" : "Bật âm\nthanh",
+                                    scale: s
+                                ) {
+                                    showToast(inventory.toggleSound())
+                                }
+                                NPCMenuTileButton(
+                                    title: inventory.effectsEnabled ? "Tắt hiệu\nứng" : "Bật hiệu\nứng",
+                                    scale: s
+                                ) {
+                                    showToast(inventory.toggleEffects())
+                                }
+                                NPCMenuTileButton(title: "Lời mời\nPK", scale: s) {
+                                    showToast(inventory.togglePKInvites())
+                                }
+                                NPCMenuTileButton(title: "Diễn đàn", scale: s) {
+                                    classicAlertMessage = "Bản chơi offline — không kết nối máy chủ diễn đàn."
+                                }
+                            }
+                            .padding(.bottom, 12.0 * s)
+                            .padding(.horizontal, 8.0 * s)
+                        }
+                    }
 
                     if let msg = statusBanner {
-                        Text(msg)
-                            .font(.system(size: 9.6 * s, weight: .semibold))
-                            .foregroundColor(Color.white)
-                            .padding(.horizontal, 10.0 * s)
-                            .padding(.vertical, 5.0 * s)
-                            .background(
-                                RoundedRectangle(cornerRadius: 4.0 * s, style: .continuous)
-                                    .fill(Color.black.opacity(0.78))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 4.0 * s, style: .continuous)
-                                            .stroke(Color.yellow.opacity(0.65), lineWidth: 0.8)
-                                    )
-                            )
-                            .padding(.bottom, 12.0 * s)
-                            .allowsHitTesting(false)
+                        VStack {
+                            Spacer()
+                            Text(msg)
+                                .font(.system(size: 9.4 * s, weight: .semibold))
+                                .foregroundColor(Color.white)
+                                .padding(.horizontal, 10.0 * s)
+                                .padding(.vertical, 5.0 * s)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 4.0 * s, style: .continuous)
+                                        .fill(Color.black.opacity(0.80))
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 4.0 * s, style: .continuous)
+                                                .stroke(Color.yellow.opacity(0.65), lineWidth: 0.8)
+                                        )
+                                )
+                                .padding(.bottom, showFunctionSubBar ? 68.0 * s : 14.0 * s)
+                                .allowsHitTesting(false)
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-                bagPanel(width: panelW, scale: s)
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
+            .overlay(
+                Group {
+                    if let alertMsg = classicAlertMessage {
+                        ArmyClassicAlertDialog(message: alertMsg, scale: s) {
+                            classicAlertMessage = nil
+                        }
+                    }
+                }
+            )
         }
         .ignoresSafeArea(.all)
     }
 
+    // MARK: - Left 4-Tab Panel
+
     @ViewBuilder
-    private func bagPanel(width: CGFloat, scale s: CGFloat) -> some View {
-        let slots = inventory.allEquippedSlots
-
+    private func leftPanel(width: CGFloat, scale s: CGFloat) -> some View {
         VStack(spacing: 0.0) {
-            ZStack {
-                Text("Hành trang")
-                    .font(.system(size: 10.6 * s, weight: .bold))
-                    .foregroundColor(Color.white)
-
-                HStack {
-                    Spacer()
-                    Button(action: { onClose() }) {
-                        Text("✕")
-                            .font(.system(size: 11.0 * s, weight: .semibold))
-                            .foregroundColor(Color.white.opacity(0.85))
-                            .padding(.horizontal, 8.0 * s)
-                            .padding(.vertical, 4.0 * s)
-                    }
-                    .buttonStyle(.plain)
-                }
+            if showZonePicker {
+                zonePickerHeader(scale: s)
+            } else {
+                fourTabHeader(scale: s)
             }
-            .frame(height: 35.0 * s)
-            .background(headerNavy)
 
-            HStack {
-                Spacer()
-                Text("Chọn một vật phẩm (\(inventory.bagEntries.count)/\(inventory.bagCapacity))")
-                    .font(.system(size: 9.0 * s, weight: .semibold))
-                    .foregroundColor(Color.white)
-                    .lineLimit(1)
-                Spacer()
-            }
-            .padding(.horizontal, 6.0 * s)
-            .frame(height: 22.0 * s)
-            .background(subBarCyan)
-
-            CombatBaloLoadoutStrip(inventory: inventory, scale: s) { msg in
-                showToast(msg)
-            }
+            subHeaderBar(scale: s)
 
             ScrollView(.vertical, showsIndicators: true) {
                 LazyVStack(spacing: 0.0) {
-                    ForEach(slots) { slot in
-                        let isExp = (expandedEquippedSlot == slot.id)
-                        if let item = slot.item {
-                            rowView(item: item, quantity: nil, meta: slot.socketMeta, isEquipped: true, isSelected: isExp, scale: s)
-                                .onTapGesture {
-                                    expandedBagSlotIndex = nil
-                                    expandedEquippedSlot = isExp ? nil : slot.id
-                                }
-                            if isExp {
-                                equippedDrawer(slot: slot, item: item, scale: s)
-                            }
-                        } else {
-                            emptyRow(scale: s)
-                        }
-                    }
-
-                    ForEach(0..<inventory.bagCapacity, id: \.self) { slotIdx in
-                        if let entry = inventory.bagEntry(at: slotIdx),
-                           let item = inventory.itemDef(forId: entry.itemId) {
-                            let isExp = (expandedBagSlotIndex == slotIdx)
-                            rowView(item: item, quantity: entry.quantity > 1 ? entry.quantity : nil, meta: entry.socketMeta, isEquipped: false, isSelected: isExp, scale: s)
-                                .onTapGesture {
-                                    expandedEquippedSlot = nil
-                                    expandedBagSlotIndex = isExp ? nil : slotIdx
-                                }
-                            if isExp {
-                                bagDrawer(entry: entry, item: item, scale: s)
-                            }
-                        } else {
-                            emptyRow(scale: s)
+                    if showZonePicker {
+                        zonePickerRows(scale: s)
+                    } else {
+                        switch activeTab {
+                        case .trangBi:
+                            trangBiRows(scale: s)
+                        case .baLo:
+                            baLoRows(scale: s)
+                        case .ruongDo:
+                            ruongDoRows(scale: s)
+                        case .chucNang:
+                            chucNangRows(scale: s)
                         }
                     }
                 }
@@ -416,14 +371,437 @@ struct StandaloneBagOverlayView: View {
         .frame(maxHeight: .infinity)
         .overlay(
             HStack {
-                Rectangle().fill(headerNavy).frame(width: 1.5)
                 Spacer()
+                Rectangle().fill(headerNavy).frame(width: 1.5)
             }
         )
     }
 
     @ViewBuilder
-    private func rowView(item: ShopItemDef, quantity: Int?, meta: ItemSocketMeta, isEquipped: Bool, isSelected: Bool, scale s: CGFloat) -> some View {
+    private func fourTabHeader(scale s: CGFloat) -> some View {
+        HStack(spacing: 3.5 * s) {
+            ForEach(LobbyLeftMenuTab.allCases) { tab in
+                let isSel = (activeTab == tab)
+                Button(action: {
+                    let impact = UIImpactFeedbackGenerator(style: .light)
+                    impact.impactOccurred()
+                    activeTab = tab
+                    expandedEquippedSlot = nil
+                    expandedBagSlotIndex = nil
+                    expandedBaloSlotId = nil
+                    expandedChestSlotIndex = nil
+                    selectedFunctionIndex = nil
+                    showZonePicker = false
+                    showFunctionSubBar = false
+                }) {
+                    ZStack {
+                        if let tabImg = Army3AssetStore.shared.uiImage(named: isSel ? "tabshop1.png" : "tabshop0.png") {
+                            Image(uiImage: tabImg)
+                                .resizable()
+                                .interpolation(.high)
+                                .opacity(isSel ? 1.0 : 0.78)
+                        } else {
+                            RoundedRectangle(cornerRadius: 4.5 * s, style: .continuous)
+                                .fill(isSel
+                                      ? Color(red: 1.0, green: 0.68, blue: 0.14)
+                                      : Color(red: 0.85, green: 0.67, blue: 0.25))
+                        }
+
+                        Text(tab.label)
+                            .font(.system(size: 8.6 * s, weight: .heavy))
+                            .foregroundColor(Color(red: 0.22, green: 0.08, blue: 0.01))
+                            .multilineTextAlignment(.center)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.75)
+                            .padding(.horizontal, 2.0 * s)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 29.5 * s)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 4.5 * s, style: .continuous)
+                            .stroke(isSel ? Color.white.opacity(0.85) : Color.black.opacity(0.35), lineWidth: isSel ? 1.1 : 0.7)
+                    )
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 4.5 * s)
+        .frame(height: 36.0 * s)
+        .background(headerNavy)
+    }
+
+    @ViewBuilder
+    private func zonePickerHeader(scale s: CGFloat) -> some View {
+        ZStack {
+            Text("Khu vực \(inventory.currentZone)")
+                .font(.system(size: 10.6 * s, weight: .bold))
+                .foregroundColor(Color.white)
+
+            HStack {
+                Button(action: {
+                    let impact = UIImpactFeedbackGenerator(style: .light)
+                    impact.impactOccurred()
+                    showZonePicker = false
+                }) {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 10.5 * s, weight: .bold))
+                        .foregroundColor(Color.white.opacity(0.9))
+                        .padding(.horizontal, 8.0 * s)
+                        .padding(.vertical, 5.0 * s)
+                }
+                .buttonStyle(.plain)
+                Spacer()
+            }
+        }
+        .frame(height: 36.0 * s)
+        .background(headerNavy)
+    }
+
+    @ViewBuilder
+    private func subHeaderBar(scale s: CGFloat) -> some View {
+        let subtitle: String = {
+            if showZonePicker { return "Chọn khu vực" }
+            switch activeTab {
+            case .trangBi: return "Hành trang (\(inventory.bagEntries.count)/\(inventory.bagCapacity))"
+            case .baLo: return "Ba lô chiến đấu (\(inventory.combatBaloSlots.count)/\(inventory.maxCombatBaloSlots))"
+            case .ruongDo: return "Rương Đồ (\(inventory.chestEntries.count)/\(PlayerInventoryStore.chestCapacity))"
+            case .chucNang: return "Khu vực \(inventory.currentZone)"
+            }
+        }()
+
+        ZStack {
+            Text(subtitle)
+                .font(.system(size: 8.8 * s, weight: .semibold))
+                .foregroundColor(Color.white)
+                .lineLimit(1)
+
+            if !inventory.hideLobbyIcons, let ageImg = Army3AssetStore.shared.uiImage(named: "12+.png") {
+                HStack {
+                    Image(uiImage: ageImg)
+                        .resizable()
+                        .interpolation(.high)
+                        .scaledToFit()
+                        .frame(width: 16.0 * s, height: 16.0 * s)
+                        .padding(.leading, 5.0 * s)
+                    Spacer()
+                }
+            }
+        }
+        .frame(height: 22.0 * s)
+        .background(subBarCyan)
+    }
+
+    // MARK: - Tab 1: Trang bị (7 ô trang bị + Hành trang)
+
+    @ViewBuilder
+    private func trangBiRows(scale s: CGFloat) -> some View {
+        let slots = inventory.allEquippedSlots
+
+        ForEach(slots) { slot in
+            let isExp = (expandedEquippedSlot == slot.id)
+            if let item = slot.item {
+                itemRowView(item: item, quantity: nil, meta: slot.socketMeta, isEquipped: true, isSelected: isExp, scale: s)
+                    .onTapGesture {
+                        let impact = UIImpactFeedbackGenerator(style: .light)
+                        impact.impactOccurred()
+                        expandedBagSlotIndex = nil
+                        expandedEquippedSlot = isExp ? nil : slot.id
+                    }
+                if isExp {
+                    equippedDrawer(slot: slot, item: item, scale: s)
+                }
+            } else {
+                emptyRow(scale: s)
+            }
+        }
+
+        ForEach(0..<inventory.bagCapacity, id: \.self) { slotIdx in
+            if let entry = inventory.bagEntry(at: slotIdx),
+               let item = inventory.itemDef(forId: entry.itemId) {
+                let isExp = (expandedBagSlotIndex == slotIdx)
+                itemRowView(item: item, quantity: entry.quantity > 1 ? entry.quantity : nil, meta: entry.socketMeta, isEquipped: false, isSelected: isExp, scale: s)
+                    .onTapGesture {
+                        let impact = UIImpactFeedbackGenerator(style: .light)
+                        impact.impactOccurred()
+                        expandedEquippedSlot = nil
+                        expandedBagSlotIndex = isExp ? nil : slotIdx
+                    }
+                if isExp {
+                    bagDrawer(entry: entry, item: item, scale: s)
+                }
+            } else {
+                emptyRow(scale: s)
+            }
+        }
+    }
+
+    // MARK: - Tab 2: Ba lô (Ngăn chiến đấu 1 ngăn = 1 vật phẩm, chuẩn video 00:06)
+
+    @ViewBuilder
+    private func baLoRows(scale s: CGFloat) -> some View {
+        let maxSlots = inventory.maxCombatBaloSlots
+        let displayRows = max(maxSlots, 10)
+
+        ForEach(0..<displayRows, id: \.self) { idx in
+            if idx < inventory.combatBaloSlots.count,
+               let item = inventory.itemDef(forId: inventory.combatBaloSlots[idx].itemId) {
+                let slot = inventory.combatBaloSlots[idx]
+                let isExp = (expandedBaloSlotId == slot.id)
+                itemRowView(item: item, quantity: nil, meta: .empty, isEquipped: false, isSelected: isExp, scale: s)
+                    .onTapGesture {
+                        let impact = UIImpactFeedbackGenerator(style: .light)
+                        impact.impactOccurred()
+                        expandedBaloSlotId = isExp ? nil : slot.id
+                    }
+                if isExp {
+                    baloSlotDrawer(slot: slot, item: item, scale: s)
+                }
+            } else if idx < maxSlots {
+                HStack(spacing: 5.5 * s) {
+                    Text("Ô balô trống (\(idx + 1)/\(maxSlots))")
+                        .font(.system(size: 8.4 * s, weight: .regular))
+                        .foregroundColor(nameTextBlue.opacity(0.42))
+                    Spacer()
+                }
+                .padding(.horizontal, 8.0 * s)
+                .frame(height: 26.5 * s)
+                .background(rowBg)
+                .overlay(VStack { Spacer(); Rectangle().fill(rowDivider).frame(height: 0.65) })
+            } else {
+                emptyRow(scale: s)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func baloSlotDrawer(slot: CombatBaloSlot, item: ShopItemDef, scale s: CGFloat) -> some View {
+        VStack(spacing: 4.0 * s) {
+            if !item.statSummaryLines.isEmpty {
+                VStack(alignment: .leading, spacing: 1.5 * s) {
+                    ForEach(item.statSummaryLines, id: \.self) { line in
+                        Text(line)
+                            .font(.system(size: 8.4 * s, weight: .medium))
+                            .foregroundColor(Color.white)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Rectangle().fill(Color.white.opacity(0.42)).frame(height: 0.7)
+            }
+
+            if !item.desc.isEmpty {
+                Text(item.desc)
+                    .font(.system(size: 8.2 * s, weight: .semibold))
+                    .foregroundColor(Color(red: 1.0, green: 0.90, blue: 0.26))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            ClassicDrawerGoldButton(title: "Lấy ra", width: 68.0 * s, height: 24.0 * s, scale: s) {
+                let msg = inventory.unpackFromCombatBalo(slotId: slot.id)
+                expandedBaloSlotId = nil
+                showToast(msg)
+            }
+        }
+        .padding(.horizontal, 7.0 * s)
+        .padding(.vertical, 6.0 * s)
+        .background(detailDrawerBg)
+    }
+
+    // MARK: - Tab 3: Rương Đồ (50 ô lưu trữ bền vững, chuẩn video 00:10)
+
+    @ViewBuilder
+    private func ruongDoRows(scale s: CGFloat) -> some View {
+        ForEach(0..<PlayerInventoryStore.chestCapacity, id: \.self) { idx in
+            if idx < inventory.chestEntries.count,
+               let item = inventory.itemDef(forId: inventory.chestEntries[idx].itemId) {
+                let entry = inventory.chestEntries[idx]
+                let isExp = (expandedChestSlotIndex == idx)
+                itemRowView(item: item, quantity: entry.quantity > 1 ? entry.quantity : nil, meta: entry.socketMeta, isEquipped: false, isSelected: isExp, scale: s)
+                    .onTapGesture {
+                        let impact = UIImpactFeedbackGenerator(style: .light)
+                        impact.impactOccurred()
+                        expandedChestSlotIndex = isExp ? nil : idx
+                    }
+                if isExp {
+                    chestDrawer(entry: entry, item: item, scale: s)
+                }
+            } else {
+                emptyRow(scale: s)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func chestDrawer(entry: BagItemEntry, item: ShopItemDef, scale s: CGFloat) -> some View {
+        let meetsLv = inventory.meetsLevelRequirement(for: item)
+        let gemNames = entry.socketedGemIds.compactMap { inventory.itemDef(forId: $0)?.name }
+        VStack(spacing: 4.0 * s) {
+            VStack(alignment: .leading, spacing: 1.5 * s) {
+                ForEach(item.statSummaryLines, id: \.self) { line in
+                    Text(line)
+                        .font(.system(size: 8.4 * s, weight: .medium))
+                        .foregroundColor(Color.white)
+                }
+                Text("Cấp độ yêu cầu: \(item.requiredLevel)")
+                    .font(.system(size: 8.3 * s, weight: meetsLv ? .regular : .bold))
+                    .foregroundColor(meetsLv ? Color.white : Color(red: 1.0, green: 0.22, blue: 0.20))
+                if entry.holes > 0 {
+                    Text("Lỗ khảm: \(entry.socketedGemIds.count)/\(entry.holes)")
+                        .font(.system(size: 8.1 * s, weight: .semibold))
+                        .foregroundColor(Color(red: 0.56, green: 0.95, blue: 1.0))
+                    if !gemNames.isEmpty {
+                        Text(gemNames.joined(separator: " · "))
+                            .font(.system(size: 7.8 * s, weight: .medium))
+                            .foregroundColor(Color(red: 1.0, green: 0.92, blue: 0.45))
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Rectangle().fill(Color.white.opacity(0.42)).frame(height: 0.7)
+
+            if !item.desc.isEmpty {
+                Text(item.desc)
+                    .font(.system(size: 8.2 * s, weight: .semibold))
+                    .foregroundColor(Color(red: 1.0, green: 0.90, blue: 0.26))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            HStack(spacing: 6.0 * s) {
+                Spacer(minLength: 0.0)
+                ClassicDrawerGoldButton(title: "Lấy ra", width: 62.0 * s, height: 24.0 * s, scale: s) {
+                    let msg = inventory.withdrawFromChest(entry: entry)
+                    expandedChestSlotIndex = nil
+                    showToast(msg)
+                }
+                ClassicDrawerGoldButton(title: "Bán", width: 54.0 * s, height: 24.0 * s, scale: s) {
+                    let msg = inventory.sellFromChest(entry: entry)
+                    if inventory.chestEntries.first(where: { $0.id == entry.id }) == nil {
+                        expandedChestSlotIndex = nil
+                    }
+                    showToast(msg)
+                }
+                Spacer(minLength: 0.0)
+            }
+        }
+        .padding(.horizontal, 7.0 * s)
+        .padding(.vertical, 6.0 * s)
+        .background(detailDrawerBg)
+    }
+
+    // MARK: - Tab 4: Chức Năng (8 dòng gốc chuẩn video 00:18..00:32)
+
+    @ViewBuilder
+    private func chucNangRows(scale s: CGFloat) -> some View {
+        let labels: [String] = [
+            "Tin nhắn",
+            "Thông tin",
+            inventory.hideLobbyIcons ? "Bật icon" : "Tắt icon",
+            inventory.showHatOverHair ? "Hiện tóc" : "Hiện nón",
+            "Đổi khu vực",
+            "Chức năng",
+            "Đăng xuất",
+            "Thoát"
+        ]
+
+        ForEach(0..<labels.count, id: \.self) { idx in
+            let isSel = (selectedFunctionIndex == idx) || (idx == 5 && showFunctionSubBar)
+            Button(action: {
+                let impact = UIImpactFeedbackGenerator(style: .light)
+                impact.impactOccurred()
+                selectedFunctionIndex = idx
+                handleFunctionTap(index: idx)
+            }) {
+                HStack {
+                    Spacer()
+                    Text(labels[idx])
+                        .font(.system(size: 9.6 * s, weight: .bold))
+                        .foregroundColor(isSel ? Color.white : nameTextBlue)
+                    Spacer()
+                }
+                .frame(height: 29.0 * s)
+                .background(isSel ? rowSelectedBg : rowBg)
+                .overlay(VStack { Spacer(); Rectangle().fill(rowDivider).frame(height: 0.7) })
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func handleFunctionTap(index: Int) {
+        if index != 5 {
+            showFunctionSubBar = false
+        }
+        switch index {
+        case 0:
+            showToast("Chưa có tin nhắn mới.")
+        case 1:
+            onOpenProfile()
+        case 2:
+            showToast(inventory.toggleHideLobbyIcons())
+        case 3:
+            showToast(inventory.toggleShowHatOverHair())
+        case 4:
+            showZonePicker = true
+        case 5:
+            showFunctionSubBar.toggle()
+        case 6, 7:
+            onExitToSelect()
+        default:
+            break
+        }
+    }
+
+    // MARK: - Đổi Khu Vực 0..9 (chuẩn video 00:28)
+
+    @ViewBuilder
+    private func zonePickerRows(scale s: CGFloat) -> some View {
+        ForEach(0..<10, id: \.self) { zIdx in
+            let isCurrent = (inventory.currentZone == zIdx)
+            let count = (zIdx < Self.sampleZoneCounts.count) ? (isCurrent ? max(1, Self.sampleZoneCounts[zIdx]) : Self.sampleZoneCounts[zIdx]) : 0
+            Button(action: {
+                let impact = UIImpactFeedbackGenerator(style: .light)
+                impact.impactOccurred()
+                let msg = inventory.setZone(zIdx)
+                showZonePicker = false
+                showToast(msg)
+            }) {
+                HStack(spacing: 10.0 * s) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 3.0 * s, style: .continuous)
+                            .fill(isCurrent
+                                  ? Color(red: 0.72, green: 0.16, blue: 0.12)
+                                  : Color(red: 0.24, green: 0.76, blue: 0.22))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 3.0 * s, style: .continuous)
+                                    .stroke(Color.black.opacity(0.45), lineWidth: 0.8)
+                            )
+                            .frame(width: 24.0 * s, height: 19.0 * s)
+
+                        Text("\(zIdx)")
+                            .font(.system(size: 9.0 * s, weight: .heavy))
+                            .foregroundColor(Color.white)
+                    }
+
+                    Text("\(count)/24")
+                        .font(.system(size: 9.4 * s, weight: .semibold))
+                        .foregroundColor(isCurrent ? Color.white : nameTextBlue)
+
+                    Spacer()
+                }
+                .padding(.horizontal, 8.0 * s)
+                .frame(height: 27.5 * s)
+                .background(isCurrent ? rowSelectedBg : rowBg)
+                .overlay(VStack { Spacer(); Rectangle().fill(rowDivider).frame(height: 0.7) })
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    // MARK: - Shared Row & Drawers
+
+    @ViewBuilder
+    private func itemRowView(item: ShopItemDef, quantity: Int?, meta: ItemSocketMeta, isEquipped: Bool, isSelected: Bool, scale s: CGFloat) -> some View {
         let isGun = (item.itype == 5 && !item.isFullBodySkin)
         let iconColW: CGFloat = (isGun ? 50.0 : 25.0) * s
         ZStack(alignment: .bottomTrailing) {
@@ -466,28 +844,29 @@ struct StandaloneBagOverlayView: View {
                     tri.closeSubpath()
                     context.fill(tri, with: .color(equipGreen))
                 }
-                .frame(width: 9.0 * s, height: 9.0 * s)
+                .frame(width: 9.5 * s, height: 9.5 * s)
             }
         }
-        .overlay(
-            VStack {
-                Spacer()
-                Rectangle().fill(isSelected ? Color.white.opacity(0.28) : rowDivider).frame(height: 0.65)
-            }
-        )
+        .overlay(VStack { Spacer(); Rectangle().fill(rowDivider).frame(height: 0.65) })
+        .contentShape(Rectangle())
     }
 
     @ViewBuilder
     private func equippedDrawer(slot: EquippedSlotDisplay, item: ShopItemDef, scale s: CGFloat) -> some View {
         let canUnequip = (slot.id == 0 || slot.id == 4 || slot.id == 6)
+        let meetsLv = inventory.meetsLevelRequirement(for: item)
         let gemNames = slot.socketMeta.gemIds.compactMap { inventory.itemDef(forId: $0)?.name }
         VStack(spacing: 4.0 * s) {
             VStack(alignment: .leading, spacing: 1.5 * s) {
                 ForEach(item.statSummaryLines, id: \.self) { line in
                     Text(line)
                         .font(.system(size: 8.4 * s, weight: .medium))
-                        .foregroundColor(Color(red: 0.90, green: 0.95, blue: 1.0))
+                        .foregroundColor(Color.white)
                 }
+                Text("Cấp độ yêu cầu: \(item.requiredLevel)")
+                    .font(.system(size: 8.3 * s, weight: meetsLv ? .regular : .bold))
+                    .foregroundColor(meetsLv ? Color.white : Color(red: 1.0, green: 0.22, blue: 0.20))
+                    .shadow(color: meetsLv ? Color.clear : Color.black.opacity(0.45), radius: 0.6, x: 0.0, y: 0.6)
                 if slot.socketMeta.holes > 0 {
                     Text("Lỗ khảm: \(slot.socketMeta.gemIds.count)/\(slot.socketMeta.holes)")
                         .font(.system(size: 8.1 * s, weight: .semibold))
@@ -502,6 +881,14 @@ struct StandaloneBagOverlayView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             Rectangle().fill(Color.white.opacity(0.42)).frame(height: 0.7)
+
+            if !item.desc.isEmpty {
+                Text(item.desc)
+                    .font(.system(size: 8.2 * s, weight: .semibold))
+                    .foregroundColor(Color(red: 1.0, green: 0.90, blue: 0.26))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
             if canUnequip {
                 ClassicDrawerGoldButton(title: "Tháo ra", width: 64.0 * s, height: 24.0 * s, scale: s) {
@@ -529,14 +916,19 @@ struct StandaloneBagOverlayView: View {
 
     @ViewBuilder
     private func bagDrawer(entry: BagItemEntry, item: ShopItemDef, scale s: CGFloat) -> some View {
+        let meetsLv = inventory.meetsLevelRequirement(for: item)
         let gemNames = entry.socketedGemIds.compactMap { inventory.itemDef(forId: $0)?.name }
         VStack(spacing: 4.0 * s) {
             VStack(alignment: .leading, spacing: 1.5 * s) {
                 ForEach(item.statSummaryLines, id: \.self) { line in
                     Text(line)
                         .font(.system(size: 8.4 * s, weight: .medium))
-                        .foregroundColor(Color(red: 0.90, green: 0.95, blue: 1.0))
+                        .foregroundColor(Color.white)
                 }
+                Text("Cấp độ yêu cầu: \(item.requiredLevel)")
+                    .font(.system(size: 8.3 * s, weight: meetsLv ? .regular : .bold))
+                    .foregroundColor(meetsLv ? Color.white : Color(red: 1.0, green: 0.22, blue: 0.20))
+                    .shadow(color: meetsLv ? Color.clear : Color.black.opacity(0.45), radius: 0.6, x: 0.0, y: 0.6)
                 if entry.holes > 0 {
                     Text("Lỗ khảm: \(entry.socketedGemIds.count)/\(entry.holes)")
                         .font(.system(size: 8.1 * s, weight: .semibold))
@@ -554,22 +946,30 @@ struct StandaloneBagOverlayView: View {
 
             if !item.desc.isEmpty {
                 Text(item.desc)
-                    .font(.system(size: 8.2 * s))
-                    .foregroundColor(Color.white)
+                    .font(.system(size: 8.2 * s, weight: .semibold))
+                    .foregroundColor(Color(red: 1.0, green: 0.90, blue: 0.26))
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            HStack(spacing: 6.0 * s) {
+            HStack(spacing: 5.0 * s) {
                 Spacer(minLength: 0.0)
                 if item.isSocketableEquipment {
-                    ClassicDrawerGoldButton(title: "Trang bị", width: 62.0 * s, height: 24.0 * s, scale: s) {
+                    ClassicDrawerGoldButton(title: "Trang bị", width: 58.0 * s, height: 24.0 * s, scale: s) {
+                        if !inventory.meetsLevelRequirement(for: item) {
+                            classicAlertMessage = "Cần đạt cấp \(item.requiredLevel) để trang bị \(item.name)."
+                            return
+                        }
                         let msg = inventory.equip(entry: entry)
                         expandedBagSlotIndex = nil
                         showToast(msg)
                     }
                 } else if item.isLobbyConsumable {
-                    ClassicDrawerGoldButton(title: "Sử dụng", width: 62.0 * s, height: 24.0 * s, scale: s) {
+                    ClassicDrawerGoldButton(title: "Sử dụng", width: 58.0 * s, height: 24.0 * s, scale: s) {
+                        if !inventory.meetsLevelRequirement(for: item) {
+                            classicAlertMessage = "Cần đạt cấp \(item.requiredLevel) để dùng \(item.name)."
+                            return
+                        }
                         let msg = inventory.useItem(entry: entry)
                         if inventory.bagEntries.first(where: { $0.id == entry.id }) == nil {
                             expandedBagSlotIndex = nil
@@ -577,7 +977,11 @@ struct StandaloneBagOverlayView: View {
                         showToast(msg)
                     }
                 } else if item.isPackableBattleItem {
-                    ClassicDrawerGoldButton(title: "Cất balô", width: 62.0 * s, height: 24.0 * s, scale: s) {
+                    ClassicDrawerGoldButton(title: "Cất balô", width: 58.0 * s, height: 24.0 * s, scale: s) {
+                        if !inventory.meetsLevelRequirement(for: item) {
+                            classicAlertMessage = "Cần đạt cấp \(item.requiredLevel) để dùng \(item.name)."
+                            return
+                        }
                         let msg = inventory.packIntoCombatBalo(entry: entry)
                         if inventory.bagEntries.first(where: { $0.id == entry.id }) == nil {
                             expandedBagSlotIndex = nil
@@ -585,7 +989,12 @@ struct StandaloneBagOverlayView: View {
                         showToast(msg)
                     }
                 }
-                ClassicDrawerGoldButton(title: "Bán", width: 54.0 * s, height: 24.0 * s, scale: s) {
+                ClassicDrawerGoldButton(title: "Cất rương", width: 58.0 * s, height: 24.0 * s, scale: s) {
+                    let msg = inventory.storeInChest(entry: entry)
+                    expandedBagSlotIndex = nil
+                    showToast(msg)
+                }
+                ClassicDrawerGoldButton(title: "Bán", width: 46.0 * s, height: 24.0 * s, scale: s) {
                     let msg = inventory.sell(entry: entry)
                     if inventory.bagEntries.first(where: { $0.id == entry.id }) == nil {
                         expandedBagSlotIndex = nil
@@ -595,7 +1004,7 @@ struct StandaloneBagOverlayView: View {
                 Spacer(minLength: 0.0)
             }
         }
-        .padding(.horizontal, 7.0 * s)
+        .padding(.horizontal, 6.0 * s)
         .padding(.vertical, 6.0 * s)
         .background(detailDrawerBg)
     }
@@ -642,7 +1051,7 @@ struct StandaloneBagOverlayView: View {
     }
 }
 
-// MARK: - 4. Bảng THÔNG TIN CÁ NHÂN Chuẩn $hsr::$cgo (Chỉ số Gốc / Tăng thêm + Chỉ số chiến đấu)
+// MARK: - 4. Bảng THÔNG TIN CÁ NHÂN 2 Cột Chuẩn 100% Video Gốc (00:16)
 
 struct CharacterProfileView: View {
     let playerName: String
@@ -650,15 +1059,27 @@ struct CharacterProfileView: View {
     let onOpenPotential: () -> Void
     let onClose: () -> Void
 
-    private let headerNavy = Color(red: 5.0 / 255.0, green: 51.0 / 255.0, blue: 86.0 / 255.0)
-    private let subBarCyan = Color(red: 6.0 / 255.0, green: 152.0 / 255.0, blue: 214.0 / 255.0)
-    private let panelBg = Color(red: 12.0 / 255.0, green: 36.0 / 255.0, blue: 62.0 / 255.0)
-    private let cardBg = Color(red: 20.0 / 255.0, green: 56.0 / 255.0, blue: 88.0 / 255.0)
-    private let lineBorder = Color(red: 86.0 / 255.0, green: 184.0 / 255.0, blue: 224.0 / 255.0).opacity(0.45)
+    private let outerBg = Color(red: 29.0 / 255.0, green: 71.0 / 255.0, blue: 103.0 / 255.0)
+    private let topBarBg = Color(red: 36.0 / 255.0, green: 84.0 / 255.0, blue: 120.0 / 255.0)
+    private let cardBg = Color(red: 43.0 / 255.0, green: 83.0 / 255.0, blue: 115.0 / 255.0)
+    private let cardHeaderBg = Color(red: 33.0 / 255.0, green: 69.0 / 255.0, blue: 99.0 / 255.0)
+    private let cardBorder = Color(red: 82.0 / 255.0, green: 148.0 / 255.0, blue: 192.0 / 255.0).opacity(0.60)
+    private let rowSeparator = Color.white.opacity(0.11)
+    private let labelCyan = Color(red: 192.0 / 255.0, green: 230.0 / 255.0, blue: 248.0 / 255.0)
+    private let valueGold = Color(red: 1.0, green: 0.85, blue: 0.24)
+    private let bonusAmber = Color(red: 0.98, green: 0.72, blue: 0.20)
 
     private var displayName: String {
         let trimmed = playerName.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? "Chiến Binh" : trimmed
+    }
+
+    private func formatPercent(_ val: Double) -> String {
+        let rounded = (val * 10.0).rounded() / 10.0
+        if abs(rounded - rounded.rounded()) < 0.05 {
+            return "\(Int(rounded.rounded()))%"
+        }
+        return String(format: "%.1f%%", rounded)
     }
 
     var body: some View {
@@ -666,300 +1087,368 @@ struct CharacterProfileView: View {
 
         GeometryReader { proxy in
             let s = min(max(proxy.size.height / 390.0, 0.78), 1.32)
-            let boxW = min(proxy.size.width * 0.84, 540.0 * s)
-            let boxH = min(proxy.size.height * 0.88, 336.0 * s)
+            let leadPad = max(proxy.safeAreaInsets.leading + 8.0, 18.0 * s)
+            let trailPad = max(proxy.safeAreaInsets.trailing + 8.0, 18.0 * s)
 
-            ZStack {
-                Color.black.opacity(0.45)
-                    .ignoresSafeArea(.all)
-                    .contentShape(Rectangle())
-                    .onTapGesture { onClose() }
+            VStack(spacing: 0.0) {
+                // 1. Thanh tiêu đề trên cùng: 12+ (trái) · THÔNG TIN CÁ NHÂN (giữa) · Nút X vàng (phải)
+                ZStack {
+                    Text("THÔNG TIN CÁ NHÂN")
+                        .font(.system(size: 13.5 * s, weight: .bold))
+                        .foregroundColor(Color(red: 0.84, green: 0.92, blue: 0.98))
 
-                VStack(spacing: 0.0) {
-                    // Header
-                    ZStack {
-                        HStack(spacing: 6.0 * s) {
-                            if let rankImg = Army3AssetStore.shared.spriteImage(forIconId: summary.rankIconId) {
-                                Image(uiImage: rankImg)
-                                    .resizable()
-                                    .interpolation(.high)
-                                    .scaledToFit()
-                                    .frame(width: 18.0 * s, height: 18.0 * s)
-                            }
-                            Text("THÔNG TIN CÁ NHÂN")
-                                .font(.system(size: 11.2 * s, weight: .bold))
-                                .foregroundColor(Color.white)
+                    HStack {
+                        if let ageImg = Army3AssetStore.shared.uiImage(named: "12+.png") {
+                            Image(uiImage: ageImg)
+                                .resizable()
+                                .interpolation(.high)
+                                .scaledToFit()
+                                .frame(width: 22.0 * s, height: 22.0 * s)
                         }
-
-                        HStack {
-                            Spacer()
-                            Button(action: { onClose() }) {
-                                Text("✕")
-                                    .font(.system(size: 11.5 * s, weight: .bold))
-                                    .foregroundColor(Color.white.opacity(0.88))
-                                    .padding(.horizontal, 10.0 * s)
-                                    .padding(.vertical, 5.0 * s)
-                            }
-                            .buttonStyle(.plain)
+                        Spacer()
+                        ClassicDrawerGoldButton(title: "X", width: 24.0 * s, height: 24.0 * s, scale: s) {
+                            onClose()
                         }
                     }
-                    .frame(height: 32.0 * s)
-                    .background(headerNavy)
-
-                    Rectangle().fill(subBarCyan).frame(height: 2.0)
-
-                    // Nội dung 2 cột
-                    HStack(alignment: .top, spacing: 8.0 * s) {
-                        // Cột trái: Nhân vật + Quân hàm + Điểm tiềm năng + Trang bị đang mặc
-                        VStack(spacing: 6.0 * s) {
-                            ZStack {
-                                RoundedRectangle(cornerRadius: 6.0 * s)
-                                    .fill(
-                                        RadialGradient(
-                                            colors: [ArmyUIPalette.tealCenter, ArmyUIPalette.tealEdge],
-                                            center: .center,
-                                            startRadius: 4.0 * s,
-                                            endRadius: 62.0 * s
-                                        )
-                                    )
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 6.0 * s)
-                                            .stroke(ArmyUIPalette.tealInnerRim.opacity(0.8), lineWidth: 1.2 * s)
-                                    )
-                                ArmyCharacterPreviewView(loadout: inventory.loadout)
-                                    .padding(4.0 * s)
-                            }
-                            .frame(width: 96.0 * s, height: 92.0 * s)
-
-                            Text(displayName)
-                                .font(.system(size: 10.6 * s, weight: .bold))
-                                .foregroundColor(Color.white)
-                                .lineLimit(1)
-
-                            Text("Quân hàm: \(summary.rankName)")
-                                .font(.system(size: 8.6 * s, weight: .semibold))
-                                .foregroundColor(Color(red: 0.56, green: 0.94, blue: 1.0))
-
-                            HStack(spacing: 4.0 * s) {
-                                Text("Tiềm năng: \(inventory.potentialPoints)")
-                                    .font(.system(size: 8.4 * s, weight: .semibold))
-                                    .foregroundColor(Color(red: 1.0, green: 0.88, blue: 0.30))
-                                if inventory.potentialPoints > 0 {
-                                    ClassicDrawerGoldButton(title: "Cộng", width: 42.0 * s, height: 19.0 * s, scale: s) {
-                                        onOpenPotential()
-                                    }
-                                }
-                            }
-
-                            // Lưới nhỏ 7 món trang bị đang mặc & số lỗ (kể cả Găng vô cực ô 7)
-                            VStack(spacing: 2.2 * s) {
-                                ForEach(inventory.allEquippedSlots) { slot in
-                                    HStack(spacing: 4.0 * s) {
-                                        Text(slot.id == 6 ? "Ô 7" : slot.label)
-                                            .font(.system(size: 7.4 * s, weight: .semibold))
-                                            .foregroundColor(slot.id == 6 && slot.item != nil ? Color(red: 1.0, green: 0.86, blue: 0.28) : Color.white.opacity(0.68))
-                                            .frame(width: 26.0 * s, alignment: .leading)
-                                        Text(slot.item?.name ?? "Trống")
-                                            .font(.system(size: 7.8 * s, weight: .medium))
-                                            .foregroundColor(slot.item != nil ? Color.white : Color.white.opacity(0.45))
-                                            .lineLimit(1)
-                                        Spacer(minLength: 2.0 * s)
-                                        if slot.socketMeta.holes > 0 {
-                                            SocketPipsRow(meta: slot.socketMeta, scale: s * 0.86)
-                                        }
-                                    }
-                                }
-                            }
-                            .padding(5.5 * s)
-                            .background(RoundedRectangle(cornerRadius: 5.0 * s).fill(cardBg))
-                            .overlay(RoundedRectangle(cornerRadius: 5.0 * s).stroke(lineBorder, lineWidth: 0.8))
-                        }
-                        .frame(width: boxW * 0.37)
-
-                        // Cột phải: Bảng Chỉ số (Gốc / Tăng thêm) + Chỉ số chiến đấu thực tế ($hsr::$cgo)
-                        ScrollView(.vertical, showsIndicators: true) {
-                            VStack(alignment: .leading, spacing: 7.0 * s) {
-                                // Khối 1: Bảng 6 chỉ số
-                                VStack(spacing: 0.0) {
-                                    HStack {
-                                        Text("Chỉ số")
-                                            .frame(maxWidth: .infinity, alignment: .leading)
-                                        Text("Gốc")
-                                            .frame(width: 48.0 * s, alignment: .trailing)
-                                        Text("Tăng thêm")
-                                            .frame(width: 78.0 * s, alignment: .trailing)
-                                    }
-                                    .font(.system(size: 8.6 * s, weight: .bold))
-                                    .foregroundColor(Color(red: 0.62, green: 0.94, blue: 1.0))
-                                    .padding(.horizontal, 7.0 * s)
-                                    .padding(.vertical, 4.5 * s)
-                                    .background(headerNavy)
-
-                                    ForEach(summary.rows) { row in
-                                        HStack(spacing: 4.0 * s) {
-                                            if let iconImg = Army3AssetStore.shared.uiImage(named: row.iconFilename) {
-                                                Image(uiImage: iconImg)
-                                                    .resizable()
-                                                    .interpolation(.high)
-                                                    .scaledToFit()
-                                                    .frame(width: 14.0 * s, height: 14.0 * s)
-                                            }
-                                            Text(row.name)
-                                                .font(.system(size: 8.8 * s, weight: .medium))
-                                                .foregroundColor(Color.white)
-                                            Spacer(minLength: 2.0 * s)
-                                            Text("\(row.baseValue)")
-                                                .font(.system(size: 8.8 * s, weight: .semibold))
-                                                .foregroundColor(Color.white.opacity(0.90))
-                                                .frame(width: 46.0 * s, alignment: .trailing)
-                                            Text(formatBonus(flat: row.bonusFlat, pct: row.bonusPct))
-                                                .font(.system(size: 8.6 * s, weight: .bold))
-                                                .foregroundColor((row.bonusFlat > 0 || row.bonusPct > 0)
-                                                                 ? Color(red: 0.42, green: 0.96, blue: 0.56)
-                                                                 : Color.white.opacity(0.45))
-                                                .frame(width: 78.0 * s, alignment: .trailing)
-                                        }
-                                        .padding(.horizontal, 7.0 * s)
-                                        .padding(.vertical, 3.6 * s)
-                                        .overlay(
-                                            VStack {
-                                                Spacer()
-                                                Rectangle().fill(Color.white.opacity(0.10)).frame(height: 0.6)
-                                            }
-                                        )
-                                    }
-                                }
-                                .background(cardBg)
-                                .clipShape(RoundedRectangle(cornerRadius: 5.0 * s))
-                                .overlay(RoundedRectangle(cornerRadius: 5.0 * s).stroke(lineBorder, lineWidth: 0.8))
-
-                                // Khối 2: Chỉ số chiến đấu thực tế ($hsr::$cgo)
-                                VStack(alignment: .leading, spacing: 3.5 * s) {
-                                    Text("Chỉ số chiến đấu")
-                                        .font(.system(size: 8.8 * s, weight: .bold))
-                                        .foregroundColor(Color(red: 1.0, green: 0.88, blue: 0.34))
-
-                                    combatLine("Máu", value: "\(summary.maxHP)", valueColor: Color(red: 0.44, green: 0.96, blue: 0.56), scale: s)
-                                    combatLine("Sát thương", value: "\(summary.damage) (Số đạn: \(summary.bullets))", valueColor: Color(red: 1.0, green: 0.66, blue: 0.40), scale: s)
-                                    combatLine(
-                                        "Giảm sát thương nhận",
-                                        value: String(format: "%.1f%%", summary.defReductionPct) + (summary.defOverflow > 0 ? " (50% max, thừa \(summary.defOverflow))" : ""),
-                                        valueColor: Color(red: 0.56, green: 0.92, blue: 1.0),
-                                        scale: s
-                                    )
-                                    combatLine(
-                                        "Tỉ lệ may mắn",
-                                        value: String(format: "%.1f%%", summary.luckPct) + (summary.luckOverflow > 0 ? " (75% max, thừa \(summary.luckOverflow))" : ""),
-                                        valueColor: Color(red: 1.0, green: 0.90, blue: 0.38),
-                                        scale: s
-                                    )
-                                    combatLine(
-                                        "Nạp đạn",
-                                        value: "\(summary.reloadTime)" + (summary.reloadReducePct > 0 ? " (-\(summary.reloadReducePct)%)" : ""),
-                                        valueColor: Color.white,
-                                        scale: s
-                                    )
-                                    combatLine("Di chuyển", value: "\(summary.movePx) px", valueColor: Color.white, scale: s)
-
-                                    if summary.piercePct > 0 || summary.lifestealPct > 0 || summary.regenPct > 0 {
-                                        Rectangle().fill(Color.white.opacity(0.18)).frame(height: 0.7).padding(.vertical, 1.5 * s)
-                                        if summary.piercePct > 0 {
-                                            combatLine("Xuyên giáp (Đá Phá Quân)", value: "+\(summary.piercePct)%", valueColor: Color(red: 0.46, green: 0.96, blue: 1.0), scale: s)
-                                        }
-                                        if summary.lifestealPct > 0 {
-                                            combatLine("Hút máu (Đá Huyết Nguyệt)", value: "+\(summary.lifestealPct)%", valueColor: Color(red: 1.0, green: 0.45, blue: 0.55), scale: s)
-                                        }
-                                        if summary.regenPct > 0 {
-                                            combatLine("Hồi sát thương (Đá Phượng Hoàng)", value: "+\(summary.regenPct)%", valueColor: Color(red: 0.50, green: 0.98, blue: 0.62), scale: s)
-                                        }
-                                    }
-
-                                    if summary.gauntletEquipped {
-                                        Rectangle().fill(Color.white.opacity(0.18)).frame(height: 0.7).padding(.vertical, 1.5 * s)
-                                        HStack(spacing: 5.0 * s) {
-                                            AuthenticScaledItemIcon(iconId: 9940, isGun: false, scale: s * 0.75, gauntletMask: summary.gauntletBitmask)
-                                            Text("Găng vô cực (\(summary.gauntletStoneCount)/6 đá)")
-                                                .font(.system(size: 8.5 * s, weight: .bold))
-                                                .foregroundColor(Color(red: 1.0, green: 0.86, blue: 0.30))
-                                        }
-                                        combatLine(
-                                            "Mốc 2 đá: -10% chỉ số đối thủ",
-                                            value: summary.gauntletStoneCount >= 2 ? "ĐÃ MỞ" : "Chưa mở",
-                                            valueColor: summary.gauntletStoneCount >= 2 ? Color(red: 0.44, green: 0.96, blue: 0.56) : Color.white.opacity(0.42),
-                                            scale: s
-                                        )
-                                        combatLine(
-                                            "Mốc 4 đá: +50 POW, tái dùng 1 item",
-                                            value: summary.gauntletStoneCount >= 4 ? "ĐÃ MỞ" : "Chưa mở",
-                                            valueColor: summary.gauntletStoneCount >= 4 ? Color(red: 0.44, green: 0.96, blue: 0.56) : Color.white.opacity(0.42),
-                                            scale: s
-                                        )
-                                        combatLine(
-                                            "Mốc 6 đá: Búng tay kết liễu <15% HP",
-                                            value: summary.gauntletStoneCount >= 6 ? "ĐÃ MỞ" : "Chưa mở",
-                                            valueColor: summary.gauntletStoneCount >= 6 ? Color(red: 1.0, green: 0.84, blue: 0.24) : Color.white.opacity(0.42),
-                                            scale: s
-                                        )
-                                    }
-
-                                    Rectangle().fill(Color.white.opacity(0.18)).frame(height: 0.7).padding(.vertical, 1.5 * s)
-                                    combatLine(
-                                        "Balo chiến đấu",
-                                        value: "\(inventory.combatBaloSlots.count)/\(inventory.maxCombatBaloSlots) ngăn đã lắp",
-                                        valueColor: Color(red: 0.56, green: 0.94, blue: 1.0),
-                                        scale: s
-                                    )
-                                    if let expRem = inventory.remainingExpBoostText() {
-                                        combatLine(
-                                            "Buff x2 kinh nghiệm",
-                                            value: "Còn \(expRem)",
-                                            valueColor: Color(red: 1.0, green: 0.90, blue: 0.28),
-                                            scale: s
-                                        )
-                                    }
-                                }
-                                .padding(7.5 * s)
-                                .background(RoundedRectangle(cornerRadius: 5.0 * s).fill(cardBg))
-                                .overlay(RoundedRectangle(cornerRadius: 5.0 * s).stroke(lineBorder, lineWidth: 0.8))
-                            }
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
-                    .padding(8.0 * s)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(panelBg)
+                    .padding(.leading, leadPad)
+                    .padding(.trailing, trailPad)
                 }
-                .frame(width: boxW, height: boxH)
-                .clipShape(RoundedRectangle(cornerRadius: 7.0 * s, style: .continuous))
+                .frame(height: 36.0 * s)
+                .background(topBarBg)
                 .overlay(
-                    RoundedRectangle(cornerRadius: 7.0 * s, style: .continuous)
-                        .stroke(Color(red: 90.0 / 255.0, green: 210.0 / 255.0, blue: 245.0 / 255.0).opacity(0.82), lineWidth: 1.5)
+                    VStack {
+                        Spacer()
+                        Rectangle().fill(Color.white.opacity(0.18)).frame(height: 1.0)
+                    }
                 )
-                .shadow(color: Color.black.opacity(0.55), radius: 10.0 * s, x: 0.0, y: 4.0 * s)
+
+                // 2. Nội dung 2 cột bằng nhau chuẩn video gốc (00:16)
+                ScrollView(.vertical, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: 10.0 * s) {
+                        leftOverviewCard(summary: summary, scale: s)
+                        rightStatsCard(summary: summary, scale: s)
+                    }
+                    .padding(.leading, leadPad)
+                    .padding(.trailing, trailPad)
+                    .padding(.vertical, 10.0 * s)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(outerBg)
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
+            .background(outerBg)
         }
         .ignoresSafeArea(.all)
     }
 
-    private func formatBonus(flat: Int, pct: Int) -> String {
-        if flat == 0 && pct == 0 { return "+0" }
-        if flat > 0 && pct > 0 { return "+\(flat) (+\(pct)%)" }
-        if flat > 0 { return "+\(flat)" }
-        return "+\(pct)%"
+    // MARK: - Cột Trái (Tên · Quân hàm · Lv/EXP · 7 dòng chỉ số chiến đấu)
+
+    @ViewBuilder
+    private func leftOverviewCard(summary: CharacterCombatSummary, scale s: CGFloat) -> some View {
+        VStack(spacing: 0.0) {
+            // Tên nhân vật màu vàng & Quân hàm màu trắng căn giữa
+            VStack(spacing: 2.0 * s) {
+                Text(displayName)
+                    .font(.system(size: 11.4 * s, weight: .bold))
+                    .foregroundColor(valueGold)
+                    .lineLimit(1)
+                Text(summary.rankName)
+                    .font(.system(size: 9.6 * s, weight: .semibold))
+                    .foregroundColor(Color.white.opacity(0.92))
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 6.5 * s)
+            .background(cardHeaderBg)
+            .overlay(VStack { Spacer(); Rectangle().fill(rowSeparator).frame(height: 0.8) })
+
+            // Thanh Lv & tiến độ EXP màu xanh dương
+            VStack(alignment: .leading, spacing: 3.5 * s) {
+                Text("Lv: \(inventory.playerLevel) (0%)")
+                    .font(.system(size: 9.2 * s, weight: .bold))
+                    .foregroundColor(Color.white)
+
+                GeometryReader { barGeo in
+                    ZStack(alignment: .leading) {
+                        Capsule()
+                            .fill(Color(red: 18.0 / 255.0, green: 36.0 / 255.0, blue: 56.0 / 255.0))
+                            .overlay(
+                                Capsule().stroke(Color.white.opacity(0.22), lineWidth: 0.7)
+                            )
+                        Capsule()
+                            .fill(
+                                LinearGradient(
+                                    colors: [Color(red: 0.25, green: 0.78, blue: 1.0), Color(red: 0.08, green: 0.54, blue: 0.90)],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                            .frame(width: max(4.0 * s, barGeo.size.width * 0.04))
+                    }
+                }
+                .frame(height: 7.0 * s)
+            }
+            .padding(.horizontal, 10.0 * s)
+            .padding(.vertical, 6.0 * s)
+            .overlay(VStack { Spacer(); Rectangle().fill(rowSeparator).frame(height: 0.8) })
+
+            // Dòng 1: Sức mạnh + KDA
+            HStack(spacing: 5.0 * s) {
+                profileRowGlyph(imageName: nil, systemName: "bolt.circle.fill", tint: Color(red: 0.44, green: 0.88, blue: 1.0), scale: s)
+                Text("Sức mạnh")
+                    .font(.system(size: 9.2 * s, weight: .medium))
+                    .foregroundColor(labelCyan)
+                Spacer(minLength: 4.0 * s)
+                Text("\(summary.powerScore)")
+                    .font(.system(size: 9.6 * s, weight: .bold))
+                    .foregroundColor(valueGold)
+                Image(systemName: "shield.lefthalf.filled")
+                    .font(.system(size: 9.0 * s, weight: .bold))
+                    .foregroundColor(Color(red: 0.96, green: 0.74, blue: 0.26))
+                Text("KDA")
+                    .font(.system(size: 8.6 * s, weight: .semibold))
+                    .foregroundColor(Color.white.opacity(0.84))
+                Text("0")
+                    .font(.system(size: 9.4 * s, weight: .bold))
+                    .foregroundColor(valueGold)
+            }
+            .padding(.horizontal, 10.0 * s)
+            .frame(height: 25.0 * s)
+            .overlay(VStack { Spacer(); Rectangle().fill(rowSeparator).frame(height: 0.7) })
+
+            // Dòng 2..7 chuẩn thứ tự video 00:16
+            leftStatRow(
+                imageName: "stat_0.png",
+                systemName: "heart.fill",
+                tint: Color(red: 1.0, green: 0.35, blue: 0.38),
+                label: "Máu",
+                value: PlayerInventoryStore.formatCurrency(summary.maxHP),
+                scale: s
+            )
+            leftStatRow(
+                imageName: "stat_2.png",
+                systemName: "scope",
+                tint: Color(red: 1.0, green: 0.52, blue: 0.28),
+                label: "Sát thương",
+                value: summary.bullets > 1 ? "\(summary.damage) (×\(summary.bullets))" : "\(summary.damage)",
+                scale: s
+            )
+            leftStatRow(
+                imageName: "stat_1.png",
+                systemName: "shield.fill",
+                tint: Color(red: 0.35, green: 0.80, blue: 1.0),
+                label: "Giảm sát thương",
+                value: formatPercent(summary.defReductionPct),
+                scale: s
+            )
+            leftStatRow(
+                imageName: "stat_5.png",
+                systemName: "hare.fill",
+                tint: Color(red: 0.48, green: 0.92, blue: 0.62),
+                label: "Nạp đạn / Di chuyển",
+                value: "\(summary.reloadTime) / \(summary.movePx)",
+                scale: s
+            )
+            leftStatRow(
+                imageName: "stat_3.png",
+                systemName: "sparkles",
+                tint: valueGold,
+                label: "Tỉ lệ may mắn",
+                value: formatPercent(summary.luckPct),
+                scale: s
+            )
+            leftStatRow(
+                imageName: nil,
+                systemName: "trophy.fill",
+                tint: Color(red: 1.0, green: 0.82, blue: 0.24),
+                label: "Tổng trận / Thắng",
+                value: "0 / 0",
+                scale: s,
+                showDivider: (inventory.potentialPoints > 0 || summary.gauntletEquipped || summary.piercePct > 0 || summary.lifestealPct > 0 || summary.regenPct > 0)
+            )
+
+            // Dòng phụ gọn gàng nếu còn Điểm tiềm năng hoặc đang đeo Găng vô cực / Đá thiên hà
+            if inventory.potentialPoints > 0 {
+                HStack(spacing: 6.0 * s) {
+                    Text("Điểm tiềm năng: \(inventory.potentialPoints)")
+                        .font(.system(size: 8.6 * s, weight: .semibold))
+                        .foregroundColor(valueGold)
+                    Spacer()
+                    ClassicDrawerGoldButton(title: "Cộng", width: 44.0 * s, height: 19.0 * s, scale: s) {
+                        onOpenPotential()
+                    }
+                }
+                .padding(.horizontal, 10.0 * s)
+                .frame(height: 25.0 * s)
+                .overlay(VStack { Spacer(); Rectangle().fill(rowSeparator).frame(height: 0.7) })
+            }
+
+            if summary.gauntletEquipped {
+                HStack(spacing: 5.0 * s) {
+                    AuthenticScaledItemIcon(iconId: 9940, isGun: false, scale: s * 0.72, gauntletMask: summary.gauntletBitmask)
+                    Text("Găng vô cực (\(summary.gauntletStoneCount)/6)")
+                        .font(.system(size: 8.4 * s, weight: .bold))
+                        .foregroundColor(valueGold)
+                    Spacer()
+                    Text("\(summary.gauntletStoneCount >= 2 ? "2✓" : "2○") \(summary.gauntletStoneCount >= 4 ? "4✓" : "4○") \(summary.gauntletStoneCount >= 6 ? "6✓" : "6○")")
+                        .font(.system(size: 8.2 * s, weight: .bold))
+                        .foregroundColor(summary.gauntletStoneCount >= 2 ? Color(red: 0.45, green: 0.96, blue: 0.56) : Color.white.opacity(0.45))
+                }
+                .padding(.horizontal, 10.0 * s)
+                .frame(height: 24.0 * s)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .background(cardBg)
+        .clipShape(RoundedRectangle(cornerRadius: 6.0 * s, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 6.0 * s, style: .continuous)
+                .stroke(cardBorder, lineWidth: 1.0)
+        )
+    }
+
+    // MARK: - Cột Phải (Bảng Chỉ số: Gốc · Tăng thêm + Exp cộng thêm trận)
+
+    @ViewBuilder
+    private func rightStatsCard(summary: CharacterCombatSummary, scale s: CGFloat) -> some View {
+        VStack(spacing: 0.0) {
+            Text("Chỉ số")
+                .font(.system(size: 10.8 * s, weight: .bold))
+                .foregroundColor(Color.white)
+                .frame(maxWidth: .infinity)
+                .frame(height: 28.0 * s)
+                .background(cardHeaderBg)
+                .overlay(VStack { Spacer(); Rectangle().fill(rowSeparator).frame(height: 0.8) })
+
+            HStack(spacing: 4.0 * s) {
+                Spacer()
+                Text("Gốc")
+                    .font(.system(size: 8.8 * s, weight: .semibold))
+                    .foregroundColor(Color.white.opacity(0.84))
+                    .frame(width: 56.0 * s, alignment: .trailing)
+                Text("Tăng thêm")
+                    .font(.system(size: 8.8 * s, weight: .semibold))
+                    .foregroundColor(Color.white.opacity(0.84))
+                    .frame(width: 68.0 * s, alignment: .trailing)
+            }
+            .padding(.horizontal, 10.0 * s)
+            .frame(height: 23.0 * s)
+            .background(cardHeaderBg.opacity(0.55))
+            .overlay(VStack { Spacer(); Rectangle().fill(rowSeparator).frame(height: 0.8) })
+
+            ForEach(summary.rows) { row in
+                let rawSum = row.baseValue + row.bonusFlat
+                HStack(spacing: 5.0 * s) {
+                    profileRowGlyph(imageName: row.iconFilename, systemName: "circle.fill", tint: labelCyan, scale: s)
+                    Text(row.name)
+                        .font(.system(size: 9.2 * s, weight: .medium))
+                        .foregroundColor(labelCyan)
+                        .lineLimit(1)
+                    Spacer(minLength: 4.0 * s)
+                    Text("\(rawSum)")
+                        .font(.system(size: 9.4 * s, weight: .bold))
+                        .foregroundColor(Color.white)
+                        .frame(width: 56.0 * s, alignment: .trailing)
+                    Text("+\(row.bonusPct)%")
+                        .font(.system(size: 9.4 * s, weight: .bold))
+                        .foregroundColor(row.bonusPct > 0 ? bonusAmber : Color.white.opacity(0.68))
+                        .frame(width: 68.0 * s, alignment: .trailing)
+                }
+                .padding(.horizontal, 10.0 * s)
+                .frame(height: 26.5 * s)
+                .overlay(VStack { Spacer(); Rectangle().fill(rowSeparator).frame(height: 0.7) })
+            }
+
+            // Dòng 7: Exp cộng thêm (trận) dùng exp.png chuẩn video 00:16
+            HStack(spacing: 5.0 * s) {
+                profileRowGlyph(imageName: "exp.png", systemName: "star.fill", tint: valueGold, scale: s)
+                Text("Exp cộng thêm (trận)")
+                    .font(.system(size: 9.0 * s, weight: .medium))
+                    .foregroundColor(labelCyan)
+                    .lineLimit(1)
+                Spacer(minLength: 4.0 * s)
+                Text(summary.expBonusPct > 0 ? "+\(summary.expBonusPct)%" : "0%")
+                    .font(.system(size: 9.4 * s, weight: .bold))
+                    .foregroundColor(summary.expBonusPct > 0 ? valueGold : Color.white.opacity(0.75))
+                    .frame(width: 68.0 * s, alignment: .trailing)
+            }
+            .padding(.horizontal, 10.0 * s)
+            .frame(height: 26.5 * s)
+
+            if summary.piercePct > 0 || summary.lifestealPct > 0 || summary.regenPct > 0 {
+                let extras: [String] = [
+                    summary.piercePct > 0 ? "Xuyên giáp +\(summary.piercePct)%" : nil,
+                    summary.lifestealPct > 0 ? "Hút máu +\(summary.lifestealPct)%" : nil,
+                    summary.regenPct > 0 ? "Hồi ST +\(summary.regenPct)%" : nil
+                ].compactMap { $0 }
+
+                HStack {
+                    Text(extras.joined(separator: " · "))
+                        .font(.system(size: 8.1 * s, weight: .semibold))
+                        .foregroundColor(Color(red: 0.48, green: 0.96, blue: 1.0))
+                        .lineLimit(1)
+                    Spacer()
+                }
+                .padding(.horizontal, 10.0 * s)
+                .frame(height: 22.0 * s)
+                .overlay(VStack { Rectangle().fill(rowSeparator).frame(height: 0.7); Spacer() })
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .background(cardBg)
+        .clipShape(RoundedRectangle(cornerRadius: 6.0 * s, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 6.0 * s, style: .continuous)
+                .stroke(cardBorder, lineWidth: 1.0)
+        )
     }
 
     @ViewBuilder
-    private func combatLine(_ label: String, value: String, valueColor: Color, scale s: CGFloat) -> some View {
-        HStack {
+    private func leftStatRow(
+        imageName: String?,
+        systemName: String,
+        tint: Color,
+        label: String,
+        value: String,
+        scale s: CGFloat,
+        showDivider: Bool = true
+    ) -> some View {
+        HStack(spacing: 5.0 * s) {
+            profileRowGlyph(imageName: imageName, systemName: systemName, tint: tint, scale: s)
             Text(label)
-                .font(.system(size: 8.5 * s, weight: .medium))
-                .foregroundColor(Color.white.opacity(0.85))
+                .font(.system(size: 9.2 * s, weight: .medium))
+                .foregroundColor(labelCyan)
+                .lineLimit(1)
             Spacer(minLength: 4.0 * s)
             Text(value)
-                .font(.system(size: 8.6 * s, weight: .bold))
-                .foregroundColor(valueColor)
+                .font(.system(size: 9.6 * s, weight: .bold))
+                .foregroundColor(valueGold)
                 .lineLimit(1)
+        }
+        .padding(.horizontal, 10.0 * s)
+        .frame(height: 25.0 * s)
+        .overlay(
+            Group {
+                if showDivider {
+                    VStack { Spacer(); Rectangle().fill(rowSeparator).frame(height: 0.7) }
+                }
+            }
+        )
+    }
+
+    @ViewBuilder
+    private func profileRowGlyph(imageName: String?, systemName: String, tint: Color, scale s: CGFloat) -> some View {
+        if let name = imageName, let img = Army3AssetStore.shared.uiImage(named: name) {
+            Image(uiImage: img)
+                .resizable()
+                .interpolation(.high)
+                .scaledToFit()
+                .frame(width: 13.5 * s, height: 13.5 * s)
+        } else {
+            Image(systemName: systemName)
+                .font(.system(size: 11.0 * s, weight: .bold))
+                .foregroundColor(tint)
+                .frame(width: 13.5 * s, height: 13.5 * s)
         }
     }
 }

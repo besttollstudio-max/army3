@@ -240,7 +240,8 @@ enum ArmyNPCRenderer {
         x4Scale: CGFloat,
         worldScale: CGFloat,
         elapsedTime: Double,
-        isTargeted: Bool = false
+        isTargeted: Bool = false,
+        showLabel: Bool = true
     ) {
         let store = Army3AssetStore.shared
         let filename = "\(npc.sprite).png"
@@ -283,17 +284,18 @@ enum ArmyNPCRenderer {
             }
         }
 
-        // Tên NPC chuẩn màu vàng kem (sáng vàng rực khi đang trỏ vào)
-        let labelY = floorY - totalH - 9.0 * worldScale
-        drawOutlinedLabel(
-            in: &context,
-            text: npc.name,
-            at: CGPoint(x: footX, y: labelY),
-            fontSize: (isTargeted ? 10.8 : 10.2) * worldScale,
-            color: isTargeted ? Color(red: 1.0, green: 0.92, blue: 0.25) : Color(red: 1.0, green: 0.94, blue: 0.66)
-        )
-        if isTargeted {
-            drawTargetArrow(in: &context, centerX: footX, topY: labelY - 9.0 * worldScale, worldScale: worldScale, elapsedTime: elapsedTime)
+        if showLabel {
+            let labelY = floorY - totalH - 9.0 * worldScale
+            drawOutlinedLabel(
+                in: &context,
+                text: npc.name,
+                at: CGPoint(x: footX, y: labelY),
+                fontSize: (isTargeted ? 10.8 : 10.2) * worldScale,
+                color: isTargeted ? Color(red: 1.0, green: 0.92, blue: 0.25) : Color(red: 1.0, green: 0.94, blue: 0.66)
+            )
+            if isTargeted {
+                drawTargetArrow(in: &context, centerX: footX, topY: labelY - 9.0 * worldScale, worldScale: worldScale, elapsedTime: elapsedTime)
+            }
         }
     }
 
@@ -307,7 +309,8 @@ enum ArmyNPCRenderer {
         worldScale: CGFloat,
         elapsedTime: Double,
         isPlayerNear: Bool,
-        isTargeted: Bool = false
+        isTargeted: Bool = false,
+        showLabel: Bool = true
     ) {
         let store = Army3AssetStore.shared
         let localIdx = Int(elapsedTime * 7.5) % 4
@@ -320,16 +323,18 @@ enum ArmyNPCRenderer {
         let rect = CGRect(x: footX - gw * 0.5, y: floorY - gh, width: gw, height: gh)
         context.draw(context.resolve(Image(uiImage: img)), in: rect)
 
-        let gLabelY = floorY - gh - 10.0 * worldScale
-        drawOutlinedLabel(
-            in: &context,
-            text: npc.name,
-            at: CGPoint(x: footX, y: gLabelY),
-            fontSize: 10.6 * worldScale,
-            color: Color(red: 0.56, green: 0.94, blue: 1.0)
-        )
-        if isTargeted {
-            drawTargetArrow(in: &context, centerX: footX, topY: gLabelY - 9.0 * worldScale, worldScale: worldScale, elapsedTime: elapsedTime)
+        if showLabel {
+            let gLabelY = floorY - gh - 10.0 * worldScale
+            drawOutlinedLabel(
+                in: &context,
+                text: npc.name,
+                at: CGPoint(x: footX, y: gLabelY),
+                fontSize: 10.6 * worldScale,
+                color: Color(red: 0.56, green: 0.94, blue: 1.0)
+            )
+            if isTargeted {
+                drawTargetArrow(in: &context, centerX: footX, topY: gLabelY - 9.0 * worldScale, worldScale: worldScale, elapsedTime: elapsedTime)
+            }
         }
     }
 

@@ -12,9 +12,8 @@ struct CityLobbyView: View {
     @State private var activeDialogNPC: ClassicLobbyNPCPlacement? = nil
     @State private var activeShopMode: QuartermasterShopMode? = nil
     @State private var activeDoctorTab: DoctorWorkshopTab? = nil
-    @State private var showLobbyMenu: Bool = false
+    @State private var showLeftMenu: Bool = false
     @State private var showCharacterProfile: Bool = false
-    @State private var showStandaloneBag: Bool = false
 
     init(playerName: String, loadout: ArmyClassicLoadout, onExitToSelect: @escaping () -> Void) {
         self.playerName = playerName
@@ -25,11 +24,11 @@ struct CityLobbyView: View {
     }
 
     private var isFullPanelOpen: Bool {
-        activeShopMode != nil || activeDoctorTab != nil || showCharacterProfile || showStandaloneBag
+        activeShopMode != nil || activeDoctorTab != nil || showCharacterProfile || showLeftMenu
     }
 
     private var isOverlayOpen: Bool {
-        activeDialogNPC != nil || showLobbyMenu || isFullPanelOpen
+        activeDialogNPC != nil || isFullPanelOpen
     }
 
     var body: some View {
@@ -47,7 +46,6 @@ struct CityLobbyView: View {
             let leadPad = max(proxy.safeAreaInsets.leading + 12.0, 26.0 * uiScale)
             let trailPad = max(proxy.safeAreaInsets.trailing + 12.0, 26.0 * uiScale)
             let bottomPad = max(proxy.safeAreaInsets.bottom + 8.0, 16.0 * uiScale)
-            let topLeadPad = max(proxy.safeAreaInsets.leading + 10.0, 42.0 * uiScale)
 
             ZStack {
                 // 1. Hậu cảnh Thành Phố Công Nghệ Đêm bgId=31
@@ -60,7 +58,10 @@ struct CityLobbyView: View {
                 CyberLobbyWorldCanvas(
                     engine: engine,
                     viewMinX: viewMinX,
-                    worldScale: s
+                    worldScale: s,
+                    showEffects: inventory.effectsEnabled,
+                    lowGraphics: inventory.lowGraphicsMode,
+                    hideIcons: inventory.hideLobbyIcons
                 )
                 .contentShape(Rectangle())
                 .onTapGesture { location in
@@ -68,33 +69,18 @@ struct CityLobbyView: View {
                     handleWorldTap(at: location, viewMinX: viewMinX, worldScale: s, floorScreenY: floorScreenY)
                 }
 
-                // 3. Thanh Menu & Thông Tin Sảnh (ẩn khi đang mở bảng toàn màn hình)
+                // 3. Nút mũi tên vàng góc trên trái chuẩn video gốc (ẩn khi đang mở bảng)
                 if !isFullPanelOpen {
-                    LobbyTopHUDView(
-                        playerName: playerName,
+                    LobbyTopLeftControlsView(
                         inventory: inventory,
                         scale: uiScale,
-                        topLeadPad: topLeadPad,
-                        topTrailPad: trailPad,
-                        onBack: {
-                            if activeDialogNPC != nil {
-                                activeDialogNPC = nil
-                            } else if showLobbyMenu {
-                                showLobbyMenu = false
-                            } else {
-                                onExitToSelect()
+                        topLeadPad: leadPad,
+                        onOpenLeftMenu: {
+                            engine.inputMoveDir = 0
+                            activeDialogNPC = nil
+                            withAnimation(.easeOut(duration: 0.16)) {
+                                showLeftMenu = true
                             }
-                        },
-                        onOpenProfile: {
-                            engine.inputMoveDir = 0
-                            activeDialogNPC = nil
-                            showLobbyMenu = false
-                            showCharacterProfile = true
-                        },
-                        onToggleMenu: {
-                            engine.inputMoveDir = 0
-                            activeDialogNPC = nil
-                            showLobbyMenu.toggle()
                         }
                     )
                 }
@@ -105,9 +91,8 @@ struct CityLobbyView: View {
                         Spacer()
                         HStack(alignment: .center) {
                             CyberDirectionArrowsPad(scale: uiScale) { dir in
-                                if (activeDialogNPC != nil || showLobbyMenu) && dir != 0 {
+                                if activeDialogNPC != nil && dir != 0 {
                                     activeDialogNPC = nil
-                                    showLobbyMenu = false
                                 }
                                 engine.inputMoveDir = dir
                             }
@@ -118,7 +103,6 @@ struct CityLobbyView: View {
                                 scale: uiScale,
                                 hasTarget: engine.targetedNPCId != nil
                             ) {
-                                showLobbyMenu = false
                                 interactWithNearestNPC()
                             }
                         }
@@ -126,29 +110,6 @@ struct CityLobbyView: View {
                         .padding(.trailing, trailPad)
                         .padding(.bottom, bottomPad)
                     }
-                }
-
-                // 5. Menu nhanh ngoài sảnh (Hành trang / Thông tin cá nhân / Tiềm năng)
-                if showLobbyMenu && !isFullPanelOpen {
-                    LobbyQuickMenuOverlay(
-                        scale: uiScale,
-                        onOpenBag: {
-                            showLobbyMenu = false
-                            showStandaloneBag = true
-                        },
-                        onOpenProfile: {
-                            showLobbyMenu = false
-                            showCharacterProfile = true
-                        },
-                        onOpenPotential: {
-                            showLobbyMenu = false
-                            activeShopMode = .nangCap
-                        },
-                        onDismiss: {
-                            showLobbyMenu = false
-                        }
-                    )
-                    .transition(.opacity)
                 }
 
                 // 6. Hộp thoại & 6 ô menu vàng gốc cho NPC (Quân nhu & Tiến sĩ)
@@ -226,12 +187,23 @@ struct CityLobbyView: View {
                     .transition(.opacity)
                 }
 
-                // 10. Hành trang mở nhanh từ Menu sảnh
-                if showStandaloneBag {
-                    StandaloneBagOverlayView(
+                // 10. Menu góc trái 4 tab (Trang bị · Ba lô · Rương Đồ · Chức Năng) chuẩn video gốc
+                if showLeftMenu {
+                    LobbyLeftMenuDrawerView(
                         inventory: inventory,
+                        topTrailPad: trailPad,
+                        onOpenProfile: {
+                            showLeftMenu = false
+                            showCharacterProfile = true
+                        },
+                        onExitToSelect: {
+                            showLeftMenu = false
+                            onExitToSelect()
+                        },
                         onClose: {
-                            showStandaloneBag = false
+                            withAnimation(.easeOut(duration: 0.14)) {
+                                showLeftMenu = false
+                            }
                         }
                     )
                     .transition(.opacity)
@@ -290,6 +262,9 @@ struct CyberLobbyWorldCanvas: View {
     @ObservedObject var engine: CityLobbyEngine
     let viewMinX: CGFloat
     let worldScale: CGFloat
+    let showEffects: Bool
+    let lowGraphics: Bool
+    let hideIcons: Bool
 
     var body: some View {
         let _ = engine.frameTick
@@ -357,7 +332,8 @@ struct CyberLobbyWorldCanvas: View {
                             worldScale: s,
                             elapsedTime: t,
                             isPlayerNear: isNear,
-                            isTargeted: isTargeted
+                            isTargeted: isTargeted,
+                            showLabel: !hideIcons
                         )
                     } else {
                         ArmyNPCRenderer.drawNPC(
@@ -368,7 +344,8 @@ struct CyberLobbyWorldCanvas: View {
                             x4Scale: x4Scale,
                             worldScale: s,
                             elapsedTime: t,
-                            isTargeted: isTargeted
+                            isTargeted: isTargeted,
+                            showLabel: !hideIcons
                         )
                     }
                 }
@@ -425,8 +402,10 @@ struct CyberLobbyWorldCanvas: View {
             context.draw(rs, at: CGPoint(x: namePos.x, y: namePos.y + 1.0), anchor: .center)
             context.draw(context.resolve(pMain), at: namePos, anchor: .center)
 
-            // 7. Tuyết rơi toàn sảnh
-            drawLobbySnowfall(in: &context, store: store, size: size, s: s, t: t, scrollX: viewMinX)
+            // 7. Tuyết rơi toàn sảnh (tắt ngay khi bấm Tắt hiệu ứng trong tab Chức Năng)
+            if showEffects {
+                drawLobbySnowfall(in: &context, store: store, size: size, s: s, t: t, scrollX: viewMinX, count: lowGraphics ? 12 : 32)
+            }
         }
     }
 
@@ -436,7 +415,8 @@ struct CyberLobbyWorldCanvas: View {
         size: CGSize,
         s: CGFloat,
         t: Double,
-        scrollX: CGFloat
+        scrollX: CGFloat,
+        count: Int = 32
     ) {
         let w = size.width
         let h = size.height
@@ -444,7 +424,7 @@ struct CyberLobbyWorldCanvas: View {
         let dot2 = store.lobbyImage(named: "tuyet2.png")
         let dot3 = store.lobbyImage(named: "tuyet3.png")
 
-        for i in 0..<32 {
+        for i in 0..<count {
             let seed = Double(i) * 1.6180339
             let speedY = 0.065 + Double(i % 5) * 0.018
             let py = CGFloat(armyWrapUnit(t * speedY + seed * 0.37)) * (h + 24.0 * s) - 12.0 * s
