@@ -392,7 +392,7 @@ struct CyberLobbyWorldCanvas: View {
                 let pMain = Text(displayName)
                     .font(.system(size: 10.8 * s, weight: .heavy, design: .rounded))
                     .foregroundColor(Color(red: 0.45, green: 0.95, blue: 1.0))
-                let nameOffsetY: CGFloat = (engine.loadout.fullBodySkinId != nil) ? 65.0 : 58.0
+                let nameOffsetY: CGFloat = (engine.loadout.fullBodySkinId != nil || engine.loadout.skinPartsOverride != nil) ? 65.0 : 58.0
                 let namePos = CGPoint(x: charScreenX, y: floorY - nameOffsetY * s)
                 let rs = context.resolve(pShadow)
                 context.draw(rs, at: CGPoint(x: namePos.x - 1.0, y: namePos.y), anchor: .center)

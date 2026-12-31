@@ -79,6 +79,9 @@ struct ShopItemDef: Codable, Identifiable, Equatable {
     let reqLevel: Int?
     let altGemPrice: Int?
     let customStats: [[Int]]?
+    let skinHeadPartId: Int?
+    let skinBodyPartId: Int?
+    let skinLegPartId: Int?
 
     var requiredLevel: Int {
         if let lv = reqLevel { return max(0, lv) }
@@ -300,11 +303,15 @@ struct ShopItemDef: Codable, Identifiable, Equatable {
     var isInsurance: Bool { itype == 15 && id == 353 }
     var fullBodySkinKey: String? {
         switch id {
-        case 504: return "khivang"
+        case 9504: return "khivang"
         default: return nil
         }
     }
-    var isFullBodySkin: Bool { fullBodySkinKey != nil }
+    var skinPartsOverride: ArmySkinPartsOverride? {
+        guard let body = skinBodyPartId, let leg = skinLegPartId else { return nil }
+        return ArmySkinPartsOverride(headPartId: skinHeadPartId, bodyPartId: body, legPartId: leg)
+    }
+    var isFullBodySkin: Bool { fullBodySkinKey != nil || skinPartsOverride != nil }
     var isInfinityGauntlet: Bool { id == 646 || itype == 17 }
     var shopBundleQuantity: Int { CombatItemRegistry.spec(for: id)?.bundleBuyCount ?? 1 }
     var isLobbyConsumable: Bool { id == 477 || id == 256 || id == 257 }
@@ -423,6 +430,12 @@ struct ClassicRigBundle: Codable {
     let levels: [LevelRankDef]?
 }
 
+struct ArmySkinPartsOverride: Equatable {
+    let headPartId: Int?
+    let bodyPartId: Int
+    let legPartId: Int
+}
+
 struct ArmyClassicLoadout: Equatable {
     var hairIndex: Int
     var outfitIndex: Int
@@ -443,6 +456,7 @@ struct ArmyClassicLoadout: Equatable {
     var overrideBagPartId: Int? = nil
     var overrideGunPartId: Int? = nil
     var fullBodySkinId: String? = nil
+    var skinPartsOverride: ArmySkinPartsOverride? = nil
 
     static let defaultStarter = ArmyClassicLoadout(
         hairIndex: 3,    // Tóc lá cây
@@ -786,7 +800,7 @@ final class PlayerInventoryStore: ObservableObject {
     // - Tóc ẩn 4 đầu siêu anh hùng (357 Captain America, 358 Loki, 362 Hawkeye, 363 Winter Soldier)
     // - Ẩn Găng vô cực (646, chỉ ghép ở Tiến sĩ) & Ngọc VI..XI (chỉ nhập ngọc)
     static let hiddenShopItemIds: Set<Int> = Set(
-        [262, 291, 292, 293, 294, 295, 357, 358, 362, 363, 400, 401, 493, 646]
+        [262, 291, 292, 293, 294, 295, 357, 358, 362, 363, 646]
         + [114, 124, 134, 144, 154, 164, 174, 184, 194, 204]
         + [115, 125, 135, 145, 155, 165, 175, 185, 195, 205]
         + Array(324...348)
@@ -2266,8 +2280,10 @@ final class PlayerInventoryStore: ObservableObject {
         if let id = equippedByType[5], let it = catalogById[id], it.partId >= 0 {
             next.overrideGunPartId = it.partId
             next.fullBodySkinId = it.fullBodySkinKey
+            next.skinPartsOverride = it.skinPartsOverride
         } else {
             next.fullBodySkinId = nil
+            next.skinPartsOverride = nil
         }
         loadout = next
     }
@@ -2919,22 +2935,29 @@ final class Army3AssetStore {
         let pids = loadout.resolvedParts(using: data)
         let z = CGFloat(data.zoom)
 
-        var drawPlan: [(slot: Int, partId: Int)] = [
-            (3, pids.gun)
-        ]
-        if let bagPid = pids.bag {
-            drawPlan.append((5, bagPid))
-        }
-        if let hairPid = pids.hair {
-            drawPlan.append((0, hairPid))
-        } else {
-            drawPlan.append((0, data.baldHeadPartId))
-            if let hatPid = pids.hat {
-                drawPlan.append((4, hatPid))
+        var drawPlan: [(slot: Int, partId: Int)] = []
+        if let skinParts = loadout.skinPartsOverride {
+            if let headPid = skinParts.headPartId {
+                drawPlan.append((0, headPid))
             }
+            drawPlan.append((1, skinParts.legPartId))
+            drawPlan.append((2, skinParts.bodyPartId))
+        } else {
+            drawPlan.append((3, pids.gun))
+            if let bagPid = pids.bag {
+                drawPlan.append((5, bagPid))
+            }
+            if let hairPid = pids.hair {
+                drawPlan.append((0, hairPid))
+            } else {
+                drawPlan.append((0, data.baldHeadPartId))
+                if let hatPid = pids.hat {
+                    drawPlan.append((4, hatPid))
+                }
+            }
+            drawPlan.append((1, pids.leg))
+            drawPlan.append((2, pids.body))
         }
-        drawPlan.append((1, pids.leg))
-        drawPlan.append((2, pids.body))
 
         var layers: [ArmySpriteLayer] = []
         layers.reserveCapacity(drawPlan.count)

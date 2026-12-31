@@ -34,7 +34,7 @@ targets:
       properties:
         CFBundleDisplayName: Army3
         CFBundleShortVersionString: "2.5"
-        CFBundleVersion: "32"
+        CFBundleVersion: "33"
         UIUserInterfaceStyle: Dark
         UIRequiresFullScreen: true
         UIStatusBarHidden: true
