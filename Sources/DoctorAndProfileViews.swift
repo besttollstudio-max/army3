@@ -213,15 +213,17 @@ struct LobbyLeftMenuDrawerView: View {
     @State private var selectedFunctionIndex: Int? = nil
     @State private var showZonePicker: Bool = false
     @State private var showFunctionSubBar: Bool = false
-    @State private var statusBanner: String? = nil
     @State private var classicAlertMessage: String? = nil
+    @State private var pendingConfirm: PendingConfirmModal? = nil
 
-    private let headerNavy = Color(red: 5.0 / 255.0, green: 51.0 / 255.0, blue: 86.0 / 255.0)
-    private let subBarCyan = Color(red: 6.0 / 255.0, green: 152.0 / 255.0, blue: 214.0 / 255.0)
-    private let rowBg = Color(red: 196.0 / 255.0, green: 235.0 / 255.0, blue: 250.0 / 255.0)
-    private let rowSelectedBg = Color(red: 43.0 / 255.0, green: 123.0 / 255.0, blue: 181.0 / 255.0)
+    private let headerNavy = Color(red: 0.0 / 255.0, green: 64.0 / 255.0, blue: 114.0 / 255.0)
+    private let subBarCyan = Color(red: 0.0 / 255.0, green: 114.0 / 255.0, blue: 173.0 / 255.0)
+    private let equippedRowBg = Color(red: 217.0 / 255.0, green: 236.0 / 255.0, blue: 255.0 / 255.0)
+    private let rowBg = Color(red: 177.0 / 255.0, green: 223.0 / 255.0, blue: 242.0 / 255.0)
+    private let rowSelectedBg = Color(red: 0.0 / 255.0, green: 96.0 / 255.0, blue: 149.0 / 255.0)
+    private let baloMarkedBg = Color(red: 255.0 / 255.0, green: 170.0 / 255.0, blue: 51.0 / 255.0)
     private let detailDrawerBg = Color(red: 76.0 / 255.0, green: 117.0 / 255.0, blue: 150.0 / 255.0)
-    private let rowDivider = Color(red: 142.0 / 255.0, green: 204.0 / 255.0, blue: 229.0 / 255.0)
+    private let rowDivider = Color(red: 122.0 / 255.0, green: 186.0 / 255.0, blue: 214.0 / 255.0)
     private let nameTextBlue = Color(red: 14.0 / 255.0, green: 62.0 / 255.0, blue: 102.0 / 255.0)
     private let equipGreen = Color(red: 58.0 / 255.0, green: 218.0 / 255.0, blue: 72.0 / 255.0)
     private let priceYellow = Color(red: 1.0, green: 0.92, blue: 0.22)
@@ -269,22 +271,22 @@ struct LobbyLeftMenuDrawerView: View {
                                     title: inventory.lowGraphicsMode ? "Đồ họa\ncao" : "Đồ họa\nthấp",
                                     scale: s
                                 ) {
-                                    showToast(inventory.toggleLowGraphics())
+                                    _ = inventory.toggleLowGraphics()
                                 }
                                 NPCMenuTileButton(
                                     title: inventory.soundEnabled ? "Tắt âm\nthanh" : "Bật âm\nthanh",
                                     scale: s
                                 ) {
-                                    showToast(inventory.toggleSound())
+                                    _ = inventory.toggleSound()
                                 }
                                 NPCMenuTileButton(
                                     title: inventory.effectsEnabled ? "Tắt hiệu\nứng" : "Bật hiệu\nứng",
                                     scale: s
                                 ) {
-                                    showToast(inventory.toggleEffects())
+                                    _ = inventory.toggleEffects()
                                 }
                                 NPCMenuTileButton(title: "Lời mời\nPK", scale: s) {
-                                    showToast(inventory.togglePKInvites())
+                                    classicAlertMessage = inventory.togglePKInvites()
                                 }
                                 NPCMenuTileButton(title: "Diễn đàn", scale: s) {
                                     classicAlertMessage = "Không thể kết nối."
@@ -294,33 +296,28 @@ struct LobbyLeftMenuDrawerView: View {
                             .padding(.horizontal, 8.0 * s)
                         }
                     }
-
-                    if let msg = statusBanner {
-                        VStack {
-                            Spacer()
-                            Text(msg)
-                                .font(.system(size: 9.4 * s, weight: .semibold))
-                                .foregroundColor(Color.white)
-                                .padding(.horizontal, 10.0 * s)
-                                .padding(.vertical, 5.0 * s)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 4.0 * s, style: .continuous)
-                                        .fill(Color.black.opacity(0.80))
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: 4.0 * s, style: .continuous)
-                                                .stroke(Color.yellow.opacity(0.65), lineWidth: 0.8)
-                                        )
-                                )
-                                .padding(.bottom, showFunctionSubBar ? 68.0 * s : 14.0 * s)
-                                .allowsHitTesting(false)
-                        }
-                    }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
             .overlay(
-                Group {
+                ZStack {
+                    if let confirmModal = pendingConfirm {
+                        ArmyClassicConfirmDialog(
+                            message: confirmModal.message,
+                            confirmTitle: confirmModal.confirmTitle,
+                            cancelTitle: confirmModal.cancelTitle,
+                            isDanger: confirmModal.isDanger,
+                            scale: s,
+                            onConfirm: {
+                                pendingConfirm = nil
+                                confirmModal.onConfirm()
+                            },
+                            onCancel: {
+                                pendingConfirm = nil
+                            }
+                        )
+                    }
                     if let alertMsg = classicAlertMessage {
                         ArmyClassicAlertDialog(message: alertMsg, scale: s) {
                             classicAlertMessage = nil
@@ -501,7 +498,7 @@ struct LobbyLeftMenuDrawerView: View {
         ForEach(slots) { slot in
             let isExp = (expandedEquippedSlot == slot.id)
             if let item = slot.item {
-                itemRowView(item: item, quantity: nil, meta: slot.socketMeta, isEquipped: true, isSelected: isExp, scale: s)
+                itemRowView(item: item, quantity: nil, meta: slot.socketMeta, isEquipped: true, isInBalo: false, isSelected: isExp, scale: s)
                     .onTapGesture {
                         let impact = UIImpactFeedbackGenerator(style: .light)
                         impact.impactOccurred()
@@ -512,7 +509,7 @@ struct LobbyLeftMenuDrawerView: View {
                     equippedDrawer(slot: slot, item: item, scale: s)
                 }
             } else {
-                emptyRow(scale: s)
+                emptyRow(isEquippedSlot: true, scale: s)
             }
         }
 
@@ -520,7 +517,8 @@ struct LobbyLeftMenuDrawerView: View {
             if let entry = inventory.bagEntry(at: slotIdx),
                let item = inventory.itemDef(forId: entry.itemId) {
                 let isExp = (expandedBagSlotIndex == slotIdx)
-                itemRowView(item: item, quantity: entry.quantity > 1 ? entry.quantity : nil, meta: entry.socketMeta, isEquipped: false, isSelected: isExp, scale: s)
+                let inBalo = inventory.isEntryInBalo(entry.id)
+                itemRowView(item: item, quantity: entry.quantity > 1 ? entry.quantity : nil, meta: entry.socketMeta, isEquipped: false, isInBalo: inBalo, isSelected: isExp, scale: s)
                     .onTapGesture {
                         let impact = UIImpactFeedbackGenerator(style: .light)
                         impact.impactOccurred()
@@ -531,7 +529,7 @@ struct LobbyLeftMenuDrawerView: View {
                     bagDrawer(entry: entry, item: item, scale: s)
                 }
             } else {
-                emptyRow(scale: s)
+                emptyRow(isEquippedSlot: false, scale: s)
             }
         }
     }
@@ -548,7 +546,7 @@ struct LobbyLeftMenuDrawerView: View {
                let item = inventory.itemDef(forId: inventory.combatBaloSlots[idx].itemId) {
                 let slot = inventory.combatBaloSlots[idx]
                 let isExp = (expandedBaloSlotId == slot.id)
-                itemRowView(item: item, quantity: nil, meta: .empty, isEquipped: false, isSelected: isExp, scale: s)
+                itemRowView(item: item, quantity: nil, meta: .empty, isEquipped: false, isInBalo: false, isSelected: isExp, scale: s)
                     .onTapGesture {
                         let impact = UIImpactFeedbackGenerator(style: .light)
                         impact.impactOccurred()
@@ -598,9 +596,8 @@ struct LobbyLeftMenuDrawerView: View {
             }
 
             ClassicDrawerGoldButton(title: "Lấy ra", width: 68.0 * s, height: 24.0 * s, scale: s) {
-                let msg = inventory.unpackFromCombatBalo(slotId: slot.id)
+                _ = inventory.unpackFromCombatBalo(slotId: slot.id)
                 expandedBaloSlotId = nil
-                showToast(msg)
             }
         }
         .padding(.horizontal, 7.0 * s)
@@ -617,7 +614,7 @@ struct LobbyLeftMenuDrawerView: View {
                let item = inventory.itemDef(forId: inventory.chestEntries[idx].itemId) {
                 let entry = inventory.chestEntries[idx]
                 let isExp = (expandedChestSlotIndex == idx)
-                itemRowView(item: item, quantity: entry.quantity > 1 ? entry.quantity : nil, meta: entry.socketMeta, isEquipped: false, isSelected: isExp, scale: s)
+                itemRowView(item: item, quantity: entry.quantity > 1 ? entry.quantity : nil, meta: entry.socketMeta, isEquipped: false, isInBalo: false, isSelected: isExp, scale: s)
                     .onTapGesture {
                         let impact = UIImpactFeedbackGenerator(style: .light)
                         impact.impactOccurred()
@@ -674,14 +671,22 @@ struct LobbyLeftMenuDrawerView: View {
                 ClassicDrawerGoldButton(title: "Lấy ra", width: 62.0 * s, height: 24.0 * s, scale: s) {
                     let msg = inventory.withdrawFromChest(entry: entry)
                     expandedChestSlotIndex = nil
-                    showToast(msg)
+                    if msg.contains("đầy") { classicAlertMessage = msg }
                 }
                 ClassicDrawerGoldButton(title: "Bán", width: 54.0 * s, height: 24.0 * s, scale: s) {
-                    let msg = inventory.sellFromChest(entry: entry)
-                    if inventory.chestEntries.first(where: { $0.id == entry.id }) == nil {
-                        expandedChestSlotIndex = nil
-                    }
-                    showToast(msg)
+                    pendingConfirm = PendingConfirmModal(
+                        message: "Bạn có chắc muốn bán \(item.name) không?",
+                        confirmTitle: "Đồng ý",
+                        cancelTitle: "Không",
+                        isDanger: false,
+                        onConfirm: {
+                            let msg = inventory.sellFromChest(entry: entry)
+                            if inventory.chestEntries.first(where: { $0.id == entry.id }) == nil {
+                                expandedChestSlotIndex = nil
+                            }
+                            classicAlertMessage = msg
+                        }
+                    )
                 }
                 Spacer(minLength: 0.0)
             }
@@ -738,19 +743,27 @@ struct LobbyLeftMenuDrawerView: View {
         }
         switch index {
         case 0:
-            showToast("Chưa có tin nhắn mới.")
+            classicAlertMessage = "Không có tin nhắn mới."
         case 1:
             onOpenProfile()
         case 2:
-            showToast(inventory.toggleHideLobbyIcons())
+            _ = inventory.toggleHideLobbyIcons()
         case 3:
-            showToast(inventory.toggleShowHatOverHair())
+            _ = inventory.toggleShowHatOverHair()
         case 4:
             break
         case 5:
             showFunctionSubBar.toggle()
         case 6, 7:
-            onExitToSelect()
+            pendingConfirm = PendingConfirmModal(
+                message: "Bạn có muốn thoát ra không ?",
+                confirmTitle: "Có",
+                cancelTitle: "Không",
+                isDanger: false,
+                onConfirm: {
+                    onExitToSelect()
+                }
+            )
         default:
             break
         }
@@ -766,9 +779,8 @@ struct LobbyLeftMenuDrawerView: View {
             Button(action: {
                 let impact = UIImpactFeedbackGenerator(style: .light)
                 impact.impactOccurred()
-                let msg = inventory.setZone(zIdx)
+                _ = inventory.setZone(zIdx)
                 showZonePicker = false
-                showToast(msg)
             }) {
                 HStack(spacing: 10.0 * s) {
                     ZStack {
@@ -805,9 +817,16 @@ struct LobbyLeftMenuDrawerView: View {
     // MARK: - Shared Row & Drawers
 
     @ViewBuilder
-    private func itemRowView(item: ShopItemDef, quantity: Int?, meta: ItemSocketMeta, isEquipped: Bool, isSelected: Bool, scale s: CGFloat) -> some View {
+    private func itemRowView(item: ShopItemDef, quantity: Int?, meta: ItemSocketMeta, isEquipped: Bool, isInBalo: Bool, isSelected: Bool, scale s: CGFloat) -> some View {
         let isGun = (item.itype == 5 && !item.isFullBodySkin)
         let iconColW: CGFloat = (isGun ? 50.0 : 25.0) * s
+        let bgColor: Color = {
+            if isSelected { return rowSelectedBg }
+            if isEquipped { return equippedRowBg }
+            if isInBalo { return baloMarkedBg }
+            return rowBg
+        }()
+        let textColor: Color = isSelected ? Color.white : (isInBalo ? Color(red: 0.24, green: 0.10, blue: 0.02) : nameTextBlue)
         ZStack(alignment: .bottomTrailing) {
             HStack(spacing: 5.5 * s) {
                 ZStack(alignment: .bottomTrailing) {
@@ -823,8 +842,8 @@ struct LobbyLeftMenuDrawerView: View {
                 .frame(width: iconColW, height: 23.0 * s)
 
                 Text(item.name)
-                    .font(.system(size: 9.2 * s, weight: isSelected ? .semibold : .medium))
-                    .foregroundColor(isSelected ? Color.white : nameTextBlue)
+                    .font(.system(size: 9.2 * s, weight: (isSelected || isInBalo) ? .semibold : .medium))
+                    .foregroundColor(textColor)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
 
@@ -837,7 +856,7 @@ struct LobbyLeftMenuDrawerView: View {
             }
             .padding(.horizontal, 5.5 * s)
             .frame(height: 26.5 * s)
-            .background(isSelected ? rowSelectedBg : rowBg)
+            .background(bgColor)
 
             if isEquipped {
                 Canvas { context, size in
@@ -905,7 +924,7 @@ struct LobbyLeftMenuDrawerView: View {
                         msg = inventory.unequipAccessorySlot()
                     }
                     expandedEquippedSlot = nil
-                    showToast(msg)
+                    if msg.contains("đầy") { classicAlertMessage = msg }
                 }
             }
         }
@@ -952,56 +971,91 @@ struct LobbyLeftMenuDrawerView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            HStack(spacing: 5.0 * s) {
-                Spacer(minLength: 0.0)
-                if item.isSocketableEquipment {
-                    ClassicDrawerGoldButton(title: "Trang bị", width: 58.0 * s, height: 24.0 * s, scale: s) {
-                        if !inventory.meetsLevelRequirement(for: item) {
-                            classicAlertMessage = "Cần đạt cấp \(item.requiredLevel) để trang bị \(item.name)."
-                            return
-                        }
-                        let msg = inventory.equip(entry: entry)
-                        expandedBagSlotIndex = nil
-                        showToast(msg)
-                    }
-                } else if item.isLobbyConsumable {
-                    ClassicDrawerGoldButton(title: "Sử dụng", width: 58.0 * s, height: 24.0 * s, scale: s) {
-                        if !inventory.meetsLevelRequirement(for: item) {
-                            classicAlertMessage = "Cần đạt cấp \(item.requiredLevel) để dùng \(item.name)."
-                            return
-                        }
-                        let msg = inventory.useItem(entry: entry)
-                        if inventory.bagEntries.first(where: { $0.id == entry.id }) == nil {
+            let inBalo = inventory.isEntryInBalo(entry.id)
+            let canPackBalo = inventory.canPackIntoBalo(entry: entry)
+
+            VStack(spacing: 4.0 * s) {
+                HStack(spacing: 4.5 * s) {
+                    Spacer(minLength: 0.0)
+                    if item.isSocketableEquipment {
+                        ClassicDrawerGoldButton(title: "Trang bị", width: 54.0 * s, height: 24.0 * s, scale: s) {
+                            if !inventory.meetsLevelRequirement(for: item) {
+                                classicAlertMessage = "Cần đạt cấp \(item.requiredLevel) để trang bị \(item.name)."
+                                return
+                            }
+                            _ = inventory.equip(entry: entry)
                             expandedBagSlotIndex = nil
                         }
-                        showToast(msg)
-                    }
-                } else if item.isPackableBattleItem {
-                    ClassicDrawerGoldButton(title: "Cất balô", width: 58.0 * s, height: 24.0 * s, scale: s) {
-                        if !inventory.meetsLevelRequirement(for: item) {
-                            classicAlertMessage = "Cần đạt cấp \(item.requiredLevel) để dùng \(item.name)."
-                            return
+                        if item.itype == 5 && !item.isFullBodySkin {
+                            if inBalo {
+                                ClassicDrawerGoldButton(title: "Bỏ balô", width: 52.0 * s, height: 24.0 * s, scale: s) {
+                                    _ = inventory.unpackEntryFromCombatBalo(entryId: entry.id)
+                                }
+                            } else if canPackBalo {
+                                ClassicDrawerGoldButton(title: "Cất balô", width: 54.0 * s, height: 24.0 * s, scale: s) {
+                                    let res = inventory.packIntoCombatBalo(entry: entry)
+                                    if !res.ok { classicAlertMessage = res.message }
+                                }
+                            }
                         }
-                        let msg = inventory.packIntoCombatBalo(entry: entry)
-                        if inventory.bagEntries.first(where: { $0.id == entry.id }) == nil {
+                    } else if item.isLobbyConsumable {
+                        ClassicDrawerGoldButton(title: "Sử dụng", width: 58.0 * s, height: 24.0 * s, scale: s) {
+                            if !inventory.meetsLevelRequirement(for: item) {
+                                classicAlertMessage = "Cần đạt cấp \(item.requiredLevel) để dùng \(item.name)."
+                                return
+                            }
+                            let msg = inventory.useItem(entry: entry)
+                            if inventory.bagEntries.first(where: { $0.id == entry.id }) == nil {
+                                expandedBagSlotIndex = nil
+                            }
+                            if !msg.isEmpty { classicAlertMessage = msg }
+                        }
+                    } else if item.isPackableBattleItem {
+                        if canPackBalo {
+                            ClassicDrawerGoldButton(title: "Cất balô", width: 56.0 * s, height: 24.0 * s, scale: s) {
+                                let res = inventory.packIntoCombatBalo(entry: entry)
+                                if !res.ok { classicAlertMessage = res.message }
+                            }
+                        }
+                        if inBalo {
+                            ClassicDrawerGoldButton(title: "Bỏ balô", width: 54.0 * s, height: 24.0 * s, scale: s) {
+                                _ = inventory.unpackEntryFromCombatBalo(entryId: entry.id)
+                            }
+                        }
+                    }
+                    ClassicDrawerGoldButton(title: "Cất rương", width: 56.0 * s, height: 24.0 * s, scale: s) {
+                        let msg = inventory.storeInChest(entry: entry)
+                        if msg.contains("balô") || msg.contains("đầy") {
+                            classicAlertMessage = msg
+                        } else {
                             expandedBagSlotIndex = nil
                         }
-                        showToast(msg)
                     }
-                }
-                ClassicDrawerGoldButton(title: "Cất rương", width: 58.0 * s, height: 24.0 * s, scale: s) {
-                    let msg = inventory.storeInChest(entry: entry)
-                    expandedBagSlotIndex = nil
-                    showToast(msg)
-                }
-                ClassicDrawerGoldButton(title: "Bán", width: 46.0 * s, height: 24.0 * s, scale: s) {
-                    let msg = inventory.sell(entry: entry)
-                    if inventory.bagEntries.first(where: { $0.id == entry.id }) == nil {
-                        expandedBagSlotIndex = nil
+                    ClassicDrawerGoldButton(title: "Bán", width: 42.0 * s, height: 24.0 * s, scale: s) {
+                        if inventory.isEntryInBalo(entry.id) {
+                            classicAlertMessage = "Vật phẩm đã cất vào balô, bỏ ra khỏi balô rồi mới bán được."
+                            return
+                        }
+                        if !entry.socketedGemIds.isEmpty {
+                            classicAlertMessage = "Cần tháo ngọc ở NPC Tiến sĩ trước khi bán \(item.name)."
+                            return
+                        }
+                        pendingConfirm = PendingConfirmModal(
+                            message: "Bạn có chắc muốn bán \(item.name) không?",
+                            confirmTitle: "Đồng ý",
+                            cancelTitle: "Không",
+                            isDanger: false,
+                            onConfirm: {
+                                let msg = inventory.sell(entry: entry)
+                                if inventory.bagEntries.first(where: { $0.id == entry.id }) == nil {
+                                    expandedBagSlotIndex = nil
+                                }
+                                classicAlertMessage = msg
+                            }
+                        )
                     }
-                    showToast(msg)
+                    Spacer(minLength: 0.0)
                 }
-                Spacer(minLength: 0.0)
             }
         }
         .padding(.horizontal, 6.0 * s)
@@ -1010,9 +1064,9 @@ struct LobbyLeftMenuDrawerView: View {
     }
 
     @ViewBuilder
-    private func emptyRow(scale s: CGFloat) -> some View {
+    private func emptyRow(isEquippedSlot: Bool = false, scale s: CGFloat) -> some View {
         Rectangle()
-            .fill(rowBg)
+            .fill(isEquippedSlot ? equippedRowBg : rowBg)
             .frame(height: 26.5 * s)
             .overlay(VStack { Spacer(); Rectangle().fill(rowDivider).frame(height: 0.65) })
     }
@@ -1043,12 +1097,6 @@ struct LobbyLeftMenuDrawerView: View {
         .background(headerNavy)
     }
 
-    private func showToast(_ msg: String) {
-        statusBanner = msg
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
-            if statusBanner == msg { statusBanner = nil }
-        }
-    }
 }
 
 // MARK: - 4. Bảng THÔNG TIN CÁ NHÂN 2 Cột Chuẩn 100% Video Gốc (00:16)
@@ -1471,15 +1519,17 @@ struct DoctorWorkshopView: View {
     @State private var selectedInsuranceId: UUID? = nil
 
     @State private var hammerAnimToggle: Bool = false
-    @State private var resultBanner: (text: String, ok: Bool)? = nil
+    @State private var classicAlertMessage: String? = nil
 
-    private let headerNavy = Color(red: 5.0 / 255.0, green: 51.0 / 255.0, blue: 86.0 / 255.0)
-    private let subBarCyan = Color(red: 6.0 / 255.0, green: 152.0 / 255.0, blue: 214.0 / 255.0)
-    private let rowBg = Color(red: 196.0 / 255.0, green: 235.0 / 255.0, blue: 250.0 / 255.0)
-    private let rowSelectedBg = Color(red: 43.0 / 255.0, green: 123.0 / 255.0, blue: 181.0 / 255.0)
-    private let workshopBg = Color(red: 12.0 / 255.0, green: 42.0 / 255.0, blue: 68.0 / 255.0)
-    private let slotCardBg = Color(red: 22.0 / 255.0, green: 62.0 / 255.0, blue: 96.0 / 255.0)
-    private let rowDivider = Color(red: 142.0 / 255.0, green: 204.0 / 255.0, blue: 229.0 / 255.0)
+    private let headerNavy = Color(red: 0.0 / 255.0, green: 64.0 / 255.0, blue: 114.0 / 255.0)
+    private let subBarCyan = Color(red: 0.0 / 255.0, green: 114.0 / 255.0, blue: 173.0 / 255.0)
+    private let equippedRowBg = Color(red: 217.0 / 255.0, green: 236.0 / 255.0, blue: 255.0 / 255.0)
+    private let rowBg = Color(red: 177.0 / 255.0, green: 223.0 / 255.0, blue: 242.0 / 255.0)
+    private let rowSelectedBg = Color(red: 0.0 / 255.0, green: 96.0 / 255.0, blue: 149.0 / 255.0)
+    private let baloMarkedBg = Color(red: 255.0 / 255.0, green: 170.0 / 255.0, blue: 51.0 / 255.0)
+    private let workshopBg = Color(red: 14.0 / 255.0, green: 52.0 / 255.0, blue: 80.0 / 255.0)
+    private let slotCardBg = Color(red: 27.0 / 255.0, green: 79.0 / 255.0, blue: 114.0 / 255.0)
+    private let rowDivider = Color(red: 122.0 / 255.0, green: 186.0 / 255.0, blue: 214.0 / 255.0)
     private let nameTextBlue = Color(red: 14.0 / 255.0, green: 62.0 / 255.0, blue: 102.0 / 255.0)
     private let equipGreen = Color(red: 58.0 / 255.0, green: 218.0 / 255.0, blue: 72.0 / 255.0)
     private let priceYellow = Color(red: 1.0, green: 0.92, blue: 0.22)
@@ -1499,38 +1549,23 @@ struct DoctorWorkshopView: View {
             HStack(spacing: 0.0) {
                 leftWorkshopPanel(width: leftW, scale: s)
 
-                ZStack(alignment: .bottom) {
-                    Color.clear
-                        .contentShape(Rectangle())
-                        .onTapGesture { onClose() }
-
-                    if let banner = resultBanner {
-                        Text(banner.text)
-                            .font(.system(size: 9.6 * s, weight: .bold))
-                            .foregroundColor(Color.white)
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, 12.0 * s)
-                            .padding(.vertical, 6.0 * s)
-                            .background(
-                                RoundedRectangle(cornerRadius: 5.0 * s, style: .continuous)
-                                    .fill(banner.ok
-                                          ? Color(red: 0.08, green: 0.44, blue: 0.22).opacity(0.92)
-                                          : Color(red: 0.54, green: 0.14, blue: 0.12).opacity(0.92))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 5.0 * s, style: .continuous)
-                                            .stroke(banner.ok ? Color.green.opacity(0.75) : Color.yellow.opacity(0.70), lineWidth: 1.0)
-                                    )
-                            )
-                            .padding(.horizontal, 10.0 * s)
-                            .padding(.bottom, 14.0 * s)
-                            .allowsHitTesting(false)
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture { onClose() }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                 rightInventoryPickerPanel(width: rightW, scale: s)
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
+            .overlay(
+                Group {
+                    if let alertMsg = classicAlertMessage {
+                        ArmyClassicAlertDialog(message: alertMsg, scale: s) {
+                            classicAlertMessage = nil
+                        }
+                    }
+                }
+            )
         }
         .ignoresSafeArea(.all)
     }
@@ -2121,6 +2156,7 @@ struct DoctorWorkshopView: View {
                                 quantity: nil,
                                 meta: slot.socketMeta,
                                 isEquipped: true,
+                                isInBalo: false,
                                 isChosen: isChosen,
                                 isDimmed: !eligible,
                                 scale: s
@@ -2129,7 +2165,7 @@ struct DoctorWorkshopView: View {
                                 handleEquippedTap(ref: ref, item: item, meta: slot.socketMeta)
                             }
                         } else {
-                            emptyPickerRow(scale: s)
+                            emptyPickerRow(isEquippedSlot: true, scale: s)
                         }
                     }
 
@@ -2139,11 +2175,13 @@ struct DoctorWorkshopView: View {
                            let item = inventory.itemDef(forId: entry.itemId) {
                             let isChosen = isBagEntryChosen(entry: entry)
                             let eligible = isBagItemEligibleForCurrentTab(entry: entry, item: item)
+                            let inBalo = inventory.isEntryInBalo(entry.id)
                             pickerRow(
                                 item: item,
                                 quantity: entry.quantity > 1 ? entry.quantity : nil,
                                 meta: entry.socketMeta,
                                 isEquipped: false,
+                                isInBalo: inBalo,
                                 isChosen: isChosen,
                                 isDimmed: !eligible,
                                 scale: s
@@ -2152,7 +2190,7 @@ struct DoctorWorkshopView: View {
                                 handleBagTap(entry: entry, item: item)
                             }
                         } else {
-                            emptyPickerRow(scale: s)
+                            emptyPickerRow(isEquippedSlot: false, scale: s)
                         }
                     }
                 }
@@ -2297,7 +2335,7 @@ struct DoctorWorkshopView: View {
         selectedMergeGemId = nil
         selectedLuckStoneId = nil
         selectedInsuranceId = nil
-        resultBanner = nil
+        classicAlertMessage = nil
     }
 
     @ViewBuilder
@@ -2411,12 +2449,20 @@ struct DoctorWorkshopView: View {
         quantity: Int?,
         meta: ItemSocketMeta,
         isEquipped: Bool,
+        isInBalo: Bool,
         isChosen: Bool,
         isDimmed: Bool,
         scale s: CGFloat
     ) -> some View {
         let isGun = (item.itype == 5 && !item.isFullBodySkin)
         let iconColW: CGFloat = (isGun ? 46.0 : 24.0) * s
+        let bgColor: Color = {
+            if isChosen { return rowSelectedBg }
+            if isEquipped { return equippedRowBg }
+            if isInBalo { return baloMarkedBg }
+            return rowBg
+        }()
+        let textColor: Color = isChosen ? Color.white : (isInBalo ? Color(red: 0.24, green: 0.10, blue: 0.02) : nameTextBlue)
 
         ZStack(alignment: .bottomTrailing) {
             HStack(spacing: 5.0 * s) {
@@ -2434,7 +2480,7 @@ struct DoctorWorkshopView: View {
 
                 Text(item.name)
                     .font(.system(size: 9.0 * s, weight: isChosen ? .bold : .medium))
-                    .foregroundColor(isChosen ? Color.white : nameTextBlue)
+                    .foregroundColor(textColor)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
 
@@ -2447,7 +2493,7 @@ struct DoctorWorkshopView: View {
             }
             .padding(.horizontal, 5.5 * s)
             .frame(height: 26.0 * s)
-            .background(isChosen ? rowSelectedBg : rowBg)
+            .background(bgColor)
             .opacity(isDimmed && !isChosen ? 0.48 : 1.0)
 
             if isEquipped {
@@ -2466,9 +2512,9 @@ struct DoctorWorkshopView: View {
     }
 
     @ViewBuilder
-    private func emptyPickerRow(scale s: CGFloat) -> some View {
+    private func emptyPickerRow(isEquippedSlot: Bool = false, scale s: CGFloat) -> some View {
         Rectangle()
-            .fill(rowBg)
+            .fill(isEquippedSlot ? equippedRowBg : rowBg)
             .frame(height: 26.0 * s)
             .overlay(VStack { Spacer(); Rectangle().fill(rowDivider).frame(height: 0.65) })
     }
@@ -2500,11 +2546,6 @@ struct DoctorWorkshopView: View {
     }
 
     private func showResult(_ text: String, ok: Bool) {
-        resultBanner = (text, ok)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) {
-            if resultBanner?.text == text {
-                resultBanner = nil
-            }
-        }
+        classicAlertMessage = text
     }
 }

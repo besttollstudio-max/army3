@@ -602,11 +602,54 @@ struct CombatBaloSlot: Codable, Identifiable, Equatable {
     let id: UUID
     let itemId: Int
     var quantity: Int
+    var bagEntryId: UUID?
 
-    init(id: UUID = UUID(), itemId: Int, quantity: Int = 1) {
+    init(id: UUID = UUID(), itemId: Int, quantity: Int = 1, bagEntryId: UUID? = nil) {
         self.id = id
         self.itemId = itemId
         self.quantity = quantity
+        self.bagEntryId = bagEntryId
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, itemId, quantity, bagEntryId
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try c.decode(UUID.self, forKey: .id)
+        self.itemId = try c.decode(Int.self, forKey: .itemId)
+        self.quantity = (try? c.decode(Int.self, forKey: .quantity)) ?? 1
+        self.bagEntryId = try? c.decode(UUID.self, forKey: .bagEntryId)
+    }
+}
+
+struct TrashItemEntry: Codable, Identifiable, Equatable {
+    let id: UUID
+    let itemId: Int
+    var quantity: Int
+    var holes: Int
+    var socketedGemIds: [Int]
+    let deletedAt: TimeInterval
+
+    init(
+        id: UUID = UUID(),
+        itemId: Int,
+        quantity: Int = 1,
+        holes: Int = 0,
+        socketedGemIds: [Int] = [],
+        deletedAt: TimeInterval = Date().timeIntervalSince1970
+    ) {
+        self.id = id
+        self.itemId = itemId
+        self.quantity = quantity
+        self.holes = holes
+        self.socketedGemIds = socketedGemIds
+        self.deletedAt = deletedAt
+    }
+
+    var socketMeta: ItemSocketMeta {
+        ItemSocketMeta(holes: holes, gemIds: socketedGemIds)
     }
 }
 
@@ -635,6 +678,7 @@ private struct InventorySaveSnapshot: Codable {
     let bagEntries: [BagItemEntry]
     let chestEntries: [BagItemEntry]?
     let combatBaloSlots: [CombatBaloSlot]?
+    let trashEntries: [TrashItemEntry]?
     let expBoostUntilTimestamp: Double?
     let potentialPoints: Int?
     let allocatedPotential: [Int]?
@@ -704,6 +748,7 @@ final class PlayerInventoryStore: ObservableObject {
     @Published var bagEntries: [BagItemEntry] = []
     @Published var chestEntries: [BagItemEntry] = []
     @Published var combatBaloSlots: [CombatBaloSlot] = []
+    @Published var trashEntries: [TrashItemEntry] = []
     @Published var expBoostUntilTimestamp: Double = 0.0
     @Published var potentialPoints: Int = 100
     @Published var showHatOverHair: Bool = false
@@ -853,12 +898,12 @@ final class PlayerInventoryStore: ObservableObject {
 
         if payingGem {
             guard ngoc >= totalCost else {
-                return "Không đủ ngọc để mua \(qty > 1 ? "\(qty) " : "")\(item.name)."
+                return "Bạn chưa đủ ngọc để mua."
             }
             ngoc -= totalCost
         } else {
             guard xu >= totalCost else {
-                return "Không đủ xu để mua \(qty > 1 ? "\(qty) " : "")\(item.name)."
+                return "Bạn chưa đủ tiền để mua."
             }
             xu -= totalCost
         }
@@ -876,63 +921,88 @@ final class PlayerInventoryStore: ObservableObject {
         }
 
         saveState()
-        if bundleQty > 1 {
-            return "Đã mua \(qty) gói \(item.name) (nhận \(receivedQty))!"
-        }
-        return qty > 1 ? "Đã mua \(qty) \(item.name)!" : "Đã mua \(item.name)!"
+        return "Cám ơn bạn đã mua hàng!"
     }
 
-    /// Cất 1 vật phẩm chiến đấu vào 1 ngăn Balo riêng biệt (chuẩn gốc: 1 ngăn = 1 cái, dùng xong mất; chỉ Cứu thương & Dịch chuyển mang tối đa 2 ngăn)
+    func baloPackedCount(for entryId: UUID) -> Int {
+        combatBaloSlots.filter { $0.bagEntryId == entryId }.count
+    }
+
+    func isEntryInBalo(_ entryId: UUID) -> Bool {
+        combatBaloSlots.contains(where: { $0.bagEntryId == entryId })
+    }
+
+    func canPackIntoBalo(entry: BagItemEntry) -> Bool {
+        guard let item = catalogById[entry.itemId] else { return false }
+        if item.isPackableBattleItem, let spec = CombatItemRegistry.spec(for: item.id) {
+            let sameTypeCount = combatBaloSlots.filter { $0.itemId == item.id }.count
+            let entryCount = baloPackedCount(for: entry.id)
+            return sameTypeCount < spec.maxPerMatch && entryCount < entry.quantity
+        }
+        if item.itype == 5 && !item.isFullBodySkin {
+            return !isEntryInBalo(entry.id)
+        }
+        return false
+    }
+
+    /// Chuẩn gốc Mobi Army 3 ($hsr::$adH / $hgP::$nkG): đánh dấu vật phẩm / vũ khí phụ vào Ba lô (nền cam #FFAA33), KHÔNG trừ số lượng trong Hành trang
     @discardableResult
-    func packIntoCombatBalo(entry: BagItemEntry) -> String {
+    func packIntoCombatBalo(entry: BagItemEntry) -> (ok: Bool, message: String) {
         guard let item = catalogById[entry.itemId],
-              let spec = CombatItemRegistry.spec(for: item.id),
-              item.isPackableBattleItem,
               let bagIdx = bagEntries.firstIndex(where: { $0.id == entry.id }) else {
-            return "Vật phẩm này không thể bỏ vào ngăn Balo chiến đấu."
+            return (false, "Vật phẩm không hợp lệ.")
+        }
+        let isGun = (item.itype == 5 && !item.isFullBodySkin)
+        let maxPerMatch: Int
+        if item.isPackableBattleItem, let spec = CombatItemRegistry.spec(for: item.id) {
+            maxPerMatch = spec.maxPerMatch
+        } else if isGun {
+            maxPerMatch = 1
+        } else {
+            return (false, "Vật phẩm này không thể cất vào balô.")
         }
 
         if !meetsLevelRequirement(for: item) {
-            return "Cần đạt cấp \(item.requiredLevel) để dùng \(item.name)."
+            return (false, "Cần đạt cấp \(item.requiredLevel) để dùng \(item.name).")
         }
 
-        let currentPackedOfSame = combatBaloSlots.filter { $0.itemId == item.id }.count
-        if currentPackedOfSame >= spec.maxPerMatch {
-            if spec.maxPerMatch == 1 {
-                return "Mỗi trận chỉ mang tối đa 1 \(item.name)."
+        if isGun {
+            if isEntryInBalo(entry.id) {
+                return (false, "\(item.name) đã nằm trong balô.")
             }
-            return "\(item.name) chỉ mang tối đa \(spec.maxPerMatch) gói trong 1 trận."
+        } else {
+            let currentPackedOfSame = combatBaloSlots.filter { $0.itemId == item.id }.count
+            if currentPackedOfSame >= maxPerMatch {
+                return (false, "Chỉ có thể mang theo \(maxPerMatch) item này")
+            }
+            let packedFromEntry = baloPackedCount(for: entry.id)
+            if packedFromEntry >= bagEntries[bagIdx].quantity {
+                return (false, "Số lượng \(item.name) trong hành trang không đủ.")
+            }
         }
 
         guard combatBaloSlots.count < maxCombatBaloSlots else {
-            return "Balo chiến đấu đã đầy (\(combatBaloSlots.count)/\(maxCombatBaloSlots) ngăn)."
+            return (false, "Balô đã đầy (\(combatBaloSlots.count)/\(maxCombatBaloSlots) ngăn).")
         }
 
-        combatBaloSlots.append(CombatBaloSlot(itemId: item.id, quantity: 1))
-
-        if bagEntries[bagIdx].quantity > 1 {
-            bagEntries[bagIdx].quantity -= 1
-        } else {
-            bagEntries.remove(at: bagIdx)
-        }
+        combatBaloSlots.append(CombatBaloSlot(itemId: item.id, quantity: 1, bagEntryId: entry.id))
         saveState()
-        return "Đã cất \(item.name) vào ngăn Balo (\(combatBaloSlots.count)/\(maxCombatBaloSlots))!"
+        return (true, "")
     }
 
-    /// Lấy lại 1 vật phẩm từ Ngăn Balo chiến đấu trả về Hành trang
     @discardableResult
     func unpackFromCombatBalo(slotId: UUID) -> String {
         guard let sIdx = combatBaloSlots.firstIndex(where: { $0.id == slotId }) else { return "" }
-        let slot = combatBaloSlots[sIdx]
-        let name = catalogById[slot.itemId]?.name ?? "Vật phẩm"
-        let alreadyInBag = bagEntries.contains(where: { $0.itemId == slot.itemId })
-        if !alreadyInBag && bagEntries.count >= bagCapacity {
-            return "Hành trang đã đầy, không thể rút \(name) từ Balo."
-        }
-        _ = addStackableToBag(itemId: slot.itemId, quantity: max(1, slot.quantity))
         combatBaloSlots.remove(at: sIdx)
         saveState()
-        return "Đã rút \(name) từ Balo về Hành trang."
+        return ""
+    }
+
+    @discardableResult
+    func unpackEntryFromCombatBalo(entryId: UUID) -> String {
+        combatBaloSlots.removeAll(where: { $0.bagEntryId == entryId })
+        saveState()
+        return ""
     }
 
     // MARK: - Rương Đồ (Cất / Lấy ra / Bán từ Rương 50 ô)
@@ -941,6 +1011,9 @@ final class PlayerInventoryStore: ObservableObject {
     func storeInChest(entry: BagItemEntry) -> String {
         guard let item = catalogById[entry.itemId],
               let bagIdx = bagEntries.firstIndex(where: { $0.id == entry.id }) else { return "" }
+        if isEntryInBalo(entry.id) {
+            return "Vật phẩm đã cất vào balô, bỏ ra khỏi balô rồi mới cất vào rương được."
+        }
         let moving = bagEntries[bagIdx]
         if item.stackable && moving.holes == 0 && moving.socketedGemIds.isEmpty {
             if let cIdx = chestEntries.firstIndex(where: { $0.itemId == item.id && $0.holes == 0 && $0.socketedGemIds.isEmpty }) {
@@ -1080,12 +1153,7 @@ final class PlayerInventoryStore: ObservableObject {
     private func trimExcessCombatBaloSlots() {
         let limit = maxCombatBaloSlots
         while combatBaloSlots.count > limit {
-            let overflow = combatBaloSlots.removeLast()
-            if let idx = bagEntries.firstIndex(where: { $0.itemId == overflow.itemId }) {
-                bagEntries[idx].quantity += overflow.quantity
-            } else {
-                bagEntries.append(BagItemEntry(itemId: overflow.itemId, quantity: overflow.quantity))
-            }
+            combatBaloSlots.removeLast()
         }
     }
 
@@ -1100,6 +1168,8 @@ final class PlayerInventoryStore: ObservableObject {
             return "Cần đạt cấp \(item.requiredLevel) để trang bị \(item.name)."
         }
         guard let bagIdx = bagEntries.firstIndex(where: { $0.id == entry.id }) else { return "" }
+
+        combatBaloSlots.removeAll(where: { $0.bagEntryId == entry.id })
 
         let oldEquippedId = equippedByType[targetSlot]
         let oldEquippedMeta = equippedMetaByType[targetSlot] ?? .empty
@@ -1281,6 +1351,9 @@ final class PlayerInventoryStore: ObservableObject {
         guard let item = catalogById[entry.itemId],
               let idx = bagEntries.firstIndex(where: { $0.id == entry.id }) else { return "" }
 
+        if isEntryInBalo(entry.id) {
+            return "Vật phẩm đã cất vào balô, bỏ ra khỏi balô rồi mới bán được."
+        }
         if item.isInfinityStone {
             return "\(item.name) không thể bán hoặc giao dịch."
         }
@@ -1322,16 +1395,113 @@ final class PlayerInventoryStore: ObservableObject {
         return "Đã bán \(item.name) (+\(Self.formatCurrency(refundAmount)) \(unit))."
     }
 
+    static let maxTrashEntries: Int = 20
+    static let trashRetentionSec: TimeInterval = 86_400.0
+    static let trashRestoreGemCost: Int = 5
+
+    func pruneExpiredTrash(now: TimeInterval = Date().timeIntervalSince1970) {
+        let cutoff = now - Self.trashRetentionSec
+        let before = trashEntries.count
+        trashEntries.removeAll(where: { $0.deletedAt < cutoff })
+        if trashEntries.count > Self.maxTrashEntries {
+            trashEntries = Array(trashEntries.prefix(Self.maxTrashEntries))
+        }
+        if trashEntries.count != before {
+            saveState()
+        }
+    }
+
     @discardableResult
     func destroy(entry: BagItemEntry) -> String {
-        guard let item = catalogById[entry.itemId],
-              let idx = bagEntries.firstIndex(where: { $0.id == entry.id }) else { return "" }
-        if !bagEntries[idx].socketedGemIds.isEmpty {
-            return "Cần tháo hết ngọc ở NPC Tiến sĩ trước khi phá hủy \(item.name)."
+        let res = destroyBatch([(entryId: entry.id, quantity: entry.quantity)])
+        return res.message
+    }
+
+    @discardableResult
+    func destroyBatch(_ selections: [(entryId: UUID, quantity: Int)]) -> (ok: Bool, message: String) {
+        guard !selections.isEmpty else {
+            return (false, "Chưa có vật phẩm nào trong ô phá hủy.")
         }
-        bagEntries.remove(at: idx)
+        pruneExpiredTrash()
+        let now = Date().timeIntervalSince1970
+
+        for sel in selections {
+            guard let idx = bagEntries.firstIndex(where: { $0.id == sel.entryId }),
+                  let item = catalogById[bagEntries[idx].itemId] else { continue }
+            if isEntryInBalo(sel.entryId) {
+                return (false, "Vật phẩm đã cất vào balô, bỏ ra khỏi balô rồi mới phá hủy được.")
+            }
+            if !bagEntries[idx].socketedGemIds.isEmpty {
+                return (false, "Cần tháo hết ngọc ở NPC Tiến sĩ trước khi phá hủy \(item.name).")
+            }
+        }
+
+        var destroyedCount = 0
+        for sel in selections {
+            guard let idx = bagEntries.firstIndex(where: { $0.id == sel.entryId }) else { continue }
+            let cur = bagEntries[idx]
+            let take = max(1, min(sel.quantity, cur.quantity))
+            trashEntries.insert(
+                TrashItemEntry(
+                    itemId: cur.itemId,
+                    quantity: take,
+                    holes: cur.holes,
+                    socketedGemIds: cur.socketedGemIds,
+                    deletedAt: now
+                ),
+                at: 0
+            )
+            if cur.quantity > take {
+                bagEntries[idx].quantity -= take
+            } else {
+                bagEntries.remove(at: idx)
+            }
+            destroyedCount += 1
+        }
+
+        if trashEntries.count > Self.maxTrashEntries {
+            trashEntries = Array(trashEntries.prefix(Self.maxTrashEntries))
+        }
         saveState()
-        return "Đã phá hủy \(item.name)!"
+        return (true, "Đã phá hủy \(destroyedCount) loại vật phẩm.")
+    }
+
+    @discardableResult
+    func restoreFromTrash(trashId: UUID) -> (ok: Bool, message: String) {
+        let now = Date().timeIntervalSince1970
+        guard let tIdx = trashEntries.firstIndex(where: { $0.id == trashId }),
+              let item = catalogById[trashEntries[tIdx].itemId] else {
+            return (false, "Vật phẩm không còn trong thùng rác.")
+        }
+        let entry = trashEntries[tIdx]
+        if now - entry.deletedAt >= Self.trashRetentionSec {
+            trashEntries.remove(at: tIdx)
+            saveState()
+            return (false, "\(item.name) đã quá 24 giờ, không nhận lại được.")
+        }
+        let cost = Self.trashRestoreGemCost
+        guard ngoc >= cost else {
+            return (false, "Không đủ \(cost) ngọc để nhận lại \(item.name).")
+        }
+        let canStack = item.stackable && entry.holes == 0 && entry.socketedGemIds.isEmpty
+        if canStack, let bIdx = bagEntries.firstIndex(where: { $0.itemId == entry.itemId && $0.holes == 0 && $0.socketedGemIds.isEmpty }) {
+            ngoc -= cost
+            bagEntries[bIdx].quantity += entry.quantity
+            trashEntries.remove(at: tIdx)
+            saveState()
+            return (true, "Đã nhận lại \(item.name) x\(entry.quantity)!")
+        }
+        guard bagEntries.count < bagCapacity else {
+            return (false, "Hành trang đã đầy (\(bagEntries.count)/\(bagCapacity) ô).")
+        }
+        ngoc -= cost
+        bagEntries.insert(
+            BagItemEntry(itemId: entry.itemId, quantity: entry.quantity, holes: entry.holes, socketedGemIds: entry.socketedGemIds),
+            at: 0
+        )
+        trashEntries.remove(at: tIdx)
+        saveState()
+        return (true, "Đã nhận lại \(item.name)!")
     }
 
     // MARK: - Tổng Hợp Chỉ Số Nhân Vật (Chuẩn $hsr::$cgo: Gốc + Trang bị + Ngọc + Đá thiên hà)
@@ -1939,6 +2109,7 @@ final class PlayerInventoryStore: ObservableObject {
             bagEntries: bagEntries,
             chestEntries: chestEntries,
             combatBaloSlots: combatBaloSlots,
+            trashEntries: trashEntries,
             expBoostUntilTimestamp: expBoostUntilTimestamp,
             potentialPoints: potentialPoints,
             allocatedPotential: allocatedPotential,
@@ -1989,29 +2160,53 @@ final class PlayerInventoryStore: ObservableObject {
         self.soundEnabled = snap.soundEnabled ?? true
         self.effectsEnabled = snap.effectsEnabled ?? true
         self.acceptPKInvites = snap.acceptPKInvites ?? true
-        // Chuẩn hóa ngăn Balo cũ (1 ngăn = 1 cái, đúng giới hạn tối đa/trận, trả phần dư về hành trang)
+        // Chuẩn hóa ngăn Balo (liên kết trực tiếp bagEntryId, tự phục hồi bản cũ chưa có bagEntryId)
         var normalizedSlots: [CombatBaloSlot] = []
         var countsById: [Int: Int] = [:]
         for oldSlot in (snap.combatBaloSlots ?? []) {
-            guard let def = catalogById[oldSlot.itemId],
-                  let spec = CombatItemRegistry.spec(for: def.id),
-                  def.isPackableBattleItem else { continue }
-            let qty = max(1, oldSlot.quantity)
-            for _ in 0..<qty {
+            guard let def = catalogById[oldSlot.itemId] else { continue }
+            let isGun = (def.itype == 5 && !def.isFullBodySkin)
+            let maxMatch: Int
+            if def.isPackableBattleItem, let spec = CombatItemRegistry.spec(for: def.id) {
+                maxMatch = spec.maxPerMatch
+            } else if isGun {
+                maxMatch = 1
+            } else {
+                continue
+            }
+
+            if let existingId = oldSlot.bagEntryId,
+               self.bagEntries.contains(where: { $0.id == existingId }) {
                 let cur = countsById[def.id] ?? 0
-                if cur < spec.maxPerMatch {
-                    normalizedSlots.append(CombatBaloSlot(itemId: def.id, quantity: 1))
+                if cur < maxMatch {
+                    normalizedSlots.append(CombatBaloSlot(id: oldSlot.id, itemId: def.id, quantity: 1, bagEntryId: existingId))
                     countsById[def.id] = cur + 1
+                }
+            } else {
+                let linkedId: UUID
+                if def.stackable, let bIdx = self.bagEntries.firstIndex(where: { $0.itemId == def.id }) {
+                    self.bagEntries[bIdx].quantity += max(1, oldSlot.quantity)
+                    linkedId = self.bagEntries[bIdx].id
                 } else {
-                    if let idx = self.bagEntries.firstIndex(where: { $0.itemId == def.id }) {
-                        self.bagEntries[idx].quantity += 1
-                    } else {
-                        self.bagEntries.append(BagItemEntry(itemId: def.id, quantity: 1))
-                    }
+                    let restored = BagItemEntry(itemId: def.id, quantity: max(1, oldSlot.quantity))
+                    self.bagEntries.append(restored)
+                    linkedId = restored.id
+                }
+                let cur = countsById[def.id] ?? 0
+                if cur < maxMatch {
+                    normalizedSlots.append(CombatBaloSlot(itemId: def.id, quantity: 1, bagEntryId: linkedId))
+                    countsById[def.id] = cur + 1
                 }
             }
         }
         self.combatBaloSlots = normalizedSlots
+        let now = Date().timeIntervalSince1970
+        let cutoff = now - Self.trashRetentionSec
+        self.trashEntries = Array(
+            (snap.trashEntries ?? [])
+                .filter { catalogById[$0.itemId] != nil && $0.deletedAt >= cutoff }
+                .prefix(Self.maxTrashEntries)
+        )
         self.expBoostUntilTimestamp = snap.expBoostUntilTimestamp ?? 0.0
         trimExcessCombatBaloSlots()
         if let savedPts = snap.potentialPoints {

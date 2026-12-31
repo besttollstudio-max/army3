@@ -480,7 +480,135 @@ struct CombatBaloLoadoutStrip: View {
     }
 }
 
-// MARK: - 2c. Hộp Thoại Thông Báo Gốc Màu Kem + Nút OK (Cần đạt cấp X để mua/dùng...)
+// MARK: - 2c. Bộ Hộp Thoại Gốc 9-Slice (popup10..17.png #FFE1B8 + nút 3 mảnh btn0*/btn1*)
+
+struct ArmyClassicPopupFrame<Content: View>: View {
+    let width: CGFloat
+    let minHeight: CGFloat
+    let scale: CGFloat
+    let content: Content
+
+    init(width: CGFloat, minHeight: CGFloat, scale: CGFloat, @ViewBuilder content: () -> Content) {
+        self.width = width
+        self.minHeight = minHeight
+        self.scale = scale
+        self.content = content()
+    }
+
+    var body: some View {
+        let corner: CGFloat = 20.0 * scale
+        let centerFill = Color(red: 255.0 / 255.0, green: 225.0 / 255.0, blue: 184.0 / 255.0) // #FFE1B8 gốc
+
+        content
+            .frame(width: width)
+            .frame(minHeight: minHeight)
+            .background(
+                GeometryReader { geo in
+                    let w = geo.size.width
+                    let h = geo.size.height
+                    let c = min(corner, min(w, h) * 0.42)
+                    let store = Army3AssetStore.shared
+                    if let p0 = store.uiImage(named: "popup10.png"),
+                       let p1 = store.uiImage(named: "popup11.png"),
+                       let p2 = store.uiImage(named: "popup12.png"),
+                       let p3 = store.uiImage(named: "popup13.png"),
+                       let p4 = store.uiImage(named: "popup14.png"),
+                       let p5 = store.uiImage(named: "popup15.png"),
+                       let p6 = store.uiImage(named: "popup16.png"),
+                       let p7 = store.uiImage(named: "popup17.png") {
+                        Canvas { ctx, sz in
+                            let cw = max(0.0, sz.width - c * 2.0)
+                            let ch = max(0.0, sz.height - c * 2.0)
+                            ctx.fill(Path(CGRect(x: c - 1.0, y: c - 1.0, width: cw + 2.0, height: ch + 2.0)), with: .color(centerFill))
+                            ctx.draw(ctx.resolve(Image(uiImage: p1)), in: CGRect(x: c - 0.5, y: 0.0, width: cw + 1.0, height: c))
+                            ctx.draw(ctx.resolve(Image(uiImage: p6)), in: CGRect(x: c - 0.5, y: sz.height - c, width: cw + 1.0, height: c))
+                            ctx.draw(ctx.resolve(Image(uiImage: p3)), in: CGRect(x: 0.0, y: c - 0.5, width: c, height: ch + 1.0))
+                            ctx.draw(ctx.resolve(Image(uiImage: p4)), in: CGRect(x: sz.width - c, y: c - 0.5, width: c, height: ch + 1.0))
+                            ctx.draw(ctx.resolve(Image(uiImage: p0)), in: CGRect(x: 0.0, y: 0.0, width: c, height: c))
+                            ctx.draw(ctx.resolve(Image(uiImage: p2)), in: CGRect(x: sz.width - c, y: 0.0, width: c, height: c))
+                            ctx.draw(ctx.resolve(Image(uiImage: p5)), in: CGRect(x: 0.0, y: sz.height - c, width: c, height: c))
+                            ctx.draw(ctx.resolve(Image(uiImage: p7)), in: CGRect(x: sz.width - c, y: sz.height - c, width: c, height: c))
+                        }
+                    } else {
+                        RoundedRectangle(cornerRadius: 8.5 * scale, style: .continuous)
+                            .fill(centerFill)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 8.5 * scale, style: .continuous)
+                                    .stroke(Color(red: 94.0 / 255.0, green: 58.0 / 255.0, blue: 28.0 / 255.0), lineWidth: 1.5)
+                            )
+                    }
+                }
+            )
+            .shadow(color: Color.black.opacity(0.45), radius: 8.0 * scale, x: 0.0, y: 3.0 * scale)
+    }
+}
+
+struct ArmyClassic3SliceButton: View {
+    let title: String
+    let width: CGFloat
+    let height: CGFloat
+    let scale: CGFloat
+    var isDanger: Bool = false
+    let onTap: () -> Void
+
+    @State private var isTouching: Bool = false
+
+    var body: some View {
+        let capW = min(height * 0.42, width * 0.30)
+        let store = Army3AssetStore.shared
+        let prefix = isTouching ? "btn1" : "btn0"
+
+        ZStack {
+            if isDanger {
+                RoundedRectangle(cornerRadius: 6.0 * scale, style: .continuous)
+                    .fill(isTouching
+                          ? Color(red: 162.0 / 255.0, green: 42.0 / 255.0, blue: 32.0 / 255.0)
+                          : Color(red: 196.0 / 255.0, green: 68.0 / 255.0, blue: 48.0 / 255.0))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6.0 * scale, style: .continuous)
+                            .stroke(Color(red: 78.0 / 255.0, green: 20.0 / 255.0, blue: 14.0 / 255.0), lineWidth: 1.2)
+                    )
+            } else if let lImg = store.uiImage(named: "\(prefix)left.png"),
+                      let mImg = store.uiImage(named: "\(prefix)mid.png"),
+                      let rImg = store.uiImage(named: "\(prefix)right.png") {
+                HStack(spacing: 0.0) {
+                    Image(uiImage: lImg).resizable().interpolation(.high).frame(width: capW, height: height)
+                    Image(uiImage: mImg).resizable().interpolation(.high).frame(width: max(1.0, width - capW * 2.0), height: height)
+                    Image(uiImage: rImg).resizable().interpolation(.high).frame(width: capW, height: height)
+                }
+            } else {
+                RoundedRectangle(cornerRadius: 6.0 * scale, style: .continuous)
+                    .fill(Color(red: 242.0 / 255.0, green: 174.0 / 255.0, blue: 51.0 / 255.0))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6.0 * scale, style: .continuous)
+                            .stroke(Color(red: 76.0 / 255.0, green: 42.0 / 255.0, blue: 14.0 / 255.0), lineWidth: 1.2)
+                    )
+            }
+
+            Text(title)
+                .font(.system(size: 10.2 * scale, weight: .heavy))
+                .foregroundColor(isDanger ? Color.white : Color(red: 46.0 / 255.0, green: 20.0 / 255.0, blue: 4.0 / 255.0))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .padding(.horizontal, 6.0 * scale)
+        }
+        .frame(width: width, height: height)
+        .scaleEffect(isTouching ? 0.96 : 1.0)
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 0.0)
+                .onChanged { _ in if !isTouching { isTouching = true } }
+                .onEnded { val in
+                    isTouching = false
+                    if abs(val.translation.width) < 36.0 && abs(val.translation.height) < 36.0 {
+                        let impact = UIImpactFeedbackGenerator(style: .light)
+                        impact.impactOccurred()
+                        onTap()
+                    }
+                }
+        )
+    }
+}
 
 struct ArmyClassicAlertDialog: View {
     let message: String
@@ -489,13 +617,13 @@ struct ArmyClassicAlertDialog: View {
 
     var body: some View {
         let s = scale
-        let boxW = min(max(340.0 * s, 260.0), 480.0 * s)
-        let boxH = max(86.0 * s, 76.0)
-        let btnW = 84.0 * s
-        let btnH = 28.0 * s
+        let boxW = min(max(320.0 * s, 250.0), 440.0 * s)
+        let boxH = max(84.0 * s, 74.0)
+        let btnW = 86.0 * s
+        let btnH = 29.0 * s
 
         ZStack {
-            Color.black.opacity(0.28)
+            Color.black.opacity(0.32)
                 .ignoresSafeArea(.all)
                 .contentShape(Rectangle())
                 .onTapGesture {
@@ -505,41 +633,236 @@ struct ArmyClassicAlertDialog: View {
                 }
 
             ZStack(alignment: .bottom) {
-                VStack(spacing: 0.0) {
-                    Spacer(minLength: 8.0 * s)
-                    Text(message)
-                        .font(.system(size: 11.2 * s, weight: .bold))
-                        .foregroundColor(Color(red: 42.0 / 255.0, green: 22.0 / 255.0, blue: 8.0 / 255.0))
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 18.0 * s)
-                    Spacer(minLength: 18.0 * s)
+                ArmyClassicPopupFrame(width: boxW, minHeight: boxH, scale: s) {
+                    VStack(spacing: 0.0) {
+                        Spacer(minLength: 14.0 * s)
+                        Text(message)
+                            .font(.system(size: 11.0 * s, weight: .bold))
+                            .foregroundColor(Color(red: 42.0 / 255.0, green: 22.0 / 255.0, blue: 8.0 / 255.0))
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, 20.0 * s)
+                        Spacer(minLength: 22.0 * s)
+                    }
                 }
-                .frame(width: boxW, height: boxH)
-                .background(
-                    RoundedRectangle(cornerRadius: 8.5 * s, style: .continuous)
-                        .fill(Color(red: 247.0 / 255.0, green: 218.0 / 255.0, blue: 179.0 / 255.0))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 8.5 * s, style: .continuous)
-                                .stroke(Color(red: 94.0 / 255.0, green: 58.0 / 255.0, blue: 28.0 / 255.0), lineWidth: 1.4)
-                        )
-                )
-                .shadow(color: Color.black.opacity(0.42), radius: 8.0 * s, x: 0.0, y: 3.0 * s)
 
-                ClassicDrawerGoldButton(title: "OK", width: btnW, height: btnH, scale: s) {
+                ArmyClassic3SliceButton(title: "OK", width: btnW, height: btnH, scale: s) {
                     onDismiss()
                 }
-                .overlay(
-                    RoundedRectangle(cornerRadius: 6.0 * s, style: .continuous)
-                        .stroke(Color(red: 76.0 / 255.0, green: 42.0 / 255.0, blue: 14.0 / 255.0), lineWidth: 1.2)
-                        .allowsHitTesting(false)
-                )
-                .offset(y: btnH * 0.48)
+                .offset(y: btnH * 0.46)
             }
             .padding(.bottom, btnH * 0.5)
         }
         .ignoresSafeArea(.all)
     }
+}
+
+struct ArmyClassicConfirmDialog: View {
+    let message: String
+    let confirmTitle: String
+    let cancelTitle: String
+    var isDanger: Bool = false
+    let scale: CGFloat
+    let onConfirm: () -> Void
+    let onCancel: () -> Void
+
+    var body: some View {
+        let s = scale
+        let boxW = min(max(335.0 * s, 260.0), 450.0 * s)
+        let boxH = max(92.0 * s, 80.0)
+        let btnW = 90.0 * s
+        let btnH = 29.0 * s
+
+        ZStack {
+            Color.black.opacity(0.36)
+                .ignoresSafeArea(.all)
+                .contentShape(Rectangle())
+                .onTapGesture { onCancel() }
+
+            ZStack(alignment: .bottom) {
+                ArmyClassicPopupFrame(width: boxW, minHeight: boxH, scale: s) {
+                    VStack(spacing: 0.0) {
+                        Spacer(minLength: 15.0 * s)
+                        Text(message)
+                            .font(.system(size: 10.8 * s, weight: .bold))
+                            .foregroundColor(Color(red: 42.0 / 255.0, green: 22.0 / 255.0, blue: 8.0 / 255.0))
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, 20.0 * s)
+                        Spacer(minLength: 24.0 * s)
+                    }
+                }
+
+                HStack(spacing: 18.0 * s) {
+                    ArmyClassic3SliceButton(title: confirmTitle, width: btnW, height: btnH, scale: s, isDanger: isDanger) {
+                        onConfirm()
+                    }
+                    ArmyClassic3SliceButton(title: cancelTitle, width: btnW, height: btnH, scale: s) {
+                        onCancel()
+                    }
+                }
+                .offset(y: btnH * 0.46)
+            }
+            .padding(.bottom, btnH * 0.5)
+        }
+        .ignoresSafeArea(.all)
+    }
+}
+
+struct ArmyClassicNumberInputDialog: View {
+    let title: String
+    let subtitle: String
+    let minVal: Int
+    let maxVal: Int
+    let initialVal: Int
+    let scale: CGFloat
+    let onSubmit: (Int) -> Void
+    let onCancel: () -> Void
+
+    @State private var inputText: String
+    @State private var errorMsg: String? = nil
+    @FocusState private var isFocused: Bool
+
+    init(
+        title: String,
+        subtitle: String,
+        minVal: Int = 1,
+        maxVal: Int,
+        initialVal: Int = 1,
+        scale: CGFloat,
+        onSubmit: @escaping (Int) -> Void,
+        onCancel: @escaping () -> Void
+    ) {
+        self.title = title
+        self.subtitle = subtitle
+        self.minVal = minVal
+        self.maxVal = max(minVal, maxVal)
+        self.initialVal = max(minVal, min(initialVal, max(minVal, maxVal)))
+        self.scale = scale
+        self.onSubmit = onSubmit
+        self.onCancel = onCancel
+        _inputText = State(initialValue: "\(max(minVal, min(initialVal, max(minVal, maxVal))))")
+    }
+
+    var body: some View {
+        let s = scale
+        let boxW = min(max(310.0 * s, 250.0), 400.0 * s)
+        let btnW = 86.0 * s
+        let btnH = 29.0 * s
+        let brownText = Color(red: 46.0 / 255.0, green: 22.0 / 255.0, blue: 6.0 / 255.0)
+
+        ZStack {
+            Color.black.opacity(0.38)
+                .ignoresSafeArea(.all)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    isFocused = false
+                    onCancel()
+                }
+
+            ZStack(alignment: .bottom) {
+                ArmyClassicPopupFrame(width: boxW, minHeight: 118.0 * s, scale: s) {
+                    VStack(spacing: 7.0 * s) {
+                        Text(title)
+                            .font(.system(size: 10.6 * s, weight: .bold))
+                            .foregroundColor(brownText)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        if !subtitle.isEmpty {
+                            Text(subtitle)
+                                .font(.system(size: 8.8 * s, weight: .semibold))
+                                .foregroundColor(brownText.opacity(0.78))
+                                .multilineTextAlignment(.center)
+                        }
+
+                        TextField("\(minVal) - \(maxVal)", text: $inputText)
+                            .keyboardType(.numberPad)
+                            .focused($isFocused)
+                            .submitLabel(.done)
+                            .onSubmit { handleOK() }
+                            .font(.system(size: 11.5 * s, weight: .bold))
+                            .foregroundColor(Color(red: 0.12, green: 0.08, blue: 0.04))
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 10.0 * s)
+                            .frame(width: 136.0 * s, height: 27.0 * s)
+                            .background(
+                                RoundedRectangle(cornerRadius: 4.5 * s, style: .continuous)
+                                    .fill(Color.white.opacity(0.95))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 4.5 * s, style: .continuous)
+                                            .stroke(brownText.opacity(0.70), lineWidth: 1.2 * s)
+                                    )
+                            )
+
+                        if let err = errorMsg {
+                            Text(err)
+                                .font(.system(size: 8.4 * s, weight: .bold))
+                                .foregroundColor(Color(red: 0.75, green: 0.12, blue: 0.08))
+                                .multilineTextAlignment(.center)
+                        }
+                    }
+                    .padding(.horizontal, 18.0 * s)
+                    .padding(.top, 14.0 * s)
+                    .padding(.bottom, 22.0 * s)
+                }
+
+                HStack(spacing: 18.0 * s) {
+                    ArmyClassic3SliceButton(title: "OK", width: btnW, height: btnH, scale: s) {
+                        handleOK()
+                    }
+                    ArmyClassic3SliceButton(title: "Hủy", width: btnW, height: btnH, scale: s) {
+                        isFocused = false
+                        onCancel()
+                    }
+                }
+                .offset(y: btnH * 0.46)
+            }
+            .padding(.bottom, btnH * 0.5)
+            .offset(y: isFocused ? -44.0 * s : 0.0)
+            .animation(.easeOut(duration: 0.18), value: isFocused)
+        }
+        .ignoresSafeArea(.all)
+        .onAppear {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                isFocused = true
+            }
+        }
+    }
+
+    private func handleOK() {
+        let trimmed = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let v = Int(trimmed), v >= minVal, v <= maxVal else {
+            errorMsg = "Số lượng không hợp lệ (\(minVal) - \(maxVal))."
+            return
+        }
+        isFocused = false
+        onSubmit(v)
+    }
+}
+
+struct PendingConfirmModal {
+    let message: String
+    let confirmTitle: String
+    let cancelTitle: String
+    let isDanger: Bool
+    let onConfirm: () -> Void
+}
+
+struct PendingNumberInputModal {
+    let title: String
+    let subtitle: String
+    let minVal: Int
+    let maxVal: Int
+    let initialVal: Int
+    let onSubmit: (Int) -> Void
+}
+
+struct DestroyQueueItem: Identifiable, Equatable {
+    var id: UUID { bagEntryId }
+    let bagEntryId: UUID
+    let itemId: Int
+    var quantity: Int
 }
 
 // MARK: - 3. Nút Vàng Gốc tabshop0/tabshop1 Dùng Trong Khung Xổ Dọc (Mua / Mua vàng / Mua ngọc / Mua nhiều / Tháo ra)
@@ -616,25 +939,33 @@ struct QuartermasterDualShopView: View {
     @State private var pullNextArmed: Bool = false
     @State private var pullPrevArmed: Bool = false
     @State private var expandedShopItemId: Int? = nil
-    @State private var bulkQtyPickerOpen: Bool = false
-    @State private var selectedBulkQty: Int = 5
 
     @State private var expandedEquippedSlot: Int? = nil
     @State private var expandedBagSlotIndex: Int? = nil
-    @State private var statusBanner: String? = nil
     @State private var classicAlertMessage: String? = nil
+    @State private var pendingConfirm: PendingConfirmModal? = nil
+    @State private var pendingNumberInput: PendingNumberInputModal? = nil
+
+    // Trạng thái chuẩn $Qxe: Ô phá hủy (tối đa 50 loại) & Thùng rác (20 món / 24 giờ)
+    @State private var destroyQueue: [DestroyQueueItem] = []
+    @State private var showTrashBin: Bool = false
 
     private let itemsPerPage = 20
 
-    private let headerNavy = Color(red: 5.0 / 255.0, green: 51.0 / 255.0, blue: 86.0 / 255.0)
-    private let subBarCyan = Color(red: 6.0 / 255.0, green: 152.0 / 255.0, blue: 214.0 / 255.0)
-    private let rowBg = Color(red: 196.0 / 255.0, green: 235.0 / 255.0, blue: 250.0 / 255.0)
-    private let rowSelectedBg = Color(red: 43.0 / 255.0, green: 123.0 / 255.0, blue: 181.0 / 255.0)
-    private let detailDrawerBg = Color(red: 76.0 / 255.0, green: 117.0 / 255.0, blue: 150.0 / 255.0)
-    private let rowDivider = Color(red: 142.0 / 255.0, green: 204.0 / 255.0, blue: 229.0 / 255.0)
+    // Bảng màu 100% chuẩn gốc $hsr / $Qxe từ GameLogic.dll
+    private let headerNavy = Color(red: 0.0 / 255.0, green: 64.0 / 255.0, blue: 114.0 / 255.0)        // #004072
+    private let subBarCyan = Color(red: 0.0 / 255.0, green: 114.0 / 255.0, blue: 173.0 / 255.0)       // #0072AD
+    private let equippedRowBg = Color(red: 217.0 / 255.0, green: 236.0 / 255.0, blue: 255.0 / 255.0)  // #D9ECFF (7 ô trang bị)
+    private let rowBg = Color(red: 177.0 / 255.0, green: 223.0 / 255.0, blue: 242.0 / 255.0)          // #B1DFF2 (ô thường)
+    private let rowSelectedBg = Color(red: 0.0 / 255.0, green: 96.0 / 255.0, blue: 149.0 / 255.0)     // #006095 (ô đang chọn)
+    private let baloMarkedBg = Color(red: 255.0 / 255.0, green: 170.0 / 255.0, blue: 51.0 / 255.0)    // #FFAA33 (đang trong balô)
+    private let detailDrawerBg = Color(red: 76.0 / 255.0, green: 117.0 / 255.0, blue: 150.0 / 255.0)  // #4C7596
+    private let rowDivider = Color(red: 122.0 / 255.0, green: 186.0 / 255.0, blue: 214.0 / 255.0)
     private let nameTextBlue = Color(red: 14.0 / 255.0, green: 62.0 / 255.0, blue: 102.0 / 255.0)
     private let equipGreen = Color(red: 58.0 / 255.0, green: 218.0 / 255.0, blue: 72.0 / 255.0)
     private let priceYellow = Color(red: 1.0, green: 0.92, blue: 0.22)
+    private let destroySlotBg = Color(red: 30.0 / 255.0, green: 92.0 / 255.0, blue: 140.0 / 255.0)    // #1E5C8C
+    private let destroyAccent = Color(red: 119.0 / 255.0, green: 207.0 / 255.0, blue: 244.0 / 255.0)  // #77CFF4
 
     init(mode: QuartermasterShopMode, inventory: PlayerInventoryStore, onClose: @escaping () -> Void) {
         self.mode = mode
@@ -730,36 +1061,54 @@ struct QuartermasterDualShopView: View {
             HStack(spacing: 0.0) {
                 leftShopPanel(width: panelW, scale: s)
 
-                ZStack(alignment: .bottom) {
-                    Color.clear
-                        .contentShape(Rectangle())
-                        .onTapGesture { onClose() }
-
-                    if let msg = statusBanner {
-                        Text(msg)
-                            .font(.system(size: 9.6 * s, weight: .semibold))
-                            .foregroundColor(Color.white)
-                            .padding(.horizontal, 10.0 * s)
-                            .padding(.vertical, 5.0 * s)
-                            .background(
-                                RoundedRectangle(cornerRadius: 4.0 * s, style: .continuous)
-                                    .fill(Color.black.opacity(0.78))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 4.0 * s, style: .continuous)
-                                            .stroke(Color.yellow.opacity(0.65), lineWidth: 0.8)
-                                    )
-                            )
-                            .padding(.bottom, 12.0 * s)
-                            .allowsHitTesting(false)
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture { onClose() }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                 rightBagPanel(width: panelW, scale: s)
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
+            .onAppear {
+                if mode == .phaHuy {
+                    inventory.pruneExpiredTrash()
+                }
+            }
             .overlay(
-                Group {
+                ZStack {
+                    if let inputModal = pendingNumberInput {
+                        ArmyClassicNumberInputDialog(
+                            title: inputModal.title,
+                            subtitle: inputModal.subtitle,
+                            minVal: inputModal.minVal,
+                            maxVal: inputModal.maxVal,
+                            initialVal: inputModal.initialVal,
+                            scale: s,
+                            onSubmit: { val in
+                                pendingNumberInput = nil
+                                inputModal.onSubmit(val)
+                            },
+                            onCancel: {
+                                pendingNumberInput = nil
+                            }
+                        )
+                    }
+                    if let confirmModal = pendingConfirm {
+                        ArmyClassicConfirmDialog(
+                            message: confirmModal.message,
+                            confirmTitle: confirmModal.confirmTitle,
+                            cancelTitle: confirmModal.cancelTitle,
+                            isDanger: confirmModal.isDanger,
+                            scale: s,
+                            onConfirm: {
+                                pendingConfirm = nil
+                                confirmModal.onConfirm()
+                            },
+                            onCancel: {
+                                pendingConfirm = nil
+                            }
+                        )
+                    }
                     if let alertMsg = classicAlertMessage {
                         ArmyClassicAlertDialog(message: alertMsg, scale: s) {
                             classicAlertMessage = nil
@@ -787,7 +1136,6 @@ struct QuartermasterDualShopView: View {
                             selectedTabKey = tab.key
                             currentPage = 1
                             expandedShopItemId = nil
-                            bulkQtyPickerOpen = false
                             pullNextArmed = false
                             pullPrevArmed = false
                             lastTopMinY = 0.0
@@ -812,8 +1160,10 @@ struct QuartermasterDualShopView: View {
                 }
 
                 if mode == .phaHuy {
-                    Text("Chọn món bên Hành trang để phá hủy")
-                        .font(.system(size: 8.8 * s, weight: .semibold))
+                    Text(showTrashBin
+                         ? "Vật phẩm đã phá hủy (\(inventory.trashEntries.count)/\(PlayerInventoryStore.maxTrashEntries))"
+                         : "Ô phá hủy (\(destroyQueue.count)/50) - bấm để bỏ ra")
+                        .font(.system(size: 8.4 * s, weight: .semibold))
                         .foregroundColor(Color.white)
                         .lineLimit(1)
                 } else {
@@ -828,17 +1178,9 @@ struct QuartermasterDualShopView: View {
             .frame(height: 22.0 * s)
             .background(subBarCyan)
 
-            // 3. Danh sách vật phẩm + Pull-up/Pull-down tự động chuyển trang
+            // 3. Danh sách vật phẩm + Pull-up/Pull-down tự động chuyển trang (hoặc Ô phá hủy / Thùng rác chuẩn $Qxe)
             if mode == .phaHuy {
-                VStack(spacing: 8.0 * s) {
-                    Spacer()
-                    Text("PHÁ HỦY VẬT PHẨM")
-                        .font(.system(size: 10.2 * s, weight: .bold))
-                        .foregroundColor(nameTextBlue)
-                    Spacer()
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(rowBg)
+                destroyLeftPanelContent(scale: s)
             } else {
                 GeometryReader { scrollGeo in
                     let viewportH = scrollGeo.size.height
@@ -886,14 +1228,7 @@ struct QuartermasterDualShopView: View {
                                     .onTapGesture {
                                         let impact = UIImpactFeedbackGenerator(style: .light)
                                         impact.impactOccurred()
-                                        if expandedShopItemId == item.id {
-                                            expandedShopItemId = nil
-                                            bulkQtyPickerOpen = false
-                                        } else {
-                                            expandedShopItemId = item.id
-                                            bulkQtyPickerOpen = false
-                                            selectedBulkQty = 5
-                                        }
+                                        expandedShopItemId = (expandedShopItemId == item.id) ? nil : item.id
                                     }
 
                                 if isExpanded {
@@ -1036,7 +1371,29 @@ struct QuartermasterDualShopView: View {
             classicAlertMessage = "Cần đạt cấp \(item.requiredLevel) để mua \(item.name)."
             return
         }
-        showToast(inventory.buy(item, quantity: quantity, useAltGem: useAltGem))
+        let qty = max(1, min(quantity, 99))
+        let payingGem: Bool
+        let unitPrice: Int
+        if useAltGem, let altG = item.altGemPrice {
+            payingGem = true
+            unitPrice = altG
+        } else {
+            payingGem = item.isGem
+            unitPrice = item.price
+        }
+        let totalCost = unitPrice * qty
+        let unitLabel = payingGem ? "ngọc" : "xu"
+        let qtyLabel = qty > 1 ? "\(qty) \(item.name)" : item.name
+        pendingConfirm = PendingConfirmModal(
+            message: "Bạn có chắc muốn mua \(qtyLabel) với giá \(PlayerInventoryStore.formatCurrency(totalCost)) \(unitLabel) không?",
+            confirmTitle: "Đồng ý",
+            cancelTitle: "Không",
+            isDanger: false,
+            onConfirm: {
+                let msg = inventory.buy(item, quantity: qty, useAltGem: useAltGem)
+                classicAlertMessage = msg
+            }
+        )
     }
 
     @ViewBuilder
@@ -1081,39 +1438,7 @@ struct QuartermasterDualShopView: View {
                     .padding(.horizontal, 4.0 * s)
             }
 
-            // 4. Chọn nhanh số lượng khi bấm "Mua nhiều"
-            if bulkQtyPickerOpen {
-                let bQty = max(1, item.shopBundleQuantity)
-                let totalRecv = selectedBulkQty * bQty
-                let okTitle = bQty > 1 ? "Nhận \(totalRecv)" : "OK"
-                let okWidth: CGFloat = (bQty > 1 ? 48.0 : 32.0) * s
-                HStack(spacing: 4.0 * s) {
-                    Text("SL:")
-                        .font(.system(size: 8.0 * s, weight: .semibold))
-                        .foregroundColor(Color.white)
-                    ForEach([2, 5, 10, 20], id: \.self) { qty in
-                        Button(action: { selectedBulkQty = qty }) {
-                            Text("x\(qty)")
-                                .font(.system(size: 8.0 * s, weight: .bold))
-                                .foregroundColor(selectedBulkQty == qty ? Color(red: 0.22, green: 0.08, blue: 0.0) : Color.white)
-                                .padding(.horizontal, 5.0 * s)
-                                .padding(.vertical, 2.0 * s)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 3.0 * s)
-                                        .fill(selectedBulkQty == qty ? Color(red: 1.0, green: 0.80, blue: 0.22) : Color.black.opacity(0.25))
-                                )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    ClassicDrawerGoldButton(title: okTitle, width: okWidth, height: 19.0 * s, scale: s) {
-                        bulkQtyPickerOpen = false
-                        triggerShopBuy(item: item, quantity: selectedBulkQty, useAltGem: false)
-                    }
-                }
-                .padding(.top, 1.0 * s)
-            }
-
-            // 5. Hàng nút vàng tabshop0 căn giữa chuẩn gốc
+            // 4. Hàng nút vàng tabshop0 căn giữa chuẩn gốc (bấm Mua nhiều mở hộp thoại nhập số chuẩn gốc!)
             HStack(spacing: 6.0 * s) {
                 Spacer(minLength: 0.0)
                 if hasDual {
@@ -1124,22 +1449,14 @@ struct QuartermasterDualShopView: View {
                         triggerShopBuy(item: item, quantity: 1, useAltGem: true)
                     }
                     ClassicDrawerGoldButton(title: "Mua\nnhiều", width: btnW, height: btnH, scale: s) {
-                        if !inventory.meetsLevelRequirement(for: item) {
-                            classicAlertMessage = "Cần đạt cấp \(item.requiredLevel) để mua \(item.name)."
-                        } else {
-                            bulkQtyPickerOpen.toggle()
-                        }
+                        openBulkBuyDialog(for: item)
                     }
                 } else {
                     ClassicDrawerGoldButton(title: "Mua", width: btnW, height: btnH, scale: s) {
                         triggerShopBuy(item: item, quantity: 1, useAltGem: false)
                     }
                     ClassicDrawerGoldButton(title: "Mua\nnhiều", width: btnW, height: btnH, scale: s) {
-                        if !inventory.meetsLevelRequirement(for: item) {
-                            classicAlertMessage = "Cần đạt cấp \(item.requiredLevel) để mua \(item.name)."
-                        } else {
-                            bulkQtyPickerOpen.toggle()
-                        }
+                        openBulkBuyDialog(for: item)
                     }
                 }
                 Spacer(minLength: 0.0)
@@ -1211,6 +1528,8 @@ struct QuartermasterDualShopView: View {
                                 quantity: nil,
                                 socketMeta: slot.socketMeta,
                                 isEquipped: true,
+                                isInBalo: false,
+                                isQueuedDestroy: false,
                                 isSelected: isExp,
                                 scale: s
                             )
@@ -1225,7 +1544,7 @@ struct QuartermasterDualShopView: View {
                                 equippedInlineDetailDrawer(slot: slot, item: item, scale: s)
                             }
                         } else {
-                            emptySlotRow(scale: s)
+                            emptySlotRow(isEquippedSlot: true, scale: s)
                         }
                     }
 
@@ -1234,26 +1553,36 @@ struct QuartermasterDualShopView: View {
                         if let entry = inventory.bagEntry(at: slotIdx),
                            let item = inventory.itemDef(forId: entry.itemId) {
                             let isExp = (expandedBagSlotIndex == slotIdx)
+                            let inBalo = inventory.isEntryInBalo(entry.id)
+                            let queued = destroyQueue.contains(where: { $0.bagEntryId == entry.id })
                             bagRow(
                                 item: item,
                                 quantity: entry.quantity > 1 ? entry.quantity : nil,
                                 socketMeta: entry.socketMeta,
                                 isEquipped: false,
+                                isInBalo: inBalo,
+                                isQueuedDestroy: queued,
                                 isSelected: isExp,
                                 scale: s
                             )
                             .onTapGesture {
                                 let impact = UIImpactFeedbackGenerator(style: .light)
                                 impact.impactOccurred()
-                                expandedEquippedSlot = nil
-                                expandedBagSlotIndex = (expandedBagSlotIndex == slotIdx) ? nil : slotIdx
+                                if mode == .phaHuy {
+                                    expandedEquippedSlot = nil
+                                    expandedBagSlotIndex = nil
+                                    handleTapBagItemForDestroy(entry: entry, item: item)
+                                } else {
+                                    expandedEquippedSlot = nil
+                                    expandedBagSlotIndex = (expandedBagSlotIndex == slotIdx) ? nil : slotIdx
+                                }
                             }
 
-                            if isExp {
+                            if isExp && mode != .phaHuy {
                                 bagInlineDetailDrawer(entry: entry, item: item, scale: s)
                             }
                         } else {
-                            emptySlotRow(scale: s)
+                            emptySlotRow(isEquippedSlot: false, scale: s)
                         }
                     }
                 }
@@ -1321,7 +1650,9 @@ struct QuartermasterDualShopView: View {
                             msg = inventory.unequipAccessorySlot()
                         }
                         expandedEquippedSlot = nil
-                        showToast(msg)
+                        if msg.contains("đầy") {
+                            classicAlertMessage = msg
+                        }
                     }
                     Spacer()
                 }
@@ -1375,57 +1706,59 @@ struct QuartermasterDualShopView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            HStack(spacing: 6.0 * s) {
+            let inBalo = inventory.isEntryInBalo(entry.id)
+            let canPackBalo = inventory.canPackIntoBalo(entry: entry)
+
+            HStack(spacing: 5.0 * s) {
                 Spacer(minLength: 0.0)
-                if mode == .phaHuy {
-                    ClassicDrawerGoldButton(title: "Phá hủy", width: 64.0 * s, height: 24.5 * s, scale: s, isDanger: true) {
-                        let msg = inventory.destroy(entry: entry)
+                if item.isSocketableEquipment {
+                    ClassicDrawerGoldButton(title: "Trang bị", width: 54.0 * s, height: 24.5 * s, scale: s) {
+                        if !inventory.meetsLevelRequirement(for: item) {
+                            classicAlertMessage = "Cần đạt cấp \(item.requiredLevel) để trang bị \(item.name)."
+                            return
+                        }
+                        _ = inventory.equip(entry: entry)
                         expandedBagSlotIndex = nil
-                        showToast(msg)
                     }
-                } else {
-                    if item.isSocketableEquipment {
-                        ClassicDrawerGoldButton(title: "Trang bị", width: 62.0 * s, height: 24.5 * s, scale: s) {
-                            if !inventory.meetsLevelRequirement(for: item) {
-                                classicAlertMessage = "Cần đạt cấp \(item.requiredLevel) để trang bị \(item.name)."
-                                return
+                    if item.itype == 5 && !item.isFullBodySkin {
+                        if inBalo {
+                            ClassicDrawerGoldButton(title: "Bỏ balô", width: 52.0 * s, height: 24.5 * s, scale: s) {
+                                _ = inventory.unpackEntryFromCombatBalo(entryId: entry.id)
                             }
-                            let msg = inventory.equip(entry: entry)
-                            expandedBagSlotIndex = nil
-                            showToast(msg)
-                        }
-                    } else if item.isLobbyConsumable {
-                        ClassicDrawerGoldButton(title: "Sử dụng", width: 62.0 * s, height: 24.5 * s, scale: s) {
-                            if !inventory.meetsLevelRequirement(for: item) {
-                                classicAlertMessage = "Cần đạt cấp \(item.requiredLevel) để dùng \(item.name)."
-                                return
+                        } else if canPackBalo {
+                            ClassicDrawerGoldButton(title: "Cất balô", width: 54.0 * s, height: 24.5 * s, scale: s) {
+                                let res = inventory.packIntoCombatBalo(entry: entry)
+                                if !res.ok { classicAlertMessage = res.message }
                             }
-                            let msg = inventory.useItem(entry: entry)
-                            if inventory.bagEntries.first(where: { $0.id == entry.id }) == nil {
-                                expandedBagSlotIndex = nil
-                            }
-                            showToast(msg)
-                        }
-                    } else if item.isPackableBattleItem {
-                        ClassicDrawerGoldButton(title: "Cất balô", width: 62.0 * s, height: 24.5 * s, scale: s) {
-                            if !inventory.meetsLevelRequirement(for: item) {
-                                classicAlertMessage = "Cần đạt cấp \(item.requiredLevel) để dùng \(item.name)."
-                                return
-                            }
-                            let msg = inventory.packIntoCombatBalo(entry: entry)
-                            if inventory.bagEntries.first(where: { $0.id == entry.id }) == nil {
-                                expandedBagSlotIndex = nil
-                            }
-                            showToast(msg)
                         }
                     }
-                    ClassicDrawerGoldButton(title: "Bán", width: 54.0 * s, height: 24.5 * s, scale: s) {
-                        let msg = inventory.sell(entry: entry)
+                } else if item.isLobbyConsumable {
+                    ClassicDrawerGoldButton(title: "Sử dụng", width: 58.0 * s, height: 24.5 * s, scale: s) {
+                        if !inventory.meetsLevelRequirement(for: item) {
+                            classicAlertMessage = "Cần đạt cấp \(item.requiredLevel) để dùng \(item.name)."
+                            return
+                        }
+                        let msg = inventory.useItem(entry: entry)
                         if inventory.bagEntries.first(where: { $0.id == entry.id }) == nil {
                             expandedBagSlotIndex = nil
                         }
-                        showToast(msg)
+                        if !msg.isEmpty { classicAlertMessage = msg }
                     }
+                } else if item.isPackableBattleItem {
+                    if canPackBalo {
+                        ClassicDrawerGoldButton(title: "Cất balô", width: 56.0 * s, height: 24.5 * s, scale: s) {
+                            let res = inventory.packIntoCombatBalo(entry: entry)
+                            if !res.ok { classicAlertMessage = res.message }
+                        }
+                    }
+                    if inBalo {
+                        ClassicDrawerGoldButton(title: "Bỏ balô", width: 54.0 * s, height: 24.5 * s, scale: s) {
+                            _ = inventory.unpackEntryFromCombatBalo(entryId: entry.id)
+                        }
+                    }
+                }
+                ClassicDrawerGoldButton(title: "Bán", width: 44.0 * s, height: 24.5 * s, scale: s) {
+                    triggerBagSell(entry: entry, item: item)
                 }
                 Spacer(minLength: 0.0)
             }
@@ -1444,9 +1777,9 @@ struct QuartermasterDualShopView: View {
     }
 
     @ViewBuilder
-    private func emptySlotRow(scale s: CGFloat) -> some View {
+    private func emptySlotRow(isEquippedSlot: Bool = false, scale s: CGFloat) -> some View {
         Rectangle()
-            .fill(rowBg)
+            .fill(isEquippedSlot ? equippedRowBg : rowBg)
             .frame(height: 26.5 * s)
             .overlay(
                 VStack {
@@ -1478,11 +1811,21 @@ struct QuartermasterDualShopView: View {
         quantity: Int?,
         socketMeta: ItemSocketMeta,
         isEquipped: Bool,
+        isInBalo: Bool,
+        isQueuedDestroy: Bool,
         isSelected: Bool,
         scale s: CGFloat
     ) -> some View {
         let isGun = (item.itype == 5 && !item.isFullBodySkin)
         let iconColW: CGFloat = (isGun ? 50.0 : 25.0) * s
+        let bgColor: Color = {
+            if isSelected { return rowSelectedBg }
+            if isEquipped { return equippedRowBg }
+            if isInBalo { return baloMarkedBg }
+            if isQueuedDestroy { return destroyAccent }
+            return rowBg
+        }()
+        let textColor: Color = isSelected ? Color.white : (isInBalo ? Color(red: 0.24, green: 0.10, blue: 0.02) : nameTextBlue)
 
         ZStack(alignment: .bottomTrailing) {
             HStack(spacing: 5.5 * s) {
@@ -1501,8 +1844,8 @@ struct QuartermasterDualShopView: View {
                 .frame(width: iconColW, height: 23.0 * s)
 
                 Text(item.name)
-                    .font(.system(size: 9.2 * s, weight: isSelected ? .semibold : .medium))
-                    .foregroundColor(isSelected ? Color.white : nameTextBlue)
+                    .font(.system(size: 9.2 * s, weight: (isSelected || isInBalo) ? .semibold : .medium))
+                    .foregroundColor(textColor)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
 
@@ -1515,7 +1858,7 @@ struct QuartermasterDualShopView: View {
             }
             .padding(.horizontal, 5.5 * s)
             .frame(height: 26.5 * s)
-            .background(isSelected ? rowSelectedBg : rowBg)
+            .background(bgColor)
 
             if isEquipped {
                 Canvas { context, size in
@@ -1594,13 +1937,278 @@ struct QuartermasterDualShopView: View {
         .background(headerNavy)
     }
 
-    private func showToast(_ msg: String) {
-        statusBanner = msg
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
-            if statusBanner == msg {
-                statusBanner = nil
+    // MARK: - Authentic $Qxe Left Panel: Ô Phá Hủy (50 loại) & Thùng Rác (20 món / 24h)
+
+    @ViewBuilder
+    private func destroyLeftPanelContent(scale s: CGFloat) -> some View {
+        VStack(spacing: 0.0) {
+            if showTrashBin {
+                if inventory.trashEntries.isEmpty {
+                    VStack(spacing: 6.0 * s) {
+                        Spacer()
+                        Text("Thùng rác trống.")
+                            .font(.system(size: 9.6 * s, weight: .bold))
+                            .foregroundColor(Color.white.opacity(0.88))
+                        Text("Vật phẩm tự xóa sau 24 giờ (tối đa 20 món).")
+                            .font(.system(size: 7.8 * s))
+                            .foregroundColor(destroyAccent.opacity(0.90))
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 10.0 * s)
+                        Spacer()
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(destroySlotBg)
+                } else {
+                    ScrollView(.vertical, showsIndicators: true) {
+                        LazyVStack(spacing: 0.0) {
+                            ForEach(inventory.trashEntries) { tEntry in
+                                if let item = inventory.itemDef(forId: tEntry.itemId) {
+                                    let isGun = (item.itype == 5 && !item.isFullBodySkin)
+                                    let iconColW: CGFloat = (isGun ? 46.0 : 24.0) * s
+                                    HStack(spacing: 5.0 * s) {
+                                        AuthenticScaledItemIcon(iconId: item.iconId, isGun: isGun, scale: s, gauntletMask: tEntry.socketMeta.infinityStoneBitmask)
+                                            .frame(width: iconColW, height: 22.0 * s)
+                                        Text(tEntry.quantity > 1 ? "\(item.name) x\(tEntry.quantity)" : item.name)
+                                            .font(.system(size: 8.8 * s, weight: .semibold))
+                                            .foregroundColor(Color.white)
+                                            .lineLimit(1)
+                                            .minimumScaleFactor(0.75)
+                                        Spacer(minLength: 2.0 * s)
+                                        priceTagView(amount: PlayerInventoryStore.trashRestoreGemCost, isGem: true, scale: s)
+                                    }
+                                    .padding(.horizontal, 6.0 * s)
+                                    .frame(height: 27.0 * s)
+                                    .background(destroySlotBg)
+                                    .overlay(VStack { Spacer(); Rectangle().fill(destroyAccent.opacity(0.28)).frame(height: 0.65) })
+                                    .contentShape(Rectangle())
+                                    .onTapGesture {
+                                        let impact = UIImpactFeedbackGenerator(style: .light)
+                                        impact.impactOccurred()
+                                        pendingConfirm = PendingConfirmModal(
+                                            message: "Nhận lại \(item.name) x\(tEntry.quantity) với \(PlayerInventoryStore.trashRestoreGemCost) ngọc?",
+                                            confirmTitle: "Nhận lại",
+                                            cancelTitle: "Hủy",
+                                            isDanger: false,
+                                            onConfirm: {
+                                                let res = inventory.restoreFromTrash(trashId: tEntry.id)
+                                                classicAlertMessage = res.message
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    .background(destroySlotBg)
+                }
+
+                HStack(spacing: 6.0 * s) {
+                    Spacer()
+                    ClassicDrawerGoldButton(title: "Quay lại", width: 72.0 * s, height: 24.0 * s, scale: s) {
+                        showTrashBin = false
+                    }
+                    Spacer()
+                }
+                .padding(.vertical, 5.0 * s)
+                .background(headerNavy.opacity(0.92))
+            } else {
+                if destroyQueue.isEmpty {
+                    VStack(spacing: 6.0 * s) {
+                        Spacer()
+                        Text("PHÁ HỦY VẬT PHẨM")
+                            .font(.system(size: 10.0 * s, weight: .bold))
+                            .foregroundColor(destroyAccent)
+                        Text("Bấm vật phẩm ở hành trang để thêm vào ô phá hủy.")
+                            .font(.system(size: 8.2 * s))
+                            .foregroundColor(Color.white.opacity(0.86))
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 12.0 * s)
+                        Spacer()
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(destroySlotBg)
+                } else {
+                    ScrollView(.vertical, showsIndicators: true) {
+                        LazyVStack(spacing: 0.0) {
+                            ForEach(destroyQueue) { qItem in
+                                if let item = inventory.itemDef(forId: qItem.itemId) {
+                                    let isGun = (item.itype == 5 && !item.isFullBodySkin)
+                                    let iconColW: CGFloat = (isGun ? 46.0 : 24.0) * s
+                                    HStack(spacing: 5.0 * s) {
+                                        AuthenticScaledItemIcon(iconId: item.iconId, isGun: isGun, scale: s)
+                                            .frame(width: iconColW, height: 22.0 * s)
+                                        Text(item.name)
+                                            .font(.system(size: 8.9 * s, weight: .semibold))
+                                            .foregroundColor(Color.white)
+                                            .lineLimit(1)
+                                            .minimumScaleFactor(0.75)
+                                        Spacer(minLength: 2.0 * s)
+                                        if qItem.quantity > 1 {
+                                            Text("x\(qItem.quantity)")
+                                                .font(.system(size: 8.4 * s, weight: .bold))
+                                                .foregroundColor(priceYellow)
+                                        }
+                                        Image(systemName: "xmark.circle.fill")
+                                            .font(.system(size: 10.0 * s))
+                                            .foregroundColor(destroyAccent.opacity(0.85))
+                                    }
+                                    .padding(.horizontal, 6.0 * s)
+                                    .frame(height: 27.0 * s)
+                                    .background(destroySlotBg)
+                                    .overlay(VStack { Spacer(); Rectangle().fill(destroyAccent.opacity(0.28)).frame(height: 0.65) })
+                                    .contentShape(Rectangle())
+                                    .onTapGesture {
+                                        let impact = UIImpactFeedbackGenerator(style: .light)
+                                        impact.impactOccurred()
+                                        destroyQueue.removeAll(where: { $0.bagEntryId == qItem.bagEntryId })
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    .background(destroySlotBg)
+                }
+
+                // Thanh nút thao tác $Qxe: Phá hủy / Bỏ hết / Thùng rác
+                HStack(spacing: 4.5 * s) {
+                    ClassicDrawerGoldButton(title: "Phá hủy", width: 58.0 * s, height: 24.0 * s, scale: s, isDanger: true) {
+                        confirmDestroyQueue()
+                    }
+                    ClassicDrawerGoldButton(title: "Bỏ hết", width: 52.0 * s, height: 24.0 * s, scale: s) {
+                        destroyQueue.removeAll()
+                    }
+                    ClassicDrawerGoldButton(title: "Thùng rác", width: 64.0 * s, height: 24.0 * s, scale: s) {
+                        inventory.pruneExpiredTrash()
+                        showTrashBin = true
+                    }
+                }
+                .padding(.vertical, 5.0 * s)
+                .frame(maxWidth: .infinity)
+                .background(headerNavy.opacity(0.92))
             }
         }
+    }
+
+    private func handleTapBagItemForDestroy(entry: BagItemEntry, item: ShopItemDef) {
+        if showTrashBin {
+            showTrashBin = false
+        }
+        if inventory.isEntryInBalo(entry.id) {
+            classicAlertMessage = "Vật phẩm đã cất vào balô, bỏ ra khỏi balô rồi mới phá hủy được."
+            return
+        }
+        if !entry.socketedGemIds.isEmpty {
+            classicAlertMessage = "Cần tháo hết ngọc ở NPC Tiến sĩ trước khi phá hủy \(item.name)."
+            return
+        }
+        let alreadyQueued = destroyQueue.first(where: { $0.bagEntryId == entry.id })?.quantity ?? 0
+        let remaining = entry.quantity - alreadyQueued
+        if remaining <= 0 {
+            classicAlertMessage = "\(item.name) đã nằm hết trong ô phá hủy."
+            return
+        }
+        if alreadyQueued == 0 && destroyQueue.count >= 50 {
+            classicAlertMessage = "Mỗi lần phá hủy tối đa 50 loại vật phẩm."
+            return
+        }
+        if remaining > 1 {
+            pendingNumberInput = PendingNumberInputModal(
+                title: "Phá hủy bao nhiêu \(item.name)?",
+                subtitle: "Số lượng (1 - \(remaining))",
+                minVal: 1,
+                maxVal: remaining,
+                initialVal: remaining,
+                onSubmit: { qty in
+                    addEntryToDestroyQueue(entry: entry, qty: qty)
+                }
+            )
+        } else {
+            addEntryToDestroyQueue(entry: entry, qty: 1)
+        }
+    }
+
+    private func addEntryToDestroyQueue(entry: BagItemEntry, qty: Int) {
+        if let idx = destroyQueue.firstIndex(where: { $0.bagEntryId == entry.id }) {
+            destroyQueue[idx].quantity = min(entry.quantity, destroyQueue[idx].quantity + qty)
+        } else {
+            destroyQueue.append(DestroyQueueItem(bagEntryId: entry.id, itemId: entry.itemId, quantity: min(entry.quantity, qty)))
+        }
+    }
+
+    private func confirmDestroyQueue() {
+        guard !destroyQueue.isEmpty else {
+            classicAlertMessage = "Chưa có vật phẩm nào trong ô phá hủy. Bấm vật phẩm ở hành trang để thêm."
+            return
+        }
+        let names = destroyQueue.prefix(3).compactMap { q -> String? in
+            guard let nm = inventory.itemDef(forId: q.itemId)?.name else { return nil }
+            return q.quantity > 1 ? "\(nm) x\(q.quantity)" : nm
+        }
+        var summary = names.joined(separator: ", ")
+        if destroyQueue.count > 3 {
+            summary += ", ... (\(destroyQueue.count) loại)"
+        }
+        let batch = destroyQueue.map { (entryId: $0.bagEntryId, quantity: $0.quantity) }
+        pendingConfirm = PendingConfirmModal(
+            message: "Phá hủy vĩnh viễn: \(summary)?\nVật phẩm bị xóa khỏi hành trang, có thể nhận lại ở Thùng rác trong 24 giờ.",
+            confirmTitle: "Phá hủy",
+            cancelTitle: "Hủy",
+            isDanger: true,
+            onConfirm: {
+                let res = inventory.destroyBatch(batch)
+                if res.ok {
+                    destroyQueue.removeAll()
+                }
+                classicAlertMessage = res.message
+            }
+        )
+    }
+
+    private func openBulkBuyDialog(for item: ShopItemDef) {
+        if !inventory.meetsLevelRequirement(for: item) {
+            classicAlertMessage = "Cần đạt cấp \(item.requiredLevel) để mua \(item.name)."
+            return
+        }
+        let bQty = max(1, item.shopBundleQuantity)
+        let sub = bQty > 1 ? "Mỗi gói nhận \(bQty) cái (1 - 99)" : "Nhập số lượng (1 - 99)"
+        pendingNumberInput = PendingNumberInputModal(
+            title: "Bạn sẽ mua bao nhiêu \(item.name)?",
+            subtitle: sub,
+            minVal: 1,
+            maxVal: 99,
+            initialVal: 5,
+            onSubmit: { qty in
+                triggerShopBuy(item: item, quantity: qty, useAltGem: false)
+            }
+        )
+    }
+
+    private func triggerBagSell(entry: BagItemEntry, item: ShopItemDef) {
+        if inventory.isEntryInBalo(entry.id) {
+            classicAlertMessage = "Vật phẩm đã cất vào balô, bỏ ra khỏi balô rồi mới bán được."
+            return
+        }
+        if item.isInfinityStone {
+            classicAlertMessage = "\(item.name) không thể bán hoặc giao dịch."
+            return
+        }
+        if !entry.socketedGemIds.isEmpty {
+            classicAlertMessage = "Cần tháo ngọc ở NPC Tiến sĩ trước khi bán \(item.name)."
+            return
+        }
+        pendingConfirm = PendingConfirmModal(
+            message: "Bạn có chắc muốn bán \(item.name) không?",
+            confirmTitle: "Đồng ý",
+            cancelTitle: "Không",
+            isDanger: false,
+            onConfirm: {
+                let msg = inventory.sell(entry: entry)
+                if inventory.bagEntries.first(where: { $0.id == entry.id }) == nil {
+                    expandedBagSlotIndex = nil
+                }
+                classicAlertMessage = msg
+            }
+        )
     }
 }
 
@@ -1654,25 +2262,16 @@ struct PotentialUpgradePanelView: View {
 
     @State private var selectedStatIndex: Int? = nil
     @State private var inputDialogStatIndex: Int? = nil
-    @State private var inputText: String = ""
-    @State private var inputError: String? = nil
-    @State private var statusBanner: String? = nil
-    @FocusState private var isInputFocused: Bool
+    @State private var classicAlertMessage: String? = nil
 
-    private let headerNavy = Color(red: 5.0 / 255.0, green: 51.0 / 255.0, blue: 86.0 / 255.0)
-    private let subBarCyan = Color(red: 6.0 / 255.0, green: 152.0 / 255.0, blue: 214.0 / 255.0)
-    private let rowBg = Color(red: 196.0 / 255.0, green: 235.0 / 255.0, blue: 250.0 / 255.0)
+    private let headerNavy = Color(red: 0.0 / 255.0, green: 64.0 / 255.0, blue: 114.0 / 255.0)
+    private let subBarCyan = Color(red: 0.0 / 255.0, green: 114.0 / 255.0, blue: 173.0 / 255.0)
+    private let rowBg = Color(red: 177.0 / 255.0, green: 223.0 / 255.0, blue: 242.0 / 255.0)
     private let rowSelectedBg = Color(red: 0.0 / 255.0, green: 96.0 / 255.0, blue: 149.0 / 255.0)
     private let detailDrawerBg = Color(red: 76.0 / 255.0, green: 117.0 / 255.0, blue: 150.0 / 255.0)
-    private let rowDivider = Color(red: 142.0 / 255.0, green: 204.0 / 255.0, blue: 229.0 / 255.0)
+    private let rowDivider = Color(red: 122.0 / 255.0, green: 186.0 / 255.0, blue: 214.0 / 255.0)
     private let nameTextBlue = Color(red: 14.0 / 255.0, green: 62.0 / 255.0, blue: 102.0 / 255.0)
     private let priceYellow = Color(red: 1.0, green: 0.92, blue: 0.22)
-
-    private let dialogPaperTop = Color(red: 216.0 / 255.0, green: 201.0 / 255.0, blue: 170.0 / 255.0)
-    private let dialogPaperBottom = Color(red: 194.0 / 255.0, green: 177.0 / 255.0, blue: 144.0 / 255.0)
-    private let dialogBorder = Color(red: 59.0 / 255.0, green: 40.0 / 255.0, blue: 20.0 / 255.0)
-    private let dialogBtnTop = Color(red: 228.0 / 255.0, green: 216.0 / 255.0, blue: 186.0 / 255.0)
-    private let dialogBtnBottom = Color(red: 188.0 / 255.0, green: 171.0 / 255.0, blue: 136.0 / 255.0)
 
     var body: some View {
         GeometryReader { proxy in
@@ -1684,42 +2283,47 @@ struct PotentialUpgradePanelView: View {
                 HStack(spacing: 0.0) {
                     leftPotentialPanel(width: panelW, scale: s)
 
-                    ZStack(alignment: .bottom) {
-                        Color.clear
-                            .contentShape(Rectangle())
-                            .onTapGesture {
-                                if inputDialogStatIndex != nil {
-                                    isInputFocused = false
-                                } else {
-                                    onClose()
-                                }
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            if inputDialogStatIndex == nil && classicAlertMessage == nil {
+                                onClose()
                             }
-
-                        if let msg = statusBanner {
-                            Text(msg)
-                                .font(.system(size: 9.6 * s, weight: .semibold))
-                                .foregroundColor(Color.white)
-                                .padding(.horizontal, 10.0 * s)
-                                .padding(.vertical, 5.0 * s)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 4.0 * s, style: .continuous)
-                                        .fill(Color.black.opacity(0.78))
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: 4.0 * s, style: .continuous)
-                                                .stroke(Color.yellow.opacity(0.65), lineWidth: 0.8)
-                                        )
-                                )
-                                .padding(.bottom, 12.0 * s)
-                                .allowsHitTesting(false)
                         }
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
 
-                // Hộp thoại "Nhập số" chuẩn tông retro Army 3 (giống khung xác nhận trong video gốc)
-                if let targetIdx = inputDialogStatIndex {
-                    potentialAmountDialog(statIndex: targetIdx, scale: s)
-                        .transition(.opacity)
+                if let targetIdx = inputDialogStatIndex,
+                   targetIdx < PlayerInventoryStore.potentialSpecs.count {
+                    let spec = PlayerInventoryStore.potentialSpecs[targetIdx]
+                    let maxPts = max(1, inventory.potentialPoints)
+                    ArmyClassicNumberInputDialog(
+                        title: "Nhập số điểm muốn cộng (1 - \(maxPts)):",
+                        subtitle: "\(spec.name) · Mỗi điểm +\(spec.stepPerPoint)",
+                        minVal: 1,
+                        maxVal: maxPts,
+                        initialVal: 1,
+                        scale: s,
+                        onSubmit: { amount in
+                            inputDialogStatIndex = nil
+                            let res = inventory.allocatePotential(statIndex: targetIdx, amount: amount)
+                            if inventory.potentialPoints <= 0 {
+                                selectedStatIndex = nil
+                            }
+                            if !res.ok {
+                                classicAlertMessage = res.message
+                            }
+                        },
+                        onCancel: {
+                            inputDialogStatIndex = nil
+                        }
+                    )
+                }
+
+                if let alertMsg = classicAlertMessage {
+                    ArmyClassicAlertDialog(message: alertMsg, scale: s) {
+                        classicAlertMessage = nil
+                    }
                 }
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
@@ -1893,22 +2497,17 @@ struct PotentialUpgradePanelView: View {
                     }
                 } else {
                     selectedStatIndex = nil
-                    showToast(res.message)
+                    classicAlertMessage = res.message
                 }
             }
 
             ClassicDrawerGoldButton(title: "Nhập số", width: 62.0 * s, height: 25.0 * s, scale: s) {
                 guard inventory.potentialPoints > 0 else {
                     selectedStatIndex = nil
-                    showToast("Bạn hãy tiếp tục chiến đấu để có thêm điểm tiềm năng.")
+                    classicAlertMessage = "Bạn hãy tiếp tục chiến đấu để có thêm điểm tiềm năng."
                     return
                 }
-                inputText = ""
-                inputError = nil
                 inputDialogStatIndex = statIndex
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
-                    isInputFocused = true
-                }
             }
             Spacer(minLength: 0.0)
         }
@@ -1923,162 +2522,18 @@ struct PotentialUpgradePanelView: View {
         )
     }
 
-    @ViewBuilder
-    private func potentialAmountDialog(statIndex: Int, scale s: CGFloat) -> some View {
-        let spec = PlayerInventoryStore.potentialSpecs[statIndex]
-        let maxPts = inventory.potentialPoints
-
-        ZStack {
-            Color.black.opacity(0.42)
-                .ignoresSafeArea(.all)
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    isInputFocused = false
-                }
-
-            VStack(spacing: 8.0 * s) {
-                Text("Nhập số điểm muốn cộng (1 - \(maxPts)):")
-                    .font(.system(size: 10.6 * s, weight: .bold))
-                    .foregroundColor(dialogBorder)
-                    .multilineTextAlignment(.center)
-
-                Text("\(spec.name) · Mỗi điểm +\(spec.stepPerPoint)")
-                    .font(.system(size: 8.8 * s, weight: .medium))
-                    .foregroundColor(dialogBorder.opacity(0.82))
-
-                TextField("1 - \(maxPts)", text: $inputText)
-                    .keyboardType(.numberPad)
-                    .focused($isInputFocused)
-                    .submitLabel(.done)
-                    .onSubmit {
-                        confirmInputAllocation(statIndex: statIndex)
-                    }
-                    .font(.system(size: 11.5 * s, weight: .bold))
-                    .foregroundColor(Color(red: 0.14, green: 0.09, blue: 0.04))
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 10.0 * s)
-                    .frame(width: 140.0 * s, height: 28.0 * s)
-                    .background(
-                        RoundedRectangle(cornerRadius: 4.5 * s, style: .continuous)
-                            .fill(Color.white.opacity(0.92))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 4.5 * s, style: .continuous)
-                                    .stroke(dialogBorder.opacity(0.75), lineWidth: 1.2 * s)
-                            )
-                    )
-
-                if let err = inputError {
-                    Text(err)
-                        .font(.system(size: 8.4 * s, weight: .semibold))
-                        .foregroundColor(Color(red: 0.72, green: 0.12, blue: 0.08))
-                        .multilineTextAlignment(.center)
-                }
-
-                HStack(spacing: 16.0 * s) {
-                    dialogButton(title: "OK", scale: s) {
-                        confirmInputAllocation(statIndex: statIndex)
-                    }
-                    dialogButton(title: "Hủy", scale: s) {
-                        isInputFocused = false
-                        inputDialogStatIndex = nil
-                        inputError = nil
-                    }
-                }
-                .padding(.top, 2.0 * s)
-            }
-            .padding(.horizontal, 18.0 * s)
-            .padding(.vertical, 14.0 * s)
-            .frame(width: min(290.0 * s, UIScreen.main.bounds.width * 0.62))
-            .background(
-                RoundedRectangle(cornerRadius: 8.0 * s, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [dialogPaperTop, dialogPaperBottom],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8.0 * s, style: .continuous)
-                            .stroke(dialogBorder, lineWidth: 1.8 * s)
-                    )
-            )
-            .shadow(color: Color.black.opacity(0.50), radius: 6.0 * s, x: 0.0, y: 3.0 * s)
-            .offset(y: isInputFocused ? -48.0 * s : 0.0)
-            .animation(.easeOut(duration: 0.18), value: isInputFocused)
-        }
-    }
-
-    @ViewBuilder
-    private func dialogButton(title: String, scale s: CGFloat, action: @escaping () -> Void) -> some View {
-        Button(action: {
-            let impact = UIImpactFeedbackGenerator(style: .light)
-            impact.impactOccurred()
-            action()
-        }) {
-            Text(title)
-                .font(.system(size: 10.0 * s, weight: .bold))
-                .foregroundColor(dialogBorder)
-                .frame(width: 78.0 * s, height: 26.0 * s)
-                .background(
-                    RoundedRectangle(cornerRadius: 4.5 * s, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [dialogBtnTop, dialogBtnBottom],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 4.5 * s, style: .continuous)
-                                .stroke(dialogBorder.opacity(0.85), lineWidth: 1.2 * s)
-                        )
-                )
-        }
-        .buttonStyle(.plain)
-    }
-
     private func handleStatRowTap(statIndex: Int) {
         let impact = UIImpactFeedbackGenerator(style: .light)
         impact.impactOccurred()
         if inventory.potentialPoints <= 0 {
             selectedStatIndex = nil
-            showToast("Bạn hãy tiếp tục chiến đấu để có thêm điểm tiềm năng.")
+            classicAlertMessage = "Bạn hãy tiếp tục chiến đấu để có thêm điểm tiềm năng."
             return
         }
         if selectedStatIndex == statIndex {
             selectedStatIndex = nil
         } else {
             selectedStatIndex = statIndex
-        }
-    }
-
-    private func confirmInputAllocation(statIndex: Int) {
-        let trimmed = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let amount = Int(trimmed), amount >= 1, amount <= inventory.potentialPoints else {
-            inputError = "Số điểm không hợp lệ (1 - \(inventory.potentialPoints))."
-            return
-        }
-        let res = inventory.allocatePotential(statIndex: statIndex, amount: amount)
-        if res.ok {
-            isInputFocused = false
-            inputDialogStatIndex = nil
-            inputError = nil
-            if inventory.potentialPoints <= 0 {
-                selectedStatIndex = nil
-            }
-            showToast(res.message)
-        } else {
-            inputError = res.message
-        }
-    }
-
-    private func showToast(_ msg: String) {
-        statusBanner = msg
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
-            if statusBanner == msg {
-                statusBanner = nil
-            }
         }
     }
 }
