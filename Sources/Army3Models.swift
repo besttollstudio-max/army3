@@ -996,17 +996,20 @@ final class PlayerInventoryStore: ObservableObject {
     // - Súng shop chỉ 40 khẩu bậc 1..4 chuẩn gốc (ẩn Printstream/Kim cương/Gamma/Doppler/Noel/Thánh chiến & 4 súng biến hình chưa có sprite)
     // - Tóc ẩn 4 đầu siêu anh hùng (357 Captain America, 358 Loki, 362 Hawkeye, 363 Winter Soldier)
     // - Ẩn Găng vô cực (646, chỉ ghép ở Tiến sĩ) & Ngọc VI..XI (chỉ nhập ngọc)
-    static let hiddenShopItemIds: Set<Int> = Set(
-        [262, 291, 292, 293, 294, 295, 357, 358, 362, 363, 400, 401, 493, 646]
-        + Array(506...525)
-        + [114, 124, 134, 144, 154, 164, 174, 184, 194, 204]
-        + [115, 125, 135, 145, 155, 165, 175, 185, 195, 205]
-        + Array(324...348)
-        + Array(417...431)
-        + Array(620...624)
-        + Array(635...644)
-        + Array(694...703)
-    )
+    static let hiddenShopItemIds: Set<Int> = {
+        var s: Set<Int> = [
+            262, 291, 292, 293, 294, 295, 357, 358, 362, 363, 400, 401, 493, 646,
+            114, 124, 134, 144, 154, 164, 174, 184, 194, 204,
+            115, 125, 135, 145, 155, 165, 175, 185, 195, 205
+        ]
+        s.formUnion(506...525)
+        s.formUnion(324...348)
+        s.formUnion(417...431)
+        s.formUnion(620...624)
+        s.formUnion(635...644)
+        s.formUnion(694...703)
+        return s
+    }()
     static let defaultPotentialPoints: Int = 100
     static let potentialSpecs: [PotentialStatSpec] = [
         PotentialStatSpec(id: 0, name: "Sinh lực",  iconFilename: "stat_0.png", baseValue: 1000, stepPerPoint: 10),
@@ -2091,7 +2094,9 @@ final class PlayerInventoryStore: ObservableObject {
 
         let finalReload = max(100, Int((Double(weaponReload) * (1.0 - Double(reloadReducePct) / 100.0)).rounded()))
         let movePx = 60 + totalSpeed * 2
-        let powerScore = max(1, (totalHP / 30) + (totalAtk / 3) + (totalDef * 2) + totalLuck + totalTeam + (totalSpeed * 2) + (gauntletStoneCount * 40))
+        let psBase: Int = (totalHP / 30) + (totalAtk / 3) + (totalDef * 2)
+        let psExtra: Int = totalLuck + totalTeam + (totalSpeed * 2) + (gauntletStoneCount * 40)
+        let powerScore: Int = max(1, psBase + psExtra)
         let expBonusPct = isExpBoostActive() ? 100 : 0
 
         return CharacterCombatSummary(
