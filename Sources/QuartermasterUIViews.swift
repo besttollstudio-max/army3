@@ -228,27 +228,22 @@ struct NPCDialogOverlay: View {
                         waveTile(index: 0, title: "Chợ đen", scale: s) {
                             closeWithAnimation(delay: 0.14) { onOpenShop(.blackMarket) }
                         }
-                        waveTile(index: 1, title: "Hòm
-đảm bảo", scale: s) {
+                        waveTile(index: 1, title: "Hòm\nđảm bảo", scale: s) {
                             closeWithAnimation(delay: 0.14) { onOpenSpyFeature(.guaranteedBox) }
                         }
-                        waveTile(index: 2, title: "Mở hòm
-bí ẩn", scale: s) {
+                        waveTile(index: 2, title: "Mở hòm\nbí ẩn", scale: s) {
                             closeWithAnimation(delay: 0.14) { onOpenSpyFeature(.mysteryBox) }
                         }
                     }
                 } else if npc.id == 3 {
                     HStack(spacing: 5.0 * s) {
-                        waveTile(index: 0, title: "Nhiệm vụ
-hằng ngày", scale: s) {
+                        waveTile(index: 0, title: "Nhiệm vụ\nhằng ngày", scale: s) {
                             closeWithAnimation(delay: 0.14) { onOpenCaptainFeature(.dailyQuests) }
                         }
-                        waveTile(index: 1, title: "Vòng quay
-may mắn", scale: s) {
+                        waveTile(index: 1, title: "Vòng quay\nmay mắn", scale: s) {
                             closeWithAnimation(delay: 0.14) { onOpenCaptainFeature(.luckyWheel) }
                         }
-                        waveTile(index: 2, title: "Thẻ Pass
-Tuần/Tháng", scale: s) {
+                        waveTile(index: 2, title: "Thẻ Pass\nTuần/Tháng", scale: s) {
                             closeWithAnimation(delay: 0.14) { onOpenCaptainFeature(.passCard) }
                         }
                     }
@@ -1422,12 +1417,9 @@ struct QuartermasterDualShopView: View {
             ]
         case .blackMarket:
             return [
-                ("bm_hiem", "Hàng
-Hiếm"),
-                ("bm_sung", "Súng
-40k/Noel"),
-                ("bm_toc", "Tóc
-Hiếm"),
+                ("bm_hiem", "Hàng\nHiếm"),
+                ("bm_sung", "Súng\n40k/Noel"),
+                ("bm_toc", "Tóc\nHiếm"),
                 ("bm_skin", "Skin")
             ]
         case .nangCap:

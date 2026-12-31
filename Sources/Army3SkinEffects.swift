@@ -188,7 +188,7 @@ enum ArmyEquipmentEffects {
         let z: CGFloat = 4.0 * scale
         let cycle = Int(floor(t / 2.10))
         let burstIdx = (t.truncatingRemainder(dividingBy: 2.10) > 1.47) ? 1 : 0
-        let seed = (cycle * 7 + burstIdx * 3) % 4
+        let seed = abs(cycle * 7 + burstIdx * 3) % 4
 
         let anchors: [(CGFloat, CGFloat)] = [
             (-3.0, -34.0),  // đỉnh mũ

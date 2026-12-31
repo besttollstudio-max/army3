@@ -177,13 +177,13 @@ struct SpyMysteryBoxView: View {
                         HStack(spacing: 10.0 * s) {
                             Text("Hòm: \(boxCount)")
                                 .font(.system(size: 10.5 * s, weight: .bold))
-                                .foregroundColor(.white)
+                                .foregroundColor(Color.white)
                             Text("Chìa khóa: \(keyCount)")
                                 .font(.system(size: 10.5 * s, weight: .bold))
                                 .foregroundColor(SpyCaptainPalette.goldYellow)
                         }
 
-                        ClassicActionPillButton(title: "Đóng", bgColor: Color(red: 0.86, green: 0.28, blue: 0.24), textColor: .white, scale: s, disabled: isOpening) {
+                        ClassicActionPillButton(title: "Đóng", bgColor: Color(red: 0.86, green: 0.28, blue: 0.24), textColor: Color.white, scale: s, disabled: isOpening) {
                             onClose()
                         }
                         .padding(.leading, 8.0 * s)
@@ -196,7 +196,7 @@ struct SpyMysteryBoxView: View {
                     HStack {
                         Text(isOpening ? "Đang mở hòm..." : statusText)
                             .font(.system(size: 10.0 * s, weight: .bold))
-                            .foregroundColor(.white)
+                            .foregroundColor(Color.white)
                             .lineLimit(1)
                         Spacer()
                         Text("Xu: \(PlayerInventoryStore.formatCurrency(inventory.xu))  ·  Ngọc: \(PlayerInventoryStore.formatCurrency(inventory.ngoc))")
@@ -247,7 +247,7 @@ struct SpyMysteryBoxView: View {
                                                                 .lineLimit(1)
                                                             Text(PlayerInventoryStore.rarityTitle(rw.rarity))
                                                                 .font(.system(size: 8.4 * s, weight: .semibold))
-                                                                .foregroundColor(.white.opacity(0.75))
+                                                                .foregroundColor(Color.white.opacity(0.75))
                                                         }
                                                         Spacer()
                                                     }
@@ -271,7 +271,7 @@ struct SpyMysteryBoxView: View {
                                 ClassicActionPillButton(title: "Mở hòm", scale: s, disabled: isOpening) {
                                     triggerOpen(count: 1)
                                 }
-                                ClassicActionPillButton(title: "Mở x5", bgColor: Color(red: 1.0, green: 0.56, blue: 0.14), textColor: .white, scale: s, disabled: isOpening) {
+                                ClassicActionPillButton(title: "Mở x5", bgColor: Color(red: 1.0, green: 0.56, blue: 0.14), textColor: Color.white, scale: s, disabled: isOpening) {
                                     triggerOpen(count: 5)
                                 }
                             }
@@ -282,7 +282,7 @@ struct SpyMysteryBoxView: View {
                         VStack(alignment: .leading, spacing: 5.0 * s) {
                             Text("Có thể nhận được (bấm vào ô để xem):")
                                 .font(.system(size: 9.6 * s, weight: .bold))
-                                .foregroundColor(.white)
+                                .foregroundColor(Color.white)
 
                             let cols = Array(repeating: GridItem(.flexible(), spacing: 5.0 * s), count: 4)
                             ScrollView(.vertical, showsIndicators: false) {
@@ -294,7 +294,7 @@ struct SpyMysteryBoxView: View {
                                             RewardSpriteThumbnail(kind: entry.kind, itemId: entry.itemId, inventory: inventory, size: 32.0 * s, scale: s * 0.85)
                                             Text(entry.name)
                                                 .font(.system(size: 7.8 * s, weight: .bold))
-                                                .foregroundColor(entry.isGoldSlot ? SpyCaptainPalette.goldYellow : .white)
+                                                .foregroundColor(entry.isGoldSlot ? SpyCaptainPalette.goldYellow : Color.white)
                                                 .lineLimit(1)
                                         }
                                         .padding(4.0 * s)
@@ -398,8 +398,8 @@ struct SpyGuaranteedBoxView: View {
                         Spacer()
                         Text("Còn \(remainingCount)/\(pool.count) món  ·  Vé: \(ticketCount)")
                             .font(.system(size: 10.0 * s, weight: .bold))
-                            .foregroundColor(.white)
-                        ClassicActionPillButton(title: "Đóng", bgColor: Color(red: 0.86, green: 0.28, blue: 0.24), textColor: .white, scale: s, disabled: isSpinning) {
+                            .foregroundColor(Color.white)
+                        ClassicActionPillButton(title: "Đóng", bgColor: Color(red: 0.86, green: 0.28, blue: 0.24), textColor: Color.white, scale: s, disabled: isSpinning) {
                             onClose()
                         }
                         .padding(.leading, 8.0 * s)
@@ -411,7 +411,7 @@ struct SpyGuaranteedBoxView: View {
                     HStack {
                         Text(isSpinning ? "Đang quay..." : statusText)
                             .font(.system(size: 9.8 * s, weight: .bold))
-                            .foregroundColor(.white)
+                            .foregroundColor(Color.white)
                             .lineLimit(1)
                         Spacer()
                         Text("Xu: \(PlayerInventoryStore.formatCurrency(inventory.xu))  ·  Ngọc: \(PlayerInventoryStore.formatCurrency(inventory.ngoc))")
@@ -428,30 +428,34 @@ struct SpyGuaranteedBoxView: View {
                             ForEach(Array(pool.enumerated()), id: \.element.id) { idx, entry in
                                 let claimed = inventory.guaranteedClaimedIds.contains(entry.id)
                                 let lit = (highlightIndex == idx)
+                                let nameColor: Color = claimed ? Color.white.opacity(0.45) : (entry.isGoldSlot ? SpyCaptainPalette.goldYellow : Color.white)
+                                let fillColor: Color = lit ? Color.orange.opacity(0.45) : (entry.isGoldSlot ? Color(red: 0.42, green: 0.30, blue: 0.04) : SpyCaptainPalette.cardDarkBg)
+                                let strokeColor: Color = lit ? Color.white : (claimed ? Color.gray.opacity(0.5) : SpyCaptainPalette.rarityColor(entry.rarity))
+                                let strokeW: CGFloat = (lit ? 2.2 : 1.2) * s
                                 ZStack(alignment: .topTrailing) {
                                     VStack(spacing: 2.0 * s) {
                                         RewardSpriteThumbnail(kind: entry.kind, itemId: entry.itemId, inventory: inventory, size: 34.0 * s, scale: s * 0.88)
                                             .opacity(claimed ? 0.35 : 1.0)
                                         Text(entry.name)
                                             .font(.system(size: 8.2 * s, weight: .bold))
-                                            .foregroundColor(claimed ? .white.opacity(0.45) : (entry.isGoldSlot ? SpyCaptainPalette.goldYellow : .white))
+                                            .foregroundColor(nameColor)
                                             .lineLimit(1)
                                     }
                                     .padding(5.0 * s)
                                     .frame(maxWidth: .infinity)
                                     .background(
                                         RoundedRectangle(cornerRadius: 6.0 * s)
-                                            .fill(lit ? Color.orange.opacity(0.45) : (entry.isGoldSlot ? Color(red: 0.42, green: 0.30, blue: 0.04) : SpyCaptainPalette.cardDarkBg))
+                                            .fill(fillColor)
                                     )
                                     .overlay(
                                         RoundedRectangle(cornerRadius: 6.0 * s)
-                                            .stroke(lit ? Color.white : (claimed ? Color.gray.opacity(0.5) : SpyCaptainPalette.rarityColor(entry.rarity)), lineWidth: (lit ? 2.2 : 1.2) * s)
+                                            .stroke(strokeColor, lineWidth: strokeW)
                                     )
 
                                     if claimed {
                                         Text("Đã nhận")
                                             .font(.system(size: 7.2 * s, weight: .heavy))
-                                            .foregroundColor(.white)
+                                            .foregroundColor(Color.white)
                                             .padding(.horizontal, 4.0 * s)
                                             .padding(.vertical, 1.5 * s)
                                             .background(Capsule().fill(Color.green.opacity(0.85)))
@@ -473,7 +477,7 @@ struct SpyGuaranteedBoxView: View {
 
                         HStack(spacing: 8.0 * s) {
                             if remainingCount == 0 {
-                                ClassicActionPillButton(title: "Mở vòng mới (Vòng \(inventory.guaranteedRound + 1))", bgColor: Color(red: 0.22, green: 0.78, blue: 0.44), textColor: .white, scale: s) {
+                                ClassicActionPillButton(title: "Mở vòng mới (Vòng \(inventory.guaranteedRound + 1))", bgColor: Color(red: 0.22, green: 0.78, blue: 0.44), textColor: Color.white, scale: s) {
                                     inventory.resetGuaranteedBoxRound()
                                     statusText = "Đã mở vòng mới #\(inventory.guaranteedRound)!"
                                     highlightIndex = nil
@@ -488,7 +492,7 @@ struct SpyGuaranteedBoxView: View {
                                 ClassicActionPillButton(title: "Quay \(gemCost) ngọc", bgColor: Color(red: 0.14, green: 0.76, blue: 0.92), textColor: Color(red: 0.02, green: 0.12, blue: 0.22), scale: s, disabled: isSpinning) {
                                     runSpin(currency: .ngoc)
                                 }
-                                ClassicActionPillButton(title: "Quay \(tkCost) vé", bgColor: Color(red: 0.96, green: 0.48, blue: 0.16), textColor: .white, scale: s, disabled: isSpinning) {
+                                ClassicActionPillButton(title: "Quay \(tkCost) vé", bgColor: Color(red: 0.96, green: 0.48, blue: 0.16), textColor: Color.white, scale: s, disabled: isSpinning) {
                                     runSpin(currency: .ticket)
                                 }
                             }
@@ -561,8 +565,8 @@ struct CaptainDailyQuestView: View {
                         Spacer()
                         Text("\(inventory.currentRankName) (Cấp \(inventory.playerLevel) · \(inventory.currentExpPercent)%)")
                             .font(.system(size: 10.0 * s, weight: .bold))
-                            .foregroundColor(.white)
-                        ClassicActionPillButton(title: "Đóng", bgColor: Color(red: 0.86, green: 0.28, blue: 0.24), textColor: .white, scale: s) {
+                            .foregroundColor(Color.white)
+                        ClassicActionPillButton(title: "Đóng", bgColor: Color(red: 0.86, green: 0.28, blue: 0.24), textColor: Color.white, scale: s) {
                             onClose()
                         }
                         .padding(.leading, 8.0 * s)
@@ -574,13 +578,13 @@ struct CaptainDailyQuestView: View {
                     HStack {
                         Text(statusText)
                             .font(.system(size: 9.6 * s, weight: .bold))
-                            .foregroundColor(.white)
+                            .foregroundColor(Color.white)
                             .lineLimit(1)
                         Spacer()
-                        ClassicActionPillButton(title: "Tập luyện (+EXP)", bgColor: Color(red: 0.22, green: 0.78, blue: 0.44), textColor: .white, scale: s * 0.90) {
+                        ClassicActionPillButton(title: "Tập luyện (+EXP)", bgColor: Color(red: 0.22, green: 0.78, blue: 0.44), textColor: Color.white, scale: s * 0.90) {
                             statusText = inventory.completeTrainingDrill()
                         }
-                        ClassicActionPillButton(title: "Làm mới ngày", bgColor: Color(red: 0.25, green: 0.45, blue: 0.72), textColor: .white, scale: s * 0.90) {
+                        ClassicActionPillButton(title: "Làm mới ngày", bgColor: Color(red: 0.25, green: 0.45, blue: 0.72), textColor: Color.white, scale: s * 0.90) {
                             statusText = inventory.resetDailyQuests()
                         }
                     }
@@ -609,11 +613,11 @@ struct CaptainDailyQuestView: View {
                                             Spacer()
                                             Text("\(q.progress)/\(q.target)")
                                                 .font(.system(size: 10.0 * s, weight: .heavy))
-                                                .foregroundColor(q.isCompleted ? Color.green : .white)
+                                                .foregroundColor(q.isCompleted ? Color.green : Color.white)
                                         }
                                         Text(q.detail)
                                             .font(.system(size: 9.0 * s, weight: .medium))
-                                            .foregroundColor(.white.opacity(0.85))
+                                            .foregroundColor(Color.white.opacity(0.85))
                                         let rewardItemName: String = q.rewardItemId.flatMap { inventory.itemDef(forId: $0)?.name } ?? ""
                                         let itemPart = rewardItemName.isEmpty ? "" : " · \(rewardItemName) x\(q.rewardItemQty)"
                                         Text("Thưởng: +\(PlayerInventoryStore.formatCurrency(q.rewardXu)) xu · +\(q.rewardNgoc) ngọc · +\(q.rewardExp) EXP\(itemPart)")
@@ -625,7 +629,7 @@ struct CaptainDailyQuestView: View {
                                     if q.claimed {
                                         Text("Đã nhận")
                                             .font(.system(size: 9.5 * s, weight: .heavy))
-                                            .foregroundColor(.white.opacity(0.70))
+                                            .foregroundColor(Color.white.opacity(0.70))
                                             .padding(.horizontal, 8.0 * s)
                                             .padding(.vertical, 5.0 * s)
                                             .background(RoundedRectangle(cornerRadius: 6.0 * s).fill(Color.gray.opacity(0.45)))
@@ -698,8 +702,8 @@ struct CaptainLuckyWheelView: View {
                         Spacer()
                         Text("Xu: \(PlayerInventoryStore.formatCurrency(inventory.xu))   Ngọc: \(PlayerInventoryStore.formatCurrency(inventory.ngoc))")
                             .font(.system(size: 10.0 * s, weight: .bold))
-                            .foregroundColor(.white)
-                        ClassicActionPillButton(title: "Đóng", bgColor: Color(red: 0.86, green: 0.28, blue: 0.24), textColor: .white, scale: s, disabled: isSpinning) {
+                            .foregroundColor(Color.white)
+                        ClassicActionPillButton(title: "Đóng", bgColor: Color(red: 0.86, green: 0.28, blue: 0.24), textColor: Color.white, scale: s, disabled: isSpinning) {
                             onClose()
                         }
                         .padding(.leading, 8.0 * s)
@@ -711,21 +715,21 @@ struct CaptainLuckyWheelView: View {
                     HStack {
                         Text(isSpinning ? "Đang quay..." : statusText)
                             .font(.system(size: 9.8 * s, weight: .bold))
-                            .foregroundColor(.white)
+                            .foregroundColor(Color.white)
                             .lineLimit(1)
                         Spacer()
                         HStack(spacing: 4.0 * s) {
                             ClassicActionPillButton(
                                 title: "Quay bằng Xu",
                                 bgColor: !useGem ? SpyCaptainPalette.goldYellow : Color.white.opacity(0.22),
-                                textColor: !useGem ? SpyCaptainPalette.darkText : .white,
+                                textColor: !useGem ? SpyCaptainPalette.darkText : Color.white,
                                 scale: s * 0.86,
                                 disabled: isSpinning
                             ) { useGem = false }
                             ClassicActionPillButton(
                                 title: "Quay bằng Ngọc",
                                 bgColor: useGem ? Color(red: 0.26, green: 0.88, blue: 1.0) : Color.white.opacity(0.22),
-                                textColor: useGem ? SpyCaptainPalette.darkText : .white,
+                                textColor: useGem ? SpyCaptainPalette.darkText : Color.white,
                                 scale: s * 0.86,
                                 disabled: isSpinning
                             ) { useGem = true }
@@ -742,22 +746,25 @@ struct CaptainLuckyWheelView: View {
                             LazyVGrid(columns: cols, spacing: 5.0 * s) {
                                 ForEach(slots) { slot in
                                     let isLit = (pointerIndex == slot.id)
+                                    let slotFill: Color = isLit ? Color.orange.opacity(0.60) : (slot.isJackpot ? Color(red: 0.44, green: 0.30, blue: 0.04) : SpyCaptainPalette.cardDarkBg)
+                                    let slotStroke: Color = isLit ? Color.white : (slot.isJackpot ? SpyCaptainPalette.goldYellow : Color.white.opacity(0.22))
+                                    let slotStrokeW: CGFloat = (isLit ? 2.2 : 1.1) * s
                                     VStack(spacing: 2.0 * s) {
                                         RewardSpriteThumbnail(kind: slot.kind, itemId: slot.itemId, inventory: inventory, size: 32.0 * s, scale: s * 0.85)
                                         Text(slot.label)
                                             .font(.system(size: 7.8 * s, weight: .bold))
-                                            .foregroundColor(slot.isJackpot ? SpyCaptainPalette.goldYellow : .white)
+                                            .foregroundColor(slot.isJackpot ? SpyCaptainPalette.goldYellow : Color.white)
                                             .lineLimit(1)
                                     }
                                     .padding(4.0 * s)
                                     .frame(maxWidth: .infinity)
                                     .background(
                                         RoundedRectangle(cornerRadius: 6.0 * s)
-                                            .fill(isLit ? Color.orange.opacity(0.60) : (slot.isJackpot ? Color(red: 0.44, green: 0.30, blue: 0.04) : SpyCaptainPalette.cardDarkBg))
+                                            .fill(slotFill)
                                     )
                                     .overlay(
                                         RoundedRectangle(cornerRadius: 6.0 * s)
-                                            .stroke(isLit ? Color.white : (slot.isJackpot ? SpyCaptainPalette.goldYellow : Color.white.opacity(0.22)), lineWidth: (isLit ? 2.2 : 1.1) * s)
+                                            .stroke(slotStroke, lineWidth: slotStrokeW)
                                     )
                                 }
                             }
@@ -769,7 +776,7 @@ struct CaptainLuckyWheelView: View {
                                 ClassicActionPillButton(title: "Quay 1 lần: \(PlayerInventoryStore.formatCurrency(c1)) \(unit)", scale: s, disabled: isSpinning) {
                                     startWheelSpin(times: 1)
                                 }
-                                ClassicActionPillButton(title: "Quay 10 lần: \(PlayerInventoryStore.formatCurrency(c10)) \(unit)", bgColor: Color(red: 1.0, green: 0.52, blue: 0.12), textColor: .white, scale: s, disabled: isSpinning) {
+                                ClassicActionPillButton(title: "Quay 10 lần: \(PlayerInventoryStore.formatCurrency(c10)) \(unit)", bgColor: Color(red: 1.0, green: 0.52, blue: 0.12), textColor: Color.white, scale: s, disabled: isSpinning) {
                                     startWheelSpin(times: 10)
                                 }
                             }
@@ -786,7 +793,7 @@ struct CaptainLuckyWheelView: View {
                                 Spacer()
                                 Text("Chưa có lượt quay nào.\nMỗi lượt quay nhận thêm +80 EXP quân hàm!")
                                     .font(.system(size: 9.2 * s, weight: .semibold))
-                                    .foregroundColor(.white.opacity(0.75))
+                                    .foregroundColor(Color.white.opacity(0.75))
                                     .multilineTextAlignment(.center)
                                     .frame(maxWidth: .infinity)
                                 Spacer()
@@ -797,11 +804,11 @@ struct CaptainLuckyWheelView: View {
                                             HStack(spacing: 5.0 * s) {
                                                 Text("#\(idx + 1)")
                                                     .font(.system(size: 8.5 * s, weight: .bold))
-                                                    .foregroundColor(.white.opacity(0.6))
+                                                    .foregroundColor(Color.white.opacity(0.6))
                                                 RewardSpriteThumbnail(kind: r.kind, itemId: r.itemId, inventory: inventory, size: 22.0 * s, scale: s * 0.72)
                                                 Text(r.label)
                                                     .font(.system(size: 9.2 * s, weight: .bold))
-                                                    .foregroundColor(r.isJackpot ? SpyCaptainPalette.goldYellow : .white)
+                                                    .foregroundColor(r.isJackpot ? SpyCaptainPalette.goldYellow : Color.white)
                                                     .lineLimit(1)
                                                 Spacer()
                                             }
@@ -892,8 +899,8 @@ struct CaptainPassView: View {
                         Spacer()
                         Text("Cấp \(pass.currentLevel) / 10  (\(pass.expInCurrentLevel)/100 exp)")
                             .font(.system(size: 10.0 * s, weight: .bold))
-                            .foregroundColor(.white)
-                        ClassicActionPillButton(title: "Đóng", bgColor: Color(red: 0.86, green: 0.28, blue: 0.24), textColor: .white, scale: s) {
+                            .foregroundColor(Color.white)
+                        ClassicActionPillButton(title: "Đóng", bgColor: Color(red: 0.86, green: 0.28, blue: 0.24), textColor: Color.white, scale: s) {
                             onClose()
                         }
                         .padding(.leading, 8.0 * s)
@@ -905,14 +912,14 @@ struct CaptainPassView: View {
                     HStack {
                         Text(statusText)
                             .font(.system(size: 9.6 * s, weight: .bold))
-                            .foregroundColor(.white)
+                            .foregroundColor(Color.white)
                             .lineLimit(1)
                         Spacer()
                         if !pass.isActive {
                             ClassicActionPillButton(title: "Thẻ tuần (90 ngọc)", scale: s * 0.88) {
                                 statusText = inventory.activatePass(isMonthly: false).message
                             }
-                            ClassicActionPillButton(title: "Thẻ tháng (250 ngọc)", bgColor: Color(red: 1.0, green: 0.50, blue: 0.14), textColor: .white, scale: s * 0.88) {
+                            ClassicActionPillButton(title: "Thẻ tháng (250 ngọc)", bgColor: Color(red: 1.0, green: 0.50, blue: 0.14), textColor: Color.white, scale: s * 0.88) {
                                 statusText = inventory.activatePass(isMonthly: true).message
                             }
                         }
@@ -931,17 +938,17 @@ struct CaptainPassView: View {
                                     VStack(spacing: 3.0 * s) {
                                         Text("Cấp \(tier.id)")
                                             .font(.system(size: 8.8 * s, weight: .heavy))
-                                            .foregroundColor(unlocked ? SpyCaptainPalette.goldYellow : .white.opacity(0.6))
+                                            .foregroundColor(unlocked ? SpyCaptainPalette.goldYellow : Color.white.opacity(0.6))
                                         RewardSpriteThumbnail(kind: tier.kind, itemId: tier.itemId, inventory: inventory, size: 32.0 * s, scale: s * 0.85)
                                             .opacity(claimed ? 0.40 : 1.0)
                                         Text(tier.title)
                                             .font(.system(size: 7.8 * s, weight: .bold))
-                                            .foregroundColor(.white)
+                                            .foregroundColor(Color.white)
                                             .lineLimit(1)
                                         if claimed {
                                             Text("Đã nhận")
                                                 .font(.system(size: 7.8 * s, weight: .bold))
-                                                .foregroundColor(.green)
+                                                .foregroundColor(Color.green)
                                         } else if unlocked {
                                             ClassicActionPillButton(title: "Nhận", scale: s * 0.78) {
                                                 statusText = inventory.claimPassTier(level: tier.id).message
@@ -949,7 +956,7 @@ struct CaptainPassView: View {
                                         } else {
                                             Text("Khóa")
                                                 .font(.system(size: 7.8 * s, weight: .bold))
-                                                .foregroundColor(.white.opacity(0.5))
+                                                .foregroundColor(Color.white.opacity(0.5))
                                         }
                                     }
                                     .padding(6.0 * s)
@@ -971,14 +978,14 @@ struct CaptainPassView: View {
                             ClassicActionPillButton(
                                 title: "Nhiệm vụ ngày",
                                 bgColor: !showSeasonTab ? SpyCaptainPalette.goldYellow : Color.white.opacity(0.20),
-                                textColor: !showSeasonTab ? SpyCaptainPalette.darkText : .white,
+                                textColor: !showSeasonTab ? SpyCaptainPalette.darkText : Color.white,
                                 scale: s * 0.88
                             ) { showSeasonTab = false }
 
                             ClassicActionPillButton(
                                 title: "Nhiệm vụ cả kỳ",
                                 bgColor: showSeasonTab ? SpyCaptainPalette.goldYellow : Color.white.opacity(0.20),
-                                textColor: showSeasonTab ? SpyCaptainPalette.darkText : .white,
+                                textColor: showSeasonTab ? SpyCaptainPalette.darkText : Color.white,
                                 scale: s * 0.88
                             ) { showSeasonTab = true }
 
@@ -995,7 +1002,7 @@ struct CaptainPassView: View {
                                         VStack(alignment: .leading, spacing: 2.0) {
                                             Text(q.title)
                                                 .font(.system(size: 10.0 * s, weight: .bold))
-                                                .foregroundColor(.white)
+                                                .foregroundColor(Color.white)
                                             Text("Tiến độ: \(q.progress)/\(q.target)  ·  +\(q.passExpReward) EXP Pass")
                                                 .font(.system(size: 8.8 * s, weight: .semibold))
                                                 .foregroundColor(Color(red: 0.62, green: 0.94, blue: 1.0))
@@ -1004,7 +1011,7 @@ struct CaptainPassView: View {
                                         if q.claimed {
                                             Text("Đã nhận")
                                                 .font(.system(size: 9.0 * s, weight: .bold))
-                                                .foregroundColor(.green)
+                                                .foregroundColor(Color.green)
                                         } else {
                                             ClassicActionPillButton(title: "Nhận", scale: s * 0.88, disabled: !pass.isActive || !q.isCompleted) {
                                                 statusText = inventory.claimPassQuest(id: q.id).message
