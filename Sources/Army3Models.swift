@@ -458,6 +458,8 @@ struct ArmyClassicLoadout: Equatable {
     var fullBodySkinId: String? = nil
     var skinPartsOverride: ArmySkinPartsOverride? = nil
     var equippedSkinItemId: Int? = nil
+    var equippedHairItemId: Int? = nil
+    var equippedBagItemId: Int? = nil
     var techAuraVariant: Int = 0
 
     static let defaultStarter = ArmyClassicLoadout(
@@ -803,7 +805,7 @@ final class PlayerInventoryStore: ObservableObject {
     // - Tóc ẩn 4 đầu siêu anh hùng (357 Captain America, 358 Loki, 362 Hawkeye, 363 Winter Soldier)
     // - Ẩn Găng vô cực (646, chỉ ghép ở Tiến sĩ) & Ngọc VI..XI (chỉ nhập ngọc)
     static let hiddenShopItemIds: Set<Int> = Set(
-        [262, 291, 292, 293, 294, 295, 357, 358, 362, 363, 646]
+        [291, 292, 293, 294, 295, 646]
         + [114, 124, 134, 144, 154, 164, 174, 184, 194, 204]
         + [115, 125, 135, 145, 155, 165, 175, 185, 195, 205]
         + Array(324...348)
@@ -2265,9 +2267,11 @@ final class PlayerInventoryStore: ObservableObject {
         if let id = equippedByType[0], let it = catalogById[id], it.partId >= 0 {
             next.hairRemoved = false
             next.overrideHairPartId = it.partId
+            next.equippedHairItemId = id
         } else {
             next.hairRemoved = true
             next.overrideHairPartId = nil
+            next.equippedHairItemId = nil
         }
         if let id = equippedByType[1], let it = catalogById[id], it.partId >= 0 { next.overrideLegPartId = it.partId }
         if let id = equippedByType[2], let it = catalogById[id], it.partId >= 0 { next.overrideBodyPartId = it.partId }
@@ -2275,9 +2279,11 @@ final class PlayerInventoryStore: ObservableObject {
         if let id = equippedByType[4], let it = catalogById[id], it.partId >= 0 {
             next.bagRemoved = false
             next.overrideBagPartId = it.partId
+            next.equippedBagItemId = id
         } else {
             next.bagRemoved = true
             next.overrideBagPartId = nil
+            next.equippedBagItemId = nil
         }
         next.showHatOverHair = showHatOverHair
         if let id = equippedByType[5], let it = catalogById[id], it.partId >= 0 {
@@ -2983,7 +2989,20 @@ final class Army3AssetStore {
 
     /// Z-Order & quy tắc Tóc/Nón chuẩn 100% Mobi Army 3 ($ias::$RLY):
     /// S3 (Súng) -> S5 (Balo) -> [Nếu còn Tóc: vẽ Tóc, ẨN Nón | Nếu đã Tháo Tóc: vẽ Đầu trọc part 59 + Nón] -> S1 (Quần) -> S2 (Áo/Tay)
-    func resolveLayers(cf: Int, loadout: ArmyClassicLoadout) -> [ArmySpriteLayer] {
+    private static let animatedHairFrames: [Int: [Int]] = [
+        333: [3602, 3622, 3642, 3662, 3682, 3702, 3722],
+        337: [3618, 3638, 3658, 3678, 3698, 3718, 3738],
+        339: [3746, 3766, 3786, 3806, 3826, 3846, 3866],
+        340: [3750, 3770, 3790, 3810, 3830, 3850, 3870],
+        342: [3758, 3778, 3798, 3818, 3838, 3858, 3878],
+        343: [3882, 3902, 3922, 3942, 3962, 3982, 4002],
+        344: [3886, 3906, 3926, 3946, 3966, 3986, 4006],
+        345: [3890, 3910, 3930, 3950, 3970, 3990, 4010],
+        346: [3894, 3914, 3934, 3954, 3974, 3994, 4014],
+        347: [3898, 3918, 3938, 3958, 3978, 3998, 4018]
+    ]
+
+    func resolveLayers(cf: Int, loadout: ArmyClassicLoadout, elapsedTime: Double = 0.0) -> [ArmySpriteLayer] {
         guard let data = data, !data.charInfo.isEmpty else { return [] }
         let safeCf = max(0, min(cf, data.charInfo.count - 1))
         let frameSlots = data.charInfo[safeCf]
@@ -3030,7 +3049,13 @@ final class Army3AssetStore {
             let piItem = part.pi[piIdx]
             guard piItem.count == 3 else { continue }
 
-            let iconId = piItem[0]
+            var iconId = piItem[0]
+            if entry.slot == 0,
+               let animSeq = Self.animatedHairFrames[entry.partId],
+               !animSeq.isEmpty {
+                let frameIdx = Int(max(0.0, elapsedTime) * 8.5) % animSeq.count
+                iconId = animSeq[frameIdx]
+            }
             let pDx = piItem[1]
             let pDy = piItem[2]
 

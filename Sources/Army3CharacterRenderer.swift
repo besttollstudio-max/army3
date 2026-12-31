@@ -138,11 +138,20 @@ enum ArmyCharacterRenderer {
             return
         }
 
-        let layers = store.resolveLayers(cf: cf, loadout: loadout)
+        let layers = store.resolveLayers(cf: cf, loadout: loadout, elapsedTime: elapsedTime)
         guard !layers.isEmpty else { return }
 
+        let isWearingTransformSkin = (loadout.skinPartsOverride != nil)
         let activeFx = showEffects
             ? ArmySkinEffects.resolve(skinItemId: loadout.equippedSkinItemId, techAuraVariant: loadout.techAuraVariant)
+            : nil
+        let hairVisible = !isWearingTransformSkin && !loadout.hairRemoved && !loadout.showHatOverHair
+        let bagVisible = !isWearingTransformSkin && !loadout.bagRemoved
+        let activeHairFx = showEffects
+            ? ArmyAccessoryEffects.resolveHair(hairItemId: loadout.equippedHairItemId, hairVisible: hairVisible)
+            : nil
+        let activeBagFx = showEffects
+            ? ArmyAccessoryEffects.resolveBag(bagItemId: loadout.equippedBagItemId, bagVisible: bagVisible)
             : nil
         let hoverDy = ArmySkinEffects.hoverOffsetX4(for: activeFx, elapsedTime: elapsedTime) * scale
         let drawFootY = footY + hoverDy
@@ -168,6 +177,18 @@ enum ArmyCharacterRenderer {
                 footY: drawFootY,
                 groundY: groundY,
                 scale: scale,
+                elapsedTime: elapsedTime
+            )
+        }
+        if activeHairFx != nil || activeBagFx != nil {
+            ArmyAccessoryEffects.drawBack(
+                in: &context,
+                hairFx: activeHairFx,
+                bagFx: activeBagFx,
+                footX: footX,
+                footY: drawFootY,
+                scale: scale,
+                facingRight: facingRight,
                 elapsedTime: elapsedTime
             )
         }
@@ -201,6 +222,18 @@ enum ArmyCharacterRenderer {
                 footY: drawFootY,
                 groundY: groundY,
                 scale: scale,
+                elapsedTime: elapsedTime
+            )
+        }
+        if activeHairFx != nil || activeBagFx != nil {
+            ArmyAccessoryEffects.drawFront(
+                in: &context,
+                hairFx: activeHairFx,
+                bagFx: activeBagFx,
+                footX: footX,
+                footY: drawFootY,
+                scale: scale,
+                facingRight: facingRight,
                 elapsedTime: elapsedTime
             )
         }
