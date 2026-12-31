@@ -244,8 +244,6 @@ struct LobbyLeftMenuDrawerView: View {
                         .onTapGesture {
                             if showFunctionSubBar {
                                 showFunctionSubBar = false
-                            } else {
-                                onClose()
                             }
                         }
 
@@ -1553,7 +1551,7 @@ struct DoctorWorkshopView: View {
 
                 Color.clear
                     .contentShape(Rectangle())
-                    .onTapGesture { onClose() }
+                    .onTapGesture { }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                 rightInventoryPickerPanel(width: rightW, scale: s)

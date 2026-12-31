@@ -543,25 +543,22 @@ struct ArmyClassicPopupFrame<Content: View>: View {
     }
 }
 
-struct ArmyClassic3SliceButton: View {
-    let title: String
+private struct ArmyClassic3SliceButtonStyle: ButtonStyle {
     let width: CGFloat
     let height: CGFloat
     let scale: CGFloat
-    var isDanger: Bool = false
-    let onTap: () -> Void
+    let isDanger: Bool
 
-    @State private var isTouching: Bool = false
-
-    var body: some View {
+    func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed
         let capW = min(height * 0.42, width * 0.30)
         let store = Army3AssetStore.shared
-        let prefix = isTouching ? "btn1" : "btn0"
+        let prefix = pressed ? "btn1" : "btn0"
 
         ZStack {
             if isDanger {
                 RoundedRectangle(cornerRadius: 6.0 * scale, style: .continuous)
-                    .fill(isTouching
+                    .fill(pressed
                           ? Color(red: 162.0 / 255.0, green: 42.0 / 255.0, blue: 32.0 / 255.0)
                           : Color(red: 196.0 / 255.0, green: 68.0 / 255.0, blue: 48.0 / 255.0))
                     .overlay(
@@ -585,28 +582,36 @@ struct ArmyClassic3SliceButton: View {
                     )
             }
 
-            Text(title)
-                .font(.system(size: 10.2 * scale, weight: .heavy))
+            configuration.label
+                .font(.system(size: 10.4 * scale, weight: .heavy))
                 .foregroundColor(isDanger ? Color.white : Color(red: 46.0 / 255.0, green: 20.0 / 255.0, blue: 4.0 / 255.0))
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
                 .padding(.horizontal, 6.0 * scale)
         }
         .frame(width: width, height: height)
-        .scaleEffect(isTouching ? 0.96 : 1.0)
+        .scaleEffect(pressed ? 0.96 : 1.0)
         .contentShape(Rectangle())
-        .gesture(
-            DragGesture(minimumDistance: 0.0)
-                .onChanged { _ in if !isTouching { isTouching = true } }
-                .onEnded { val in
-                    isTouching = false
-                    if abs(val.translation.width) < 36.0 && abs(val.translation.height) < 36.0 {
-                        let impact = UIImpactFeedbackGenerator(style: .light)
-                        impact.impactOccurred()
-                        onTap()
-                    }
-                }
-        )
+    }
+}
+
+struct ArmyClassic3SliceButton: View {
+    let title: String
+    let width: CGFloat
+    let height: CGFloat
+    let scale: CGFloat
+    var isDanger: Bool = false
+    let onTap: () -> Void
+
+    var body: some View {
+        Button(action: {
+            let impact = UIImpactFeedbackGenerator(style: .light)
+            impact.impactOccurred()
+            onTap()
+        }) {
+            Text(title)
+        }
+        .buttonStyle(ArmyClassic3SliceButtonStyle(width: width, height: height, scale: scale, isDanger: isDanger))
     }
 }
 
@@ -617,8 +622,8 @@ struct ArmyClassicAlertDialog: View {
 
     var body: some View {
         let s = scale
-        let btnW = 86.0 * s
-        let btnH = 28.0 * s
+        let btnW = 90.0 * s
+        let btnH = 30.0 * s
 
         GeometryReader { geo in
             let boxW = min(max(geo.size.width * 0.60, 290.0 * s), 520.0 * s)
@@ -628,11 +633,7 @@ struct ArmyClassicAlertDialog: View {
                 Color.black.opacity(0.001)
                     .ignoresSafeArea(.all)
                     .contentShape(Rectangle())
-                    .onTapGesture {
-                        let impact = UIImpactFeedbackGenerator(style: .light)
-                        impact.impactOccurred()
-                        onDismiss()
-                    }
+                    .onTapGesture { }
 
                 VStack(spacing: 0.0) {
                     Spacer()
@@ -649,13 +650,13 @@ struct ArmyClassicAlertDialog: View {
                                 .padding(.bottom, 28.0 * s)
                         }
                         .fixedSize(horizontal: false, vertical: true)
+                        .padding(.bottom, btnH * 0.44)
 
                         ArmyClassic3SliceButton(title: "OK", width: btnW, height: btnH, scale: s) {
                             onDismiss()
                         }
-                        .offset(y: btnH * 0.42)
                     }
-                    .padding(.bottom, 34.0 * s)
+                    .padding(.bottom, max(geo.safeAreaInsets.bottom + 12.0, 22.0 * s))
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
@@ -675,8 +676,8 @@ struct ArmyClassicConfirmDialog: View {
 
     var body: some View {
         let s = scale
-        let btnW = 88.0 * s
-        let btnH = 28.0 * s
+        let btnW = 92.0 * s
+        let btnH = 30.0 * s
 
         GeometryReader { geo in
             let boxW = min(max(geo.size.width * 0.62, 300.0 * s), 540.0 * s)
@@ -686,7 +687,7 @@ struct ArmyClassicConfirmDialog: View {
                 Color.black.opacity(0.001)
                     .ignoresSafeArea(.all)
                     .contentShape(Rectangle())
-                    .onTapGesture { onCancel() }
+                    .onTapGesture { }
 
                 VStack(spacing: 0.0) {
                     Spacer()
@@ -703,8 +704,9 @@ struct ArmyClassicConfirmDialog: View {
                                 .padding(.bottom, 28.0 * s)
                         }
                         .fixedSize(horizontal: false, vertical: true)
+                        .padding(.bottom, btnH * 0.44)
 
-                        HStack(spacing: 12.0 * s) {
+                        HStack(spacing: 14.0 * s) {
                             ArmyClassic3SliceButton(title: confirmTitle, width: btnW, height: btnH, scale: s, isDanger: isDanger) {
                                 onConfirm()
                             }
@@ -712,14 +714,216 @@ struct ArmyClassicConfirmDialog: View {
                                 onCancel()
                             }
                         }
-                        .offset(y: btnH * 0.42)
                     }
-                    .padding(.bottom, 34.0 * s)
+                    .padding(.bottom, max(geo.safeAreaInsets.bottom + 12.0, 22.0 * s))
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
         .ignoresSafeArea(.all)
+    }
+}
+
+private struct ArmyClassicNumberTextField: UIViewRepresentable {
+    @Binding var text: String
+    let maxDigits: Int
+    let fontSize: CGFloat
+    let textColor: UIColor
+    let onTextEdited: () -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(self)
+    }
+
+    func makeUIView(context: Context) -> UITextField {
+        let tf = UITextField(frame: .zero)
+        tf.keyboardType = .numberPad
+        tf.textAlignment = .left
+        tf.font = UIFont.systemFont(ofSize: fontSize, weight: .bold)
+        tf.textColor = textColor
+        tf.tintColor = textColor
+        tf.backgroundColor = .clear
+        tf.borderStyle = .none
+        tf.autocorrectionType = .no
+        tf.spellCheckingType = .no
+        tf.delegate = context.coordinator
+        tf.addTarget(context.coordinator, action: #selector(Coordinator.editingChanged(_:)), for: .editingChanged)
+
+        // Thanh bàn phím chuẩn iOS Unity gốc (ô đen + nút xóa × + Xong xanh + Hủy xám)
+        let barH: CGFloat = 46.0
+        let accessory = UIView(frame: CGRect(x: 0.0, y: 0.0, width: UIScreen.main.bounds.width, height: barH))
+        accessory.autoresizingMask = [.flexibleWidth]
+        accessory.backgroundColor = UIColor(red: 0.11, green: 0.12, blue: 0.14, alpha: 0.96)
+
+        let topLine = UIView()
+        topLine.translatesAutoresizingMaskIntoConstraints = false
+        topLine.backgroundColor = UIColor.white.withAlphaComponent(0.14)
+        accessory.addSubview(topLine)
+
+        let pill = UIView()
+        pill.translatesAutoresizingMaskIntoConstraints = false
+        pill.backgroundColor = UIColor.black
+        pill.layer.cornerRadius = 7.0
+        pill.layer.masksToBounds = true
+        accessory.addSubview(pill)
+
+        let previewLabel = UILabel()
+        previewLabel.translatesAutoresizingMaskIntoConstraints = false
+        previewLabel.font = UIFont.systemFont(ofSize: 18.0, weight: .medium)
+        previewLabel.textColor = UIColor.white
+        previewLabel.textAlignment = .left
+        previewLabel.text = text
+        pill.addSubview(previewLabel)
+
+        let clearBtn = UIButton(type: .system)
+        clearBtn.translatesAutoresizingMaskIntoConstraints = false
+        if let xImg = UIImage(systemName: "xmark.circle.fill") {
+            clearBtn.setImage(xImg, for: .normal)
+        } else {
+            clearBtn.setTitle("×", for: .normal)
+        }
+        clearBtn.tintColor = UIColor(white: 0.56, alpha: 1.0)
+        clearBtn.isHidden = text.isEmpty
+        clearBtn.addTarget(context.coordinator, action: #selector(Coordinator.clearTapped), for: .touchUpInside)
+        pill.addSubview(clearBtn)
+
+        let doneBtn = UIButton(type: .system)
+        doneBtn.translatesAutoresizingMaskIntoConstraints = false
+        doneBtn.setTitle("Xong", for: .normal)
+        doneBtn.titleLabel?.font = UIFont.systemFont(ofSize: 16.5, weight: .semibold)
+        doneBtn.setTitleColor(UIColor(red: 0.08, green: 0.52, blue: 1.0, alpha: 1.0), for: .normal)
+        doneBtn.addTarget(context.coordinator, action: #selector(Coordinator.doneTapped), for: .touchUpInside)
+        accessory.addSubview(doneBtn)
+
+        let cancelBtn = UIButton(type: .system)
+        cancelBtn.translatesAutoresizingMaskIntoConstraints = false
+        cancelBtn.setTitle("Hủy", for: .normal)
+        cancelBtn.titleLabel?.font = UIFont.systemFont(ofSize: 16.5, weight: .regular)
+        cancelBtn.setTitleColor(UIColor(white: 0.58, alpha: 1.0), for: .normal)
+        cancelBtn.addTarget(context.coordinator, action: #selector(Coordinator.cancelTapped), for: .touchUpInside)
+        accessory.addSubview(cancelBtn)
+
+        NSLayoutConstraint.activate([
+            topLine.topAnchor.constraint(equalTo: accessory.topAnchor),
+            topLine.leadingAnchor.constraint(equalTo: accessory.leadingAnchor),
+            topLine.trailingAnchor.constraint(equalTo: accessory.trailingAnchor),
+            topLine.heightAnchor.constraint(equalToConstant: 0.5),
+
+            cancelBtn.trailingAnchor.constraint(equalTo: accessory.safeAreaLayoutGuide.trailingAnchor, constant: -16.0),
+            cancelBtn.centerYAnchor.constraint(equalTo: accessory.centerYAnchor),
+            cancelBtn.widthAnchor.constraint(greaterThanOrEqualToConstant: 42.0),
+
+            doneBtn.trailingAnchor.constraint(equalTo: cancelBtn.leadingAnchor, constant: -14.0),
+            doneBtn.centerYAnchor.constraint(equalTo: accessory.centerYAnchor),
+            doneBtn.widthAnchor.constraint(greaterThanOrEqualToConstant: 48.0),
+
+            pill.leadingAnchor.constraint(equalTo: accessory.safeAreaLayoutGuide.leadingAnchor, constant: 16.0),
+            pill.trailingAnchor.constraint(equalTo: doneBtn.leadingAnchor, constant: -12.0),
+            pill.centerYAnchor.constraint(equalTo: accessory.centerYAnchor),
+            pill.heightAnchor.constraint(equalToConstant: 32.0),
+
+            clearBtn.trailingAnchor.constraint(equalTo: pill.trailingAnchor, constant: -6.0),
+            clearBtn.centerYAnchor.constraint(equalTo: pill.centerYAnchor),
+            clearBtn.widthAnchor.constraint(equalToConstant: 24.0),
+            clearBtn.heightAnchor.constraint(equalToConstant: 24.0),
+
+            previewLabel.leadingAnchor.constraint(equalTo: pill.leadingAnchor, constant: 10.0),
+            previewLabel.trailingAnchor.constraint(equalTo: clearBtn.leadingAnchor, constant: -6.0),
+            previewLabel.centerYAnchor.constraint(equalTo: pill.centerYAnchor)
+        ])
+
+        tf.inputAccessoryView = accessory
+        context.coordinator.textField = tf
+        context.coordinator.previewLabel = previewLabel
+        context.coordinator.clearButton = clearBtn
+        return tf
+    }
+
+    func updateUIView(_ uiView: UITextField, context: Context) {
+        context.coordinator.parent = self
+        if uiView.text != text {
+            uiView.text = text
+        }
+        context.coordinator.previewLabel?.text = text
+        context.coordinator.clearButton?.isHidden = text.isEmpty
+    }
+
+    final class Coordinator: NSObject, UITextFieldDelegate {
+        var parent: ArmyClassicNumberTextField
+        weak var textField: UITextField?
+        weak var previewLabel: UILabel?
+        weak var clearButton: UIButton?
+        private var textBeforeEditing: String = ""
+
+        init(_ parent: ArmyClassicNumberTextField) {
+            self.parent = parent
+        }
+
+        func textFieldDidBeginEditing(_ textField: UITextField) {
+            textBeforeEditing = textField.text ?? ""
+            previewLabel?.text = textBeforeEditing
+            clearButton?.isHidden = textBeforeEditing.isEmpty
+        }
+
+        func textField(_ textField: UITextField, shouldChangeCharactersIn range: NSRange, replacementString string: String) -> Bool {
+            let current = textField.text ?? ""
+            guard let swiftRange = Range(range, in: current) else { return false }
+            let filtered = string.filter { $0.isNumber }
+            let updated = current.replacingCharacters(in: swiftRange, with: filtered)
+            if updated.count > parent.maxDigits {
+                let capped = String(updated.prefix(parent.maxDigits))
+                textField.text = capped
+                parent.text = capped
+                previewLabel?.text = capped
+                clearButton?.isHidden = capped.isEmpty
+                parent.onTextEdited()
+                return false
+            }
+            if filtered != string {
+                textField.text = updated
+                parent.text = updated
+                previewLabel?.text = updated
+                clearButton?.isHidden = updated.isEmpty
+                parent.onTextEdited()
+                return false
+            }
+            return true
+        }
+
+        @objc func editingChanged(_ sender: UITextField) {
+            let digits = String((sender.text ?? "").filter { $0.isNumber }.prefix(parent.maxDigits))
+            if sender.text != digits {
+                sender.text = digits
+            }
+            parent.text = digits
+            previewLabel?.text = digits
+            clearButton?.isHidden = digits.isEmpty
+            parent.onTextEdited()
+        }
+
+        @objc func clearTapped() {
+            textField?.text = ""
+            parent.text = ""
+            previewLabel?.text = ""
+            clearButton?.isHidden = true
+            parent.onTextEdited()
+        }
+
+        @objc func doneTapped() {
+            let impact = UIImpactFeedbackGenerator(style: .light)
+            impact.impactOccurred()
+            textField?.resignFirstResponder()
+        }
+
+        @objc func cancelTapped() {
+            let impact = UIImpactFeedbackGenerator(style: .light)
+            impact.impactOccurred()
+            textField?.text = textBeforeEditing
+            parent.text = textBeforeEditing
+            previewLabel?.text = textBeforeEditing
+            clearButton?.isHidden = textBeforeEditing.isEmpty
+            textField?.resignFirstResponder()
+        }
     }
 }
 
@@ -736,7 +940,6 @@ struct ArmyClassicNumberInputDialog: View {
 
     @State private var inputText: String
     @State private var errorMsg: String? = nil
-    @FocusState private var isFocused: Bool
 
     init(
         title: String,
@@ -766,30 +969,33 @@ struct ArmyClassicNumberInputDialog: View {
         }
     }
 
+    private var maxDigitCount: Int {
+        max(6, String(maxVal).count)
+    }
+
     var body: some View {
         let s = scale
-        let btnW = 86.0 * s
-        let btnH = 28.0 * s
+        let btnW = 92.0 * s
+        let btnH = 30.0 * s
         let brownText = Color(red: 36.0 / 255.0, green: 18.0 / 255.0, blue: 6.0 / 255.0)
+        let brownUIColor = UIColor(red: 36.0 / 255.0, green: 18.0 / 255.0, blue: 6.0 / 255.0, alpha: 1.0)
 
         GeometryReader { geo in
             let boxW = min(max(geo.size.width * 0.56, 290.0 * s), 480.0 * s)
 
             ZStack {
+                // Chặn chạm ra nền: KHÔNG tự tắt hộp thoại khi bấm chỗ khác, chỉ đóng khi bấm nút Đóng / Hủy
                 Color.black.opacity(0.001)
                     .ignoresSafeArea(.all)
                     .contentShape(Rectangle())
-                    .onTapGesture {
-                        isFocused = false
-                        onCancel()
-                    }
+                    .onTapGesture { }
 
                 VStack(spacing: 0.0) {
                     Spacer()
 
                     ZStack(alignment: .bottom) {
-                        ArmyClassicPopupFrame(width: boxW, minHeight: 102.0 * s, scale: s) {
-                            VStack(spacing: 7.0 * s) {
+                        ArmyClassicPopupFrame(width: boxW, minHeight: 96.0 * s, scale: s) {
+                            VStack(spacing: 6.0 * s) {
                                 Text(title)
                                     .font(.system(size: 10.6 * s, weight: .bold))
                                     .foregroundColor(brownText)
@@ -817,16 +1023,47 @@ struct ArmyClassicNumberInputDialog: View {
                                             )
                                     }
 
-                                    TextField("", text: $inputText)
-                                        .keyboardType(.numberPad)
-                                        .focused($isFocused)
-                                        .submitLabel(.done)
-                                        .onSubmit { handleOK() }
-                                        .font(.system(size: 11.4 * s, weight: .bold))
-                                        .foregroundColor(brownText)
-                                        .tint(brownText)
-                                        .multilineTextAlignment(.center)
-                                        .padding(.horizontal, 12.0 * s)
+                                    HStack(spacing: 4.0 * s) {
+                                        ArmyClassicNumberTextField(
+                                            text: $inputText,
+                                            maxDigits: maxDigitCount,
+                                            fontSize: 11.4 * s,
+                                            textColor: brownUIColor,
+                                            onTextEdited: {
+                                                if errorMsg != nil { errorMsg = nil }
+                                            }
+                                        )
+
+                                        if !inputText.isEmpty {
+                                            Button(action: {
+                                                let impact = UIImpactFeedbackGenerator(style: .light)
+                                                impact.impactOccurred()
+                                                inputText = ""
+                                                errorMsg = nil
+                                            }) {
+                                                Group {
+                                                    if let erImg = Army3AssetStore.shared.uiImage(named: "er.png") {
+                                                        Image(uiImage: erImg)
+                                                            .resizable()
+                                                            .interpolation(.high)
+                                                            .scaledToFit()
+                                                    } else {
+                                                        ZStack {
+                                                            Circle()
+                                                                .fill(Color(red: 118.0 / 255.0, green: 26.0 / 255.0, blue: 14.0 / 255.0))
+                                                            Image(systemName: "xmark")
+                                                                .font(.system(size: 8.0 * s, weight: .black))
+                                                                .foregroundColor(Color.white)
+                                                        }
+                                                    }
+                                                }
+                                                .frame(width: 17.0 * s, height: 17.0 * s)
+                                            }
+                                            .buttonStyle(.plain)
+                                        }
+                                    }
+                                    .padding(.leading, 12.0 * s)
+                                    .padding(.trailing, 8.0 * s)
                                 }
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 28.0 * s)
@@ -839,44 +1076,43 @@ struct ArmyClassicNumberInputDialog: View {
                                 }
                             }
                             .padding(.horizontal, 14.0 * s)
-                            .padding(.top, 12.0 * s)
-                            .padding(.bottom, 26.0 * s)
+                            .padding(.top, 11.0 * s)
+                            .padding(.bottom, 22.0 * s)
                         }
                         .fixedSize(horizontal: false, vertical: true)
+                        .padding(.bottom, btnH * 0.36)
 
-                        HStack(spacing: 12.0 * s) {
+                        let hasDigits = !inputText.isEmpty
+                        HStack(spacing: 14.0 * s) {
                             ArmyClassic3SliceButton(title: "OK", width: btnW, height: btnH, scale: s) {
                                 handleOK()
                             }
-                            ArmyClassic3SliceButton(title: cancelTitle, width: btnW, height: btnH, scale: s) {
-                                isFocused = false
-                                onCancel()
+                            ArmyClassic3SliceButton(title: hasDigits ? "Xoá" : cancelTitle, width: btnW, height: btnH, scale: s) {
+                                if !inputText.isEmpty {
+                                    inputText.removeLast()
+                                    if errorMsg != nil { errorMsg = nil }
+                                } else {
+                                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                                    onCancel()
+                                }
                             }
                         }
-                        .offset(y: btnH * 0.22)
                     }
-                    .padding(.bottom, 36.0 * s)
-                    .offset(y: isFocused ? -96.0 * s : 0.0)
-                    .animation(.easeOut(duration: 0.18), value: isFocused)
+                    .padding(.bottom, max(geo.safeAreaInsets.bottom + 12.0, 22.0 * s))
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
         .ignoresSafeArea(.all)
-        .onAppear {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
-                isFocused = true
-            }
-        }
     }
 
     private func handleOK() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         let trimmed = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let v = Int(trimmed), v >= minVal, v <= maxVal else {
             errorMsg = "Số lượng không hợp lệ (\(minVal) - \(maxVal))."
             return
         }
-        isFocused = false
         onSubmit(v)
     }
 }
@@ -1103,7 +1339,7 @@ struct QuartermasterDualShopView: View {
 
                 Color.clear
                     .contentShape(Rectangle())
-                    .onTapGesture { onClose() }
+                    .onTapGesture { }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                 rightBagPanel(width: panelW, scale: s)
@@ -2316,11 +2552,7 @@ struct PotentialUpgradePanelView: View {
 
                     Color.clear
                         .contentShape(Rectangle())
-                        .onTapGesture {
-                            if inputDialogStatIndex == nil && classicAlertMessage == nil {
-                                onClose()
-                            }
-                        }
+                        .onTapGesture { }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
 
