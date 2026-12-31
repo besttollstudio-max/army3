@@ -67,6 +67,8 @@ struct NPCDialogOverlay: View {
     let onDismiss: () -> Void
 
     @State private var dialogMessage: String = ""
+    @State private var isPresented: Bool = false
+    @State private var isClosing: Bool = false
 
     private var activeSpeech: String {
         if !dialogMessage.isEmpty { return dialogMessage }
@@ -79,13 +81,34 @@ struct NPCDialogOverlay: View {
         return "Chào đồng chí!"
     }
 
+    private func closeWithAnimation(delay: Double = 0.16, _ completion: @escaping () -> Void) {
+        guard !isClosing else { return }
+        isClosing = true
+        isPresented = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+            completion()
+        }
+    }
+
+    @ViewBuilder
+    private func waveTile(index: Int, title: String, scale s: CGFloat, action: @escaping () -> Void) -> some View {
+        let waveDelay = isPresented ? Double(index) * 0.024 : Double(index) * 0.012
+        NPCMenuTileButton(title: title, scale: s, onTap: action)
+            .offset(y: isPresented ? 0.0 : 72.0 * s)
+            .opacity(isPresented ? 1.0 : 0.0)
+            .animation(.easeOut(duration: 0.21).delay(waveDelay), value: isPresented)
+    }
+
     var body: some View {
         let s = scale
         ZStack {
-            Color.black.opacity(0.24)
+            Color.black.opacity(isPresented ? 0.24 : 0.0)
                 .ignoresSafeArea(.all)
                 .contentShape(Rectangle())
-                .onTapGesture { onDismiss() }
+                .animation(.easeOut(duration: 0.18), value: isPresented)
+                .onTapGesture {
+                    closeWithAnimation(delay: 0.18) { onDismiss() }
+                }
 
             VStack(spacing: 7.0 * s) {
                 Spacer()
@@ -119,56 +142,64 @@ struct NPCDialogOverlay: View {
                             .allowsHitTesting(false)
                     }
                 }
+                .offset(y: isPresented ? 0.0 : 20.0 * s)
+                .opacity(isPresented ? 1.0 : 0.0)
+                .animation(.easeOut(duration: 0.19), value: isPresented)
 
                 if npc.id == 0 {
                     HStack(spacing: 5.0 * s) {
-                        NPCMenuTileButton(title: "Quân dụng", scale: s) {
-                            onOpenShop(.quanDung)
+                        waveTile(index: 0, title: "Quân dụng", scale: s) {
+                            closeWithAnimation(delay: 0.14) { onOpenShop(.quanDung) }
                         }
-                        NPCMenuTileButton(title: "Quân trang", scale: s) {
-                            onOpenShop(.quanTrang)
+                        waveTile(index: 1, title: "Quân trang", scale: s) {
+                            closeWithAnimation(delay: 0.14) { onOpenShop(.quanTrang) }
                         }
-                        NPCMenuTileButton(title: "Nâng cấp", scale: s) {
-                            onOpenShop(.nangCap)
+                        waveTile(index: 2, title: "Nâng cấp", scale: s) {
+                            closeWithAnimation(delay: 0.14) { onOpenShop(.nangCap) }
                         }
-                        NPCMenuTileButton(title: "Mở rộng\nhành trang", scale: s) {
+                        waveTile(index: 3, title: "Mở rộng\nhành trang", scale: s) {
                             dialogMessage = onExpandBag()
                         }
-                        NPCMenuTileButton(title: "Bộ sưu tập", scale: s) {
+                        waveTile(index: 4, title: "Bộ sưu tập", scale: s) {
                             dialogMessage = "Bộ sưu tập đang tạm đóng."
                         }
-                        NPCMenuTileButton(title: "Phá hủy\nvật phẩm", scale: s) {
-                            onOpenShop(.phaHuy)
+                        waveTile(index: 5, title: "Phá hủy\nvật phẩm", scale: s) {
+                            closeWithAnimation(delay: 0.14) { onOpenShop(.phaHuy) }
                         }
                     }
                 } else if npc.id == 4 {
                     HStack(spacing: 5.0 * s) {
-                        NPCMenuTileButton(title: "Cửa hàng", scale: s) {
-                            onOpenShop(.tienSiShop)
+                        waveTile(index: 0, title: "Cửa hàng", scale: s) {
+                            closeWithAnimation(delay: 0.14) { onOpenShop(.tienSiShop) }
                         }
-                        NPCMenuTileButton(title: "Đục lỗ", scale: s) {
-                            onOpenDoctor(.ducLo)
+                        waveTile(index: 1, title: "Đục lỗ", scale: s) {
+                            closeWithAnimation(delay: 0.14) { onOpenDoctor(.ducLo) }
                         }
-                        NPCMenuTileButton(title: "Đính ngọc", scale: s) {
-                            onOpenDoctor(.dinhNgoc)
+                        waveTile(index: 2, title: "Đính ngọc", scale: s) {
+                            closeWithAnimation(delay: 0.14) { onOpenDoctor(.dinhNgoc) }
                         }
-                        NPCMenuTileButton(title: "Nhập ngọc", scale: s) {
-                            onOpenDoctor(.nhapNgoc)
+                        waveTile(index: 3, title: "Nhập ngọc", scale: s) {
+                            closeWithAnimation(delay: 0.14) { onOpenDoctor(.nhapNgoc) }
                         }
-                        NPCMenuTileButton(title: "Tháo ngọc", scale: s) {
-                            onOpenDoctor(.thaoNgoc)
+                        waveTile(index: 4, title: "Tháo ngọc", scale: s) {
+                            closeWithAnimation(delay: 0.14) { onOpenDoctor(.thaoNgoc) }
                         }
-                        NPCMenuTileButton(title: "Ghép Găng\nvô cực", scale: s) {
-                            onOpenDoctor(.ghepGang)
+                        waveTile(index: 5, title: "Ghép Găng\nvô cực", scale: s) {
+                            closeWithAnimation(delay: 0.14) { onOpenDoctor(.ghepGang) }
                         }
                     }
                 } else {
-                    NPCMenuTileButton(title: "Đóng", scale: s) {
-                        onDismiss()
+                    waveTile(index: 0, title: "Đóng", scale: s) {
+                        closeWithAnimation(delay: 0.18) { onDismiss() }
                     }
                 }
             }
             .padding(.bottom, 14.0 * s)
+        }
+        .onAppear {
+            DispatchQueue.main.async {
+                isPresented = true
+            }
         }
     }
 }
@@ -620,6 +651,8 @@ struct ArmyClassicAlertDialog: View {
     let scale: CGFloat
     let onDismiss: () -> Void
 
+    @State private var appeared: Bool = false
+
     var body: some View {
         let s = scale
         let btnW = 90.0 * s
@@ -656,12 +689,21 @@ struct ArmyClassicAlertDialog: View {
                             onDismiss()
                         }
                     }
+                    .offset(y: appeared ? 0.0 : 18.0 * s)
+                    .scaleEffect(appeared ? 1.0 : 0.96)
+                    .opacity(appeared ? 1.0 : 0.0)
+                    .animation(.easeOut(duration: 0.16), value: appeared)
                     .padding(.bottom, max(geo.safeAreaInsets.bottom + 12.0, 22.0 * s))
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
         .ignoresSafeArea(.all)
+        .onAppear {
+            DispatchQueue.main.async {
+                appeared = true
+            }
+        }
     }
 }
 
@@ -673,6 +715,8 @@ struct ArmyClassicConfirmDialog: View {
     let scale: CGFloat
     let onConfirm: () -> Void
     let onCancel: () -> Void
+
+    @State private var appeared: Bool = false
 
     var body: some View {
         let s = scale
@@ -715,12 +759,21 @@ struct ArmyClassicConfirmDialog: View {
                             }
                         }
                     }
+                    .offset(y: appeared ? 0.0 : 18.0 * s)
+                    .scaleEffect(appeared ? 1.0 : 0.96)
+                    .opacity(appeared ? 1.0 : 0.0)
+                    .animation(.easeOut(duration: 0.16), value: appeared)
                     .padding(.bottom, max(geo.safeAreaInsets.bottom + 12.0, 22.0 * s))
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
         .ignoresSafeArea(.all)
+        .onAppear {
+            DispatchQueue.main.async {
+                appeared = true
+            }
+        }
     }
 }
 
@@ -940,6 +993,7 @@ struct ArmyClassicNumberInputDialog: View {
 
     @State private var inputText: String
     @State private var errorMsg: String? = nil
+    @State private var appeared: Bool = false
 
     init(
         title: String,
@@ -1098,12 +1152,21 @@ struct ArmyClassicNumberInputDialog: View {
                             }
                         }
                     }
+                    .offset(y: appeared ? 0.0 : 18.0 * s)
+                    .scaleEffect(appeared ? 1.0 : 0.96)
+                    .opacity(appeared ? 1.0 : 0.0)
+                    .animation(.easeOut(duration: 0.16), value: appeared)
                     .padding(.bottom, max(geo.safeAreaInsets.bottom + 12.0, 22.0 * s))
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
         .ignoresSafeArea(.all)
+        .onAppear {
+            DispatchQueue.main.async {
+                appeared = true
+            }
+        }
     }
 
     private func handleOK() {
@@ -1225,6 +1288,8 @@ struct QuartermasterDualShopView: View {
     // Trạng thái chuẩn $Qxe: Ô phá hủy (tối đa 50 loại) & Thùng rác (20 món / 24 giờ)
     @State private var destroyQueue: [DestroyQueueItem] = []
     @State private var showTrashBin: Bool = false
+    @State private var isPresented: Bool = false
+    @State private var isClosing: Bool = false
 
     private let itemsPerPage = 20
 
@@ -1336,18 +1401,27 @@ struct QuartermasterDualShopView: View {
 
             HStack(spacing: 0.0) {
                 leftShopPanel(width: panelW, scale: s)
+                    .offset(x: isPresented ? 0.0 : -(panelW + 16.0))
+                    .animation(.easeOut(duration: 0.22), value: isPresented)
 
                 Color.clear
                     .contentShape(Rectangle())
-                    .onTapGesture { }
+                    .onTapGesture {
+                        dismissAnimated()
+                    }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                 rightBagPanel(width: panelW, scale: s)
+                    .offset(x: isPresented ? 0.0 : (panelW + 16.0))
+                    .animation(.easeOut(duration: 0.22), value: isPresented)
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
             .onAppear {
                 if mode == .phaHuy {
                     inventory.pruneExpiredTrash()
+                }
+                DispatchQueue.main.async {
+                    isPresented = true
                 }
             }
             .overlay(
@@ -1504,7 +1578,9 @@ struct QuartermasterDualShopView: View {
                                     .onTapGesture {
                                         let impact = UIImpactFeedbackGenerator(style: .light)
                                         impact.impactOccurred()
-                                        expandedShopItemId = (expandedShopItemId == item.id) ? nil : item.id
+                                        withAnimation(.easeOut(duration: 0.16)) {
+                                            expandedShopItemId = (expandedShopItemId == item.id) ? nil : item.id
+                                        }
                                     }
 
                                 if isExpanded {
@@ -1761,7 +1837,7 @@ struct QuartermasterDualShopView: View {
                     Button(action: {
                         let impact = UIImpactFeedbackGenerator(style: .light)
                         impact.impactOccurred()
-                        onClose()
+                        dismissAnimated()
                     }) {
                         Text("✕")
                             .font(.system(size: 11.0 * s, weight: .semibold))
@@ -1806,8 +1882,10 @@ struct QuartermasterDualShopView: View {
                             .onTapGesture {
                                 let impact = UIImpactFeedbackGenerator(style: .light)
                                 impact.impactOccurred()
-                                expandedBagSlotIndex = nil
-                                expandedEquippedSlot = (expandedEquippedSlot == slot.id) ? nil : slot.id
+                                withAnimation(.easeOut(duration: 0.16)) {
+                                    expandedBagSlotIndex = nil
+                                    expandedEquippedSlot = (expandedEquippedSlot == slot.id) ? nil : slot.id
+                                }
                             }
 
                             if isExp {
@@ -1843,8 +1921,10 @@ struct QuartermasterDualShopView: View {
                                     expandedBagSlotIndex = nil
                                     handleTapBagItemForDestroy(entry: entry, item: item)
                                 } else {
-                                    expandedEquippedSlot = nil
-                                    expandedBagSlotIndex = (expandedBagSlotIndex == slotIdx) ? nil : slotIdx
+                                    withAnimation(.easeOut(duration: 0.16)) {
+                                        expandedEquippedSlot = nil
+                                        expandedBagSlotIndex = (expandedBagSlotIndex == slotIdx) ? nil : slotIdx
+                                    }
                                 }
                             }
 
@@ -2450,6 +2530,15 @@ struct QuartermasterDualShopView: View {
         )
     }
 
+    private func dismissAnimated() {
+        guard !isClosing else { return }
+        isClosing = true
+        isPresented = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.20) {
+            onClose()
+        }
+    }
+
     private func triggerBagSell(entry: BagItemEntry, item: ShopItemDef) {
         if inventory.isEntryInBalo(entry.id) {
             classicAlertMessage = "Vật phẩm đã cất vào balô, bỏ ra khỏi balô rồi mới bán được."
@@ -2530,6 +2619,8 @@ struct PotentialUpgradePanelView: View {
     @State private var selectedStatIndex: Int? = nil
     @State private var inputDialogStatIndex: Int? = nil
     @State private var classicAlertMessage: String? = nil
+    @State private var isPresented: Bool = false
+    @State private var isClosing: Bool = false
 
     private let headerNavy = Color(red: 0.0 / 255.0, green: 64.0 / 255.0, blue: 114.0 / 255.0)
     private let subBarCyan = Color(red: 6.0 / 255.0, green: 152.0 / 255.0, blue: 214.0 / 255.0)
@@ -2546,13 +2637,17 @@ struct PotentialUpgradePanelView: View {
             let panelW = min(max(proxy.size.width * 0.276, 198.0 * s), 238.0 * s)
 
             ZStack {
-                // Vùng bố cục chính: chỉ 1 bảng bên trái, bên phải trong suốt nhìn rõ toàn sảnh
+                // Vùng bố cục chính: chỉ 1 bảng bên trái trượt từ mép trái, chạm vùng trống bên phải để đóng
                 HStack(spacing: 0.0) {
                     leftPotentialPanel(width: panelW, scale: s)
+                        .offset(x: isPresented ? 0.0 : -(panelW + 16.0))
+                        .animation(.easeOut(duration: 0.22), value: isPresented)
 
                     Color.clear
                         .contentShape(Rectangle())
-                        .onTapGesture { }
+                        .onTapGesture {
+                            dismissAnimated()
+                        }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
 
@@ -2590,8 +2685,22 @@ struct PotentialUpgradePanelView: View {
                 }
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
+            .onAppear {
+                DispatchQueue.main.async {
+                    isPresented = true
+                }
+            }
         }
         .ignoresSafeArea(.all)
+    }
+
+    private func dismissAnimated() {
+        guard !isClosing else { return }
+        isClosing = true
+        isPresented = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.20) {
+            onClose()
+        }
     }
 
     @ViewBuilder
@@ -2611,7 +2720,7 @@ struct PotentialUpgradePanelView: View {
                     Button(action: {
                         let impact = UIImpactFeedbackGenerator(style: .light)
                         impact.impactOccurred()
-                        onClose()
+                        dismissAnimated()
                     }) {
                         Text("✕")
                             .font(.system(size: 10.6 * s, weight: .semibold))
@@ -2793,10 +2902,12 @@ struct PotentialUpgradePanelView: View {
             classicAlertMessage = "Bạn hãy tiếp tục chiến đấu để có thêm điểm tiềm năng."
             return
         }
-        if selectedStatIndex == statIndex {
-            selectedStatIndex = nil
-        } else {
-            selectedStatIndex = statIndex
+        withAnimation(.easeOut(duration: 0.16)) {
+            if selectedStatIndex == statIndex {
+                selectedStatIndex = nil
+            } else {
+                selectedStatIndex = statIndex
+            }
         }
     }
 }

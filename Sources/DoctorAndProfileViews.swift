@@ -215,6 +215,8 @@ struct LobbyLeftMenuDrawerView: View {
     @State private var showFunctionSubBar: Bool = false
     @State private var classicAlertMessage: String? = nil
     @State private var pendingConfirm: PendingConfirmModal? = nil
+    @State private var isPresented: Bool = false
+    @State private var isClosing: Bool = false
 
     private let headerNavy = Color(red: 0.0 / 255.0, green: 64.0 / 255.0, blue: 114.0 / 255.0)
     private let subBarCyan = Color(red: 6.0 / 255.0, green: 152.0 / 255.0, blue: 214.0 / 255.0)
@@ -237,13 +239,20 @@ struct LobbyLeftMenuDrawerView: View {
 
             HStack(spacing: 0.0) {
                 leftPanel(width: panelW, scale: s)
+                    .offset(x: isPresented ? 0.0 : -(panelW + 16.0))
+                    .animation(.easeOut(duration: 0.22), value: isPresented)
 
                 ZStack {
-                    Color.black.opacity(0.14)
+                    Color.black.opacity(isPresented ? 0.14 : 0.0)
                         .contentShape(Rectangle())
+                        .animation(.easeOut(duration: 0.20), value: isPresented)
                         .onTapGesture {
                             if showFunctionSubBar {
-                                showFunctionSubBar = false
+                                withAnimation(.easeOut(duration: 0.18)) {
+                                    showFunctionSubBar = false
+                                }
+                            } else {
+                                dismissAnimated()
                             }
                         }
 
@@ -252,8 +261,10 @@ struct LobbyLeftMenuDrawerView: View {
                         HStack {
                             Spacer()
                             LobbyCornerArrowButton(pointsRight: false, scale: s) {
-                                onClose()
+                                dismissAnimated()
                             }
+                            .opacity(isPresented ? 1.0 : 0.0)
+                            .animation(.easeOut(duration: 0.18), value: isPresented)
                             .padding(.trailing, topTrailPad)
                             .padding(.top, 9.0 * s)
                         }
@@ -293,11 +304,17 @@ struct LobbyLeftMenuDrawerView: View {
                             .padding(.bottom, 12.0 * s)
                             .padding(.horizontal, 8.0 * s)
                         }
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
+            .onAppear {
+                DispatchQueue.main.async {
+                    isPresented = true
+                }
+            }
             .overlay(
                 ZStack {
                     if let confirmModal = pendingConfirm {
@@ -325,6 +342,20 @@ struct LobbyLeftMenuDrawerView: View {
             )
         }
         .ignoresSafeArea(.all)
+    }
+
+    private func dismissAnimated(_ completion: (() -> Void)? = nil) {
+        guard !isClosing else { return }
+        isClosing = true
+        showFunctionSubBar = false
+        isPresented = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.20) {
+            if let done = completion {
+                done()
+            } else {
+                onClose()
+            }
+        }
     }
 
     // MARK: - Left 4-Tab Panel
@@ -500,8 +531,10 @@ struct LobbyLeftMenuDrawerView: View {
                     .onTapGesture {
                         let impact = UIImpactFeedbackGenerator(style: .light)
                         impact.impactOccurred()
-                        expandedBagSlotIndex = nil
-                        expandedEquippedSlot = isExp ? nil : slot.id
+                        withAnimation(.easeOut(duration: 0.16)) {
+                            expandedBagSlotIndex = nil
+                            expandedEquippedSlot = isExp ? nil : slot.id
+                        }
                     }
                 if isExp {
                     equippedDrawer(slot: slot, item: item, scale: s)
@@ -520,8 +553,10 @@ struct LobbyLeftMenuDrawerView: View {
                     .onTapGesture {
                         let impact = UIImpactFeedbackGenerator(style: .light)
                         impact.impactOccurred()
-                        expandedEquippedSlot = nil
-                        expandedBagSlotIndex = isExp ? nil : slotIdx
+                        withAnimation(.easeOut(duration: 0.16)) {
+                            expandedEquippedSlot = nil
+                            expandedBagSlotIndex = isExp ? nil : slotIdx
+                        }
                     }
                 if isExp {
                     bagDrawer(entry: entry, item: item, scale: s)
@@ -548,7 +583,9 @@ struct LobbyLeftMenuDrawerView: View {
                     .onTapGesture {
                         let impact = UIImpactFeedbackGenerator(style: .light)
                         impact.impactOccurred()
-                        expandedBaloSlotId = isExp ? nil : slot.id
+                        withAnimation(.easeOut(duration: 0.16)) {
+                            expandedBaloSlotId = isExp ? nil : slot.id
+                        }
                     }
                 if isExp {
                     baloSlotDrawer(slot: slot, item: item, scale: s)
@@ -616,7 +653,9 @@ struct LobbyLeftMenuDrawerView: View {
                     .onTapGesture {
                         let impact = UIImpactFeedbackGenerator(style: .light)
                         impact.impactOccurred()
-                        expandedChestSlotIndex = isExp ? nil : idx
+                        withAnimation(.easeOut(duration: 0.16)) {
+                            expandedChestSlotIndex = isExp ? nil : idx
+                        }
                     }
                 if isExp {
                     chestDrawer(entry: entry, item: item, scale: s)
@@ -743,7 +782,7 @@ struct LobbyLeftMenuDrawerView: View {
         case 0:
             classicAlertMessage = "Không có tin nhắn mới."
         case 1:
-            onOpenProfile()
+            dismissAnimated { onOpenProfile() }
         case 2:
             _ = inventory.toggleHideLobbyIcons()
         case 3:
@@ -751,7 +790,9 @@ struct LobbyLeftMenuDrawerView: View {
         case 4:
             break
         case 5:
-            showFunctionSubBar.toggle()
+            withAnimation(.easeOut(duration: 0.18)) {
+                showFunctionSubBar.toggle()
+            }
         case 6, 7:
             pendingConfirm = PendingConfirmModal(
                 message: "Bạn có muốn thoát ra không ?",
@@ -1107,6 +1148,9 @@ struct CharacterProfileView: View {
     let onOpenPotential: () -> Void
     let onClose: () -> Void
 
+    @State private var isPresented: Bool = false
+    @State private var isClosing: Bool = false
+
     private let outerBg = Color(red: 29.0 / 255.0, green: 71.0 / 255.0, blue: 103.0 / 255.0)
     private let topBarBg = Color(red: 36.0 / 255.0, green: 84.0 / 255.0, blue: 120.0 / 255.0)
     private let cardBg = Color(red: 43.0 / 255.0, green: 83.0 / 255.0, blue: 115.0 / 255.0)
@@ -1155,7 +1199,7 @@ struct CharacterProfileView: View {
                         }
                         Spacer()
                         ClassicDrawerGoldButton(title: "X", width: 24.0 * s, height: 24.0 * s, scale: s) {
-                            onClose()
+                            dismissAnimated { onClose() }
                         }
                     }
                     .padding(.leading, leadPad)
@@ -1185,8 +1229,25 @@ struct CharacterProfileView: View {
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
             .background(outerBg)
+            .scaleEffect(isPresented ? 1.0 : 0.94)
+            .opacity(isPresented ? 1.0 : 0.0)
+            .animation(.easeOut(duration: 0.20), value: isPresented)
+            .onAppear {
+                DispatchQueue.main.async {
+                    isPresented = true
+                }
+            }
         }
         .ignoresSafeArea(.all)
+    }
+
+    private func dismissAnimated(_ completion: @escaping () -> Void) {
+        guard !isClosing else { return }
+        isClosing = true
+        isPresented = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+            completion()
+        }
     }
 
     // MARK: - Cột Trái (Tên · Quân hàm · Lv/EXP · 7 dòng chỉ số chiến đấu)
@@ -1323,7 +1384,7 @@ struct CharacterProfileView: View {
                         .foregroundColor(valueGold)
                     Spacer()
                     ClassicDrawerGoldButton(title: "Cộng", width: 44.0 * s, height: 19.0 * s, scale: s) {
-                        onOpenPotential()
+                        dismissAnimated { onOpenPotential() }
                     }
                 }
                 .padding(.horizontal, 10.0 * s)
@@ -1520,6 +1581,8 @@ struct DoctorWorkshopView: View {
 
     @State private var hammerAnimToggle: Bool = false
     @State private var classicAlertMessage: String? = nil
+    @State private var isPresented: Bool = false
+    @State private var isClosing: Bool = false
 
     private let headerNavy = Color(red: 0.0 / 255.0, green: 64.0 / 255.0, blue: 114.0 / 255.0)
     private let subBarCyan = Color(red: 6.0 / 255.0, green: 152.0 / 255.0, blue: 214.0 / 255.0)
@@ -1548,15 +1611,26 @@ struct DoctorWorkshopView: View {
 
             HStack(spacing: 0.0) {
                 leftWorkshopPanel(width: leftW, scale: s)
+                    .offset(x: isPresented ? 0.0 : -(leftW + 16.0))
+                    .animation(.easeOut(duration: 0.22), value: isPresented)
 
                 Color.clear
                     .contentShape(Rectangle())
-                    .onTapGesture { }
+                    .onTapGesture {
+                        dismissAnimated()
+                    }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                 rightInventoryPickerPanel(width: rightW, scale: s)
+                    .offset(x: isPresented ? 0.0 : (rightW + 16.0))
+                    .animation(.easeOut(duration: 0.22), value: isPresented)
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
+            .onAppear {
+                DispatchQueue.main.async {
+                    isPresented = true
+                }
+            }
             .overlay(
                 Group {
                     if let alertMsg = classicAlertMessage {
@@ -1568,6 +1642,15 @@ struct DoctorWorkshopView: View {
             )
         }
         .ignoresSafeArea(.all)
+    }
+
+    private func dismissAnimated() {
+        guard !isClosing else { return }
+        isClosing = true
+        isPresented = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.20) {
+            onClose()
+        }
     }
 
     // MARK: - Left Workshop Panel
@@ -2118,7 +2201,7 @@ struct DoctorWorkshopView: View {
                     .foregroundColor(Color.white)
                 HStack {
                     Spacer()
-                    Button(action: { onClose() }) {
+                    Button(action: { dismissAnimated() }) {
                         Text("✕")
                             .font(.system(size: 11.0 * s, weight: .semibold))
                             .foregroundColor(Color.white.opacity(0.85))

@@ -201,9 +201,7 @@ struct CityLobbyView: View {
                             onExitToSelect()
                         },
                         onClose: {
-                            withAnimation(.easeOut(duration: 0.14)) {
-                                showLeftMenu = false
-                            }
+                            showLeftMenu = false
                         }
                     )
                     .transition(.opacity)
