@@ -526,8 +526,8 @@ struct ArmyClassicPopupFrame<Content: View>: View {
                             ctx.draw(ctx.resolve(Image(uiImage: p4)), in: CGRect(x: sz.width - c, y: c - 0.5, width: c, height: ch + 1.0))
                             ctx.draw(ctx.resolve(Image(uiImage: p0)), in: CGRect(x: 0.0, y: 0.0, width: c, height: c))
                             ctx.draw(ctx.resolve(Image(uiImage: p2)), in: CGRect(x: sz.width - c, y: 0.0, width: c, height: c))
-                            ctx.draw(ctx.resolve(Image(uiImage: p5)), in: CGRect(x: 0.0, y: sz.height - c, width: c, height: c))
-                            ctx.draw(ctx.resolve(Image(uiImage: p7)), in: CGRect(x: sz.width - c, y: sz.height - c, width: c, height: c))
+                            ctx.draw(ctx.resolve(Image(uiImage: p7)), in: CGRect(x: 0.0, y: sz.height - c, width: c, height: c))
+                            ctx.draw(ctx.resolve(Image(uiImage: p5)), in: CGRect(x: sz.width - c, y: sz.height - c, width: c, height: c))
                         }
                     } else {
                         RoundedRectangle(cornerRadius: 8.5 * scale, style: .continuous)
@@ -617,41 +617,48 @@ struct ArmyClassicAlertDialog: View {
 
     var body: some View {
         let s = scale
-        let boxW = min(max(320.0 * s, 250.0), 440.0 * s)
-        let boxH = max(84.0 * s, 74.0)
         let btnW = 86.0 * s
-        let btnH = 29.0 * s
+        let btnH = 28.0 * s
 
-        ZStack {
-            Color.black.opacity(0.32)
-                .ignoresSafeArea(.all)
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    let impact = UIImpactFeedbackGenerator(style: .light)
-                    impact.impactOccurred()
-                    onDismiss()
-                }
+        GeometryReader { geo in
+            let boxW = min(max(geo.size.width * 0.60, 290.0 * s), 520.0 * s)
+            let boxH = max(84.0 * s, 74.0)
 
-            ZStack(alignment: .bottom) {
-                ArmyClassicPopupFrame(width: boxW, minHeight: boxH, scale: s) {
-                    VStack(spacing: 0.0) {
-                        Spacer(minLength: 14.0 * s)
-                        Text(message)
-                            .font(.system(size: 11.0 * s, weight: .bold))
-                            .foregroundColor(Color(red: 42.0 / 255.0, green: 22.0 / 255.0, blue: 8.0 / 255.0))
-                            .multilineTextAlignment(.center)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.horizontal, 20.0 * s)
-                        Spacer(minLength: 22.0 * s)
+            ZStack {
+                Color.black.opacity(0.001)
+                    .ignoresSafeArea(.all)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        let impact = UIImpactFeedbackGenerator(style: .light)
+                        impact.impactOccurred()
+                        onDismiss()
                     }
-                }
 
-                ArmyClassic3SliceButton(title: "OK", width: btnW, height: btnH, scale: s) {
-                    onDismiss()
+                VStack(spacing: 0.0) {
+                    Spacer()
+
+                    ZStack(alignment: .bottom) {
+                        ArmyClassicPopupFrame(width: boxW, minHeight: boxH, scale: s) {
+                            Text(message)
+                                .font(.system(size: 10.6 * s, weight: .bold))
+                                .foregroundColor(Color(red: 36.0 / 255.0, green: 18.0 / 255.0, blue: 6.0 / 255.0))
+                                .multilineTextAlignment(.center)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .padding(.horizontal, 22.0 * s)
+                                .padding(.top, 20.0 * s)
+                                .padding(.bottom, 28.0 * s)
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+
+                        ArmyClassic3SliceButton(title: "OK", width: btnW, height: btnH, scale: s) {
+                            onDismiss()
+                        }
+                        .offset(y: btnH * 0.42)
+                    }
+                    .padding(.bottom, 34.0 * s)
                 }
-                .offset(y: btnH * 0.46)
             }
-            .padding(.bottom, btnH * 0.5)
+            .frame(width: geo.size.width, height: geo.size.height)
         }
         .ignoresSafeArea(.all)
     }
@@ -668,42 +675,49 @@ struct ArmyClassicConfirmDialog: View {
 
     var body: some View {
         let s = scale
-        let boxW = min(max(335.0 * s, 260.0), 450.0 * s)
-        let boxH = max(92.0 * s, 80.0)
-        let btnW = 90.0 * s
-        let btnH = 29.0 * s
+        let btnW = 88.0 * s
+        let btnH = 28.0 * s
 
-        ZStack {
-            Color.black.opacity(0.36)
-                .ignoresSafeArea(.all)
-                .contentShape(Rectangle())
-                .onTapGesture { onCancel() }
+        GeometryReader { geo in
+            let boxW = min(max(geo.size.width * 0.62, 300.0 * s), 540.0 * s)
+            let boxH = max(86.0 * s, 76.0)
 
-            ZStack(alignment: .bottom) {
-                ArmyClassicPopupFrame(width: boxW, minHeight: boxH, scale: s) {
-                    VStack(spacing: 0.0) {
-                        Spacer(minLength: 15.0 * s)
-                        Text(message)
-                            .font(.system(size: 10.8 * s, weight: .bold))
-                            .foregroundColor(Color(red: 42.0 / 255.0, green: 22.0 / 255.0, blue: 8.0 / 255.0))
-                            .multilineTextAlignment(.center)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.horizontal, 20.0 * s)
-                        Spacer(minLength: 24.0 * s)
+            ZStack {
+                Color.black.opacity(0.001)
+                    .ignoresSafeArea(.all)
+                    .contentShape(Rectangle())
+                    .onTapGesture { onCancel() }
+
+                VStack(spacing: 0.0) {
+                    Spacer()
+
+                    ZStack(alignment: .bottom) {
+                        ArmyClassicPopupFrame(width: boxW, minHeight: boxH, scale: s) {
+                            Text(message)
+                                .font(.system(size: 10.6 * s, weight: .bold))
+                                .foregroundColor(Color(red: 36.0 / 255.0, green: 18.0 / 255.0, blue: 6.0 / 255.0))
+                                .multilineTextAlignment(.center)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .padding(.horizontal, 22.0 * s)
+                                .padding(.top, 20.0 * s)
+                                .padding(.bottom, 28.0 * s)
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+
+                        HStack(spacing: 12.0 * s) {
+                            ArmyClassic3SliceButton(title: confirmTitle, width: btnW, height: btnH, scale: s, isDanger: isDanger) {
+                                onConfirm()
+                            }
+                            ArmyClassic3SliceButton(title: cancelTitle, width: btnW, height: btnH, scale: s) {
+                                onCancel()
+                            }
+                        }
+                        .offset(y: btnH * 0.42)
                     }
+                    .padding(.bottom, 34.0 * s)
                 }
-
-                HStack(spacing: 18.0 * s) {
-                    ArmyClassic3SliceButton(title: confirmTitle, width: btnW, height: btnH, scale: s, isDanger: isDanger) {
-                        onConfirm()
-                    }
-                    ArmyClassic3SliceButton(title: cancelTitle, width: btnW, height: btnH, scale: s) {
-                        onCancel()
-                    }
-                }
-                .offset(y: btnH * 0.46)
             }
-            .padding(.bottom, btnH * 0.5)
+            .frame(width: geo.size.width, height: geo.size.height)
         }
         .ignoresSafeArea(.all)
     }
@@ -714,7 +728,8 @@ struct ArmyClassicNumberInputDialog: View {
     let subtitle: String
     let minVal: Int
     let maxVal: Int
-    let initialVal: Int
+    let initialVal: Int?
+    let cancelTitle: String
     let scale: CGFloat
     let onSubmit: (Int) -> Void
     let onCancel: () -> Void
@@ -725,10 +740,11 @@ struct ArmyClassicNumberInputDialog: View {
 
     init(
         title: String,
-        subtitle: String,
+        subtitle: String = "",
         minVal: Int = 1,
         maxVal: Int,
-        initialVal: Int = 1,
+        initialVal: Int? = nil,
+        cancelTitle: String = "Đóng",
         scale: CGFloat,
         onSubmit: @escaping (Int) -> Void,
         onCancel: @escaping () -> Void
@@ -737,90 +753,114 @@ struct ArmyClassicNumberInputDialog: View {
         self.subtitle = subtitle
         self.minVal = minVal
         self.maxVal = max(minVal, maxVal)
-        self.initialVal = max(minVal, min(initialVal, max(minVal, maxVal)))
+        self.initialVal = initialVal
+        self.cancelTitle = cancelTitle
         self.scale = scale
         self.onSubmit = onSubmit
         self.onCancel = onCancel
-        _inputText = State(initialValue: "\(max(minVal, min(initialVal, max(minVal, maxVal))))")
+        if let iv = initialVal {
+            let clamped = max(minVal, min(iv, max(minVal, maxVal)))
+            _inputText = State(initialValue: "\(clamped)")
+        } else {
+            _inputText = State(initialValue: "")
+        }
     }
 
     var body: some View {
         let s = scale
-        let boxW = min(max(310.0 * s, 250.0), 400.0 * s)
         let btnW = 86.0 * s
-        let btnH = 29.0 * s
-        let brownText = Color(red: 46.0 / 255.0, green: 22.0 / 255.0, blue: 6.0 / 255.0)
+        let btnH = 28.0 * s
+        let brownText = Color(red: 36.0 / 255.0, green: 18.0 / 255.0, blue: 6.0 / 255.0)
 
-        ZStack {
-            Color.black.opacity(0.38)
-                .ignoresSafeArea(.all)
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    isFocused = false
-                    onCancel()
-                }
+        GeometryReader { geo in
+            let boxW = min(max(geo.size.width * 0.56, 290.0 * s), 480.0 * s)
 
-            ZStack(alignment: .bottom) {
-                ArmyClassicPopupFrame(width: boxW, minHeight: 118.0 * s, scale: s) {
-                    VStack(spacing: 7.0 * s) {
-                        Text(title)
-                            .font(.system(size: 10.6 * s, weight: .bold))
-                            .foregroundColor(brownText)
-                            .multilineTextAlignment(.center)
-                            .fixedSize(horizontal: false, vertical: true)
-
-                        if !subtitle.isEmpty {
-                            Text(subtitle)
-                                .font(.system(size: 8.8 * s, weight: .semibold))
-                                .foregroundColor(brownText.opacity(0.78))
-                                .multilineTextAlignment(.center)
-                        }
-
-                        TextField("\(minVal) - \(maxVal)", text: $inputText)
-                            .keyboardType(.numberPad)
-                            .focused($isFocused)
-                            .submitLabel(.done)
-                            .onSubmit { handleOK() }
-                            .font(.system(size: 11.5 * s, weight: .bold))
-                            .foregroundColor(Color(red: 0.12, green: 0.08, blue: 0.04))
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, 10.0 * s)
-                            .frame(width: 136.0 * s, height: 27.0 * s)
-                            .background(
-                                RoundedRectangle(cornerRadius: 4.5 * s, style: .continuous)
-                                    .fill(Color.white.opacity(0.95))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 4.5 * s, style: .continuous)
-                                            .stroke(brownText.opacity(0.70), lineWidth: 1.2 * s)
-                                    )
-                            )
-
-                        if let err = errorMsg {
-                            Text(err)
-                                .font(.system(size: 8.4 * s, weight: .bold))
-                                .foregroundColor(Color(red: 0.75, green: 0.12, blue: 0.08))
-                                .multilineTextAlignment(.center)
-                        }
-                    }
-                    .padding(.horizontal, 18.0 * s)
-                    .padding(.top, 14.0 * s)
-                    .padding(.bottom, 22.0 * s)
-                }
-
-                HStack(spacing: 18.0 * s) {
-                    ArmyClassic3SliceButton(title: "OK", width: btnW, height: btnH, scale: s) {
-                        handleOK()
-                    }
-                    ArmyClassic3SliceButton(title: "Hủy", width: btnW, height: btnH, scale: s) {
+            ZStack {
+                Color.black.opacity(0.001)
+                    .ignoresSafeArea(.all)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
                         isFocused = false
                         onCancel()
                     }
+
+                VStack(spacing: 0.0) {
+                    Spacer()
+
+                    ZStack(alignment: .bottom) {
+                        ArmyClassicPopupFrame(width: boxW, minHeight: 102.0 * s, scale: s) {
+                            VStack(spacing: 7.0 * s) {
+                                Text(title)
+                                    .font(.system(size: 10.6 * s, weight: .bold))
+                                    .foregroundColor(brownText)
+                                    .multilineTextAlignment(.center)
+                                    .fixedSize(horizontal: false, vertical: true)
+
+                                if !subtitle.isEmpty {
+                                    Text(subtitle)
+                                        .font(.system(size: 8.6 * s, weight: .semibold))
+                                        .foregroundColor(brownText.opacity(0.78))
+                                        .multilineTextAlignment(.center)
+                                }
+
+                                ZStack {
+                                    if let tfImg = Army3AssetStore.shared.uiImage(named: "tf1.png") {
+                                        Image(uiImage: tfImg)
+                                            .resizable()
+                                            .interpolation(.high)
+                                    } else {
+                                        RoundedRectangle(cornerRadius: 7.0 * s, style: .continuous)
+                                            .fill(Color(red: 255.0 / 255.0, green: 192.0 / 255.0, blue: 78.0 / 255.0))
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 7.0 * s, style: .continuous)
+                                                    .stroke(Color(red: 145.0 / 255.0, green: 89.0 / 255.0, blue: 0.0 / 255.0), lineWidth: 1.2 * s)
+                                            )
+                                    }
+
+                                    TextField("", text: $inputText)
+                                        .keyboardType(.numberPad)
+                                        .focused($isFocused)
+                                        .submitLabel(.done)
+                                        .onSubmit { handleOK() }
+                                        .font(.system(size: 11.4 * s, weight: .bold))
+                                        .foregroundColor(brownText)
+                                        .tint(brownText)
+                                        .multilineTextAlignment(.center)
+                                        .padding(.horizontal, 12.0 * s)
+                                }
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 28.0 * s)
+
+                                if let err = errorMsg {
+                                    Text(err)
+                                        .font(.system(size: 8.4 * s, weight: .bold))
+                                        .foregroundColor(Color(red: 0.75, green: 0.12, blue: 0.08))
+                                        .multilineTextAlignment(.center)
+                                }
+                            }
+                            .padding(.horizontal, 14.0 * s)
+                            .padding(.top, 12.0 * s)
+                            .padding(.bottom, 26.0 * s)
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+
+                        HStack(spacing: 12.0 * s) {
+                            ArmyClassic3SliceButton(title: "OK", width: btnW, height: btnH, scale: s) {
+                                handleOK()
+                            }
+                            ArmyClassic3SliceButton(title: cancelTitle, width: btnW, height: btnH, scale: s) {
+                                isFocused = false
+                                onCancel()
+                            }
+                        }
+                        .offset(y: btnH * 0.22)
+                    }
+                    .padding(.bottom, 36.0 * s)
+                    .offset(y: isFocused ? -96.0 * s : 0.0)
+                    .animation(.easeOut(duration: 0.18), value: isFocused)
                 }
-                .offset(y: btnH * 0.46)
             }
-            .padding(.bottom, btnH * 0.5)
-            .offset(y: isFocused ? -44.0 * s : 0.0)
-            .animation(.easeOut(duration: 0.18), value: isFocused)
+            .frame(width: geo.size.width, height: geo.size.height)
         }
         .ignoresSafeArea(.all)
         .onAppear {
@@ -854,7 +894,7 @@ struct PendingNumberInputModal {
     let subtitle: String
     let minVal: Int
     let maxVal: Int
-    let initialVal: Int
+    let initialVal: Int?
     let onSubmit: (Int) -> Void
 }
 
@@ -954,7 +994,7 @@ struct QuartermasterDualShopView: View {
 
     // Bảng màu 100% chuẩn gốc $hsr / $Qxe từ GameLogic.dll
     private let headerNavy = Color(red: 0.0 / 255.0, green: 64.0 / 255.0, blue: 114.0 / 255.0)        // #004072
-    private let subBarCyan = Color(red: 0.0 / 255.0, green: 114.0 / 255.0, blue: 173.0 / 255.0)       // #0072AD
+    private let subBarCyan = Color(red: 6.0 / 255.0, green: 152.0 / 255.0, blue: 214.0 / 255.0)       // #0698D6
     private let equippedRowBg = Color(red: 217.0 / 255.0, green: 236.0 / 255.0, blue: 255.0 / 255.0)  // #D9ECFF (7 ô trang bị)
     private let rowBg = Color(red: 177.0 / 255.0, green: 223.0 / 255.0, blue: 242.0 / 255.0)          // #B1DFF2 (ô thường)
     private let rowSelectedBg = Color(red: 0.0 / 255.0, green: 96.0 / 255.0, blue: 149.0 / 255.0)     // #006095 (ô đang chọn)
@@ -1366,11 +1406,7 @@ struct QuartermasterDualShopView: View {
     /// Khung xổ dọc chuẩn 100% video gốc (00:06, 00:14, 00:16, 00:22, 00:24):
     /// Nền xanh xám #4C7596 · Chỉ số + Cấp độ yêu cầu (trái) · Giá Ngọc thứ 2 (phải) · Đường kẻ trắng · Mô tả căn giữa · Nút vàng tabshop0 căn giữa
     private func triggerShopBuy(item: ShopItemDef, quantity: Int, useAltGem: Bool) {
-        if !inventory.meetsLevelRequirement(for: item) {
-            classicAlertMessage = "Cần đạt cấp \(item.requiredLevel) để mua \(item.name)."
-            return
-        }
-        let qty = max(1, min(quantity, 99))
+        let qty = max(1, min(quantity, 999))
         let payingGem: Bool
         let unitPrice: Int
         if useAltGem, let altG = item.altGemPrice {
@@ -1382,11 +1418,10 @@ struct QuartermasterDualShopView: View {
         }
         let totalCost = unitPrice * qty
         let unitLabel = payingGem ? "ngọc" : "xu"
-        let qtyLabel = qty > 1 ? "\(qty) \(item.name)" : item.name
         pendingConfirm = PendingConfirmModal(
-            message: "Bạn có chắc muốn mua \(qtyLabel) với giá \(PlayerInventoryStore.formatCurrency(totalCost)) \(unitLabel) không?",
+            message: "Bạn mua \(qty) \(item.name) với giá \(PlayerInventoryStore.formatCurrency(totalCost)) \(unitLabel)?",
             confirmTitle: "Đồng ý",
-            cancelTitle: "Không",
+            cancelTitle: "Hủy bỏ",
             isDanger: false,
             onConfirm: {
                 let msg = inventory.buy(item, quantity: qty, useAltGem: useAltGem)
@@ -1834,10 +1869,11 @@ struct QuartermasterDualShopView: View {
 
                     if let q = quantity {
                         Text("\(q)")
-                            .font(.system(size: 7.8 * s, weight: .bold))
-                            .foregroundColor(priceYellow)
-                            .shadow(color: Color.black, radius: 0.4, x: 0.5, y: 0.5)
-                            .offset(x: 1.0 * s, y: 0.5 * s)
+                            .font(.system(size: 7.6 * s, weight: .heavy))
+                            .foregroundColor(Color.white)
+                            .shadow(color: Color.black, radius: 0.3, x: 0.8, y: 0.8)
+                            .shadow(color: Color.black, radius: 0.3, x: -0.6, y: -0.6)
+                            .offset(x: 2.0 * s, y: 1.0 * s)
                     }
                 }
                 .frame(width: iconColW, height: 23.0 * s)
@@ -1883,9 +1919,10 @@ struct QuartermasterDualShopView: View {
     private func priceTagView(amount: Int, isGem: Bool, scale s: CGFloat) -> some View {
         HStack(spacing: 2.5 * s) {
             Text(PlayerInventoryStore.formatCurrency(amount))
-                .font(.system(size: 8.8 * s, weight: .bold))
+                .font(.system(size: 9.0 * s, weight: .heavy))
                 .foregroundColor(priceYellow)
-                .shadow(color: Color.black.opacity(0.88), radius: 0.4, x: 0.6, y: 0.6)
+                .shadow(color: Color.black, radius: 0.35, x: 0.7, y: 0.7)
+                .shadow(color: Color.black.opacity(0.85), radius: 0.35, x: -0.5, y: -0.5)
                 .lineLimit(1)
 
             if let coinImg = Army3AssetStore.shared.uiImage(named: isGem ? "imgDiamond.png" : "imgMoney.png") {
@@ -2112,11 +2149,11 @@ struct QuartermasterDualShopView: View {
         }
         if remaining > 1 {
             pendingNumberInput = PendingNumberInputModal(
-                title: "Phá hủy bao nhiêu \(item.name)?",
-                subtitle: "Số lượng (1 - \(remaining))",
+                title: "Phá hủy bao nhiêu \(item.name)? (1 - \(remaining))",
+                subtitle: "",
                 minVal: 1,
                 maxVal: remaining,
-                initialVal: remaining,
+                initialVal: nil,
                 onSubmit: { qty in
                     addEntryToDestroyQueue(entry: entry, qty: qty)
                 }
@@ -2164,18 +2201,13 @@ struct QuartermasterDualShopView: View {
     }
 
     private func openBulkBuyDialog(for item: ShopItemDef) {
-        if !inventory.meetsLevelRequirement(for: item) {
-            classicAlertMessage = "Cần đạt cấp \(item.requiredLevel) để mua \(item.name)."
-            return
-        }
-        let bQty = max(1, item.shopBundleQuantity)
-        let sub = bQty > 1 ? "Mỗi gói nhận \(bQty) cái (1 - 99)" : "Nhập số lượng (1 - 99)"
+        let maxBuy = item.stackable ? 999 : 99
         pendingNumberInput = PendingNumberInputModal(
-            title: "Bạn sẽ mua bao nhiêu \(item.name)?",
-            subtitle: sub,
+            title: "Nhập số lượng muốn mua (1 - \(maxBuy)):",
+            subtitle: "",
             minVal: 1,
-            maxVal: 99,
-            initialVal: 5,
+            maxVal: maxBuy,
+            initialVal: nil,
             onSubmit: { qty in
                 triggerShopBuy(item: item, quantity: qty, useAltGem: false)
             }
@@ -2198,7 +2230,7 @@ struct QuartermasterDualShopView: View {
         pendingConfirm = PendingConfirmModal(
             message: "Bạn có chắc muốn bán \(item.name) không?",
             confirmTitle: "Đồng ý",
-            cancelTitle: "Không",
+            cancelTitle: "Hủy bỏ",
             isDanger: false,
             onConfirm: {
                 let msg = inventory.sell(entry: entry)
@@ -2264,7 +2296,7 @@ struct PotentialUpgradePanelView: View {
     @State private var classicAlertMessage: String? = nil
 
     private let headerNavy = Color(red: 0.0 / 255.0, green: 64.0 / 255.0, blue: 114.0 / 255.0)
-    private let subBarCyan = Color(red: 0.0 / 255.0, green: 114.0 / 255.0, blue: 173.0 / 255.0)
+    private let subBarCyan = Color(red: 6.0 / 255.0, green: 152.0 / 255.0, blue: 214.0 / 255.0)
     private let rowBg = Color(red: 177.0 / 255.0, green: 223.0 / 255.0, blue: 242.0 / 255.0)
     private let rowSelectedBg = Color(red: 0.0 / 255.0, green: 96.0 / 255.0, blue: 149.0 / 255.0)
     private let detailDrawerBg = Color(red: 76.0 / 255.0, green: 117.0 / 255.0, blue: 150.0 / 255.0)
@@ -2298,10 +2330,10 @@ struct PotentialUpgradePanelView: View {
                     let maxPts = max(1, inventory.potentialPoints)
                     ArmyClassicNumberInputDialog(
                         title: "Nhập số điểm muốn cộng (1 - \(maxPts)):",
-                        subtitle: "\(spec.name) · Mỗi điểm +\(spec.stepPerPoint)",
+                        subtitle: "",
                         minVal: 1,
                         maxVal: maxPts,
-                        initialVal: 1,
+                        initialVal: nil,
                         scale: s,
                         onSubmit: { amount in
                             inputDialogStatIndex = nil

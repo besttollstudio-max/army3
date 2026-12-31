@@ -869,10 +869,7 @@ final class PlayerInventoryStore: ObservableObject {
 
     @discardableResult
     func buy(_ item: ShopItemDef, quantity: Int = 1, useAltGem: Bool = false) -> String {
-        if !meetsLevelRequirement(for: item) {
-            return "Cần đạt cấp \(item.requiredLevel) để mua \(item.name)."
-        }
-        let qty = max(1, min(quantity, 99))
+        let qty = max(1, min(quantity, 999))
         let bundleQty = max(1, item.shopBundleQuantity)
         let receivedQty = qty * bundleQty
         let payingGem: Bool

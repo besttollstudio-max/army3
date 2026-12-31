@@ -217,7 +217,7 @@ struct LobbyLeftMenuDrawerView: View {
     @State private var pendingConfirm: PendingConfirmModal? = nil
 
     private let headerNavy = Color(red: 0.0 / 255.0, green: 64.0 / 255.0, blue: 114.0 / 255.0)
-    private let subBarCyan = Color(red: 0.0 / 255.0, green: 114.0 / 255.0, blue: 173.0 / 255.0)
+    private let subBarCyan = Color(red: 6.0 / 255.0, green: 152.0 / 255.0, blue: 214.0 / 255.0)
     private let equippedRowBg = Color(red: 217.0 / 255.0, green: 236.0 / 255.0, blue: 255.0 / 255.0)
     private let rowBg = Color(red: 177.0 / 255.0, green: 223.0 / 255.0, blue: 242.0 / 255.0)
     private let rowSelectedBg = Color(red: 0.0 / 255.0, green: 96.0 / 255.0, blue: 149.0 / 255.0)
@@ -677,7 +677,7 @@ struct LobbyLeftMenuDrawerView: View {
                     pendingConfirm = PendingConfirmModal(
                         message: "Bạn có chắc muốn bán \(item.name) không?",
                         confirmTitle: "Đồng ý",
-                        cancelTitle: "Không",
+                        cancelTitle: "Hủy bỏ",
                         isDanger: false,
                         onConfirm: {
                             let msg = inventory.sellFromChest(entry: entry)
@@ -834,9 +834,11 @@ struct LobbyLeftMenuDrawerView: View {
                         .frame(width: iconColW, height: 23.0 * s)
                     if let q = quantity {
                         Text("\(q)")
-                            .font(.system(size: 7.8 * s, weight: .bold))
-                            .foregroundColor(priceYellow)
-                            .shadow(color: Color.black, radius: 0.4, x: 0.5, y: 0.5)
+                            .font(.system(size: 7.6 * s, weight: .heavy))
+                            .foregroundColor(Color.white)
+                            .shadow(color: Color.black, radius: 0.3, x: 0.8, y: 0.8)
+                            .shadow(color: Color.black, radius: 0.3, x: -0.6, y: -0.6)
+                            .offset(x: 2.0 * s, y: 1.0 * s)
                     }
                 }
                 .frame(width: iconColW, height: 23.0 * s)
@@ -1043,7 +1045,7 @@ struct LobbyLeftMenuDrawerView: View {
                         pendingConfirm = PendingConfirmModal(
                             message: "Bạn có chắc muốn bán \(item.name) không?",
                             confirmTitle: "Đồng ý",
-                            cancelTitle: "Không",
+                            cancelTitle: "Hủy bỏ",
                             isDanger: false,
                             onConfirm: {
                                 let msg = inventory.sell(entry: entry)
@@ -1522,7 +1524,7 @@ struct DoctorWorkshopView: View {
     @State private var classicAlertMessage: String? = nil
 
     private let headerNavy = Color(red: 0.0 / 255.0, green: 64.0 / 255.0, blue: 114.0 / 255.0)
-    private let subBarCyan = Color(red: 0.0 / 255.0, green: 114.0 / 255.0, blue: 173.0 / 255.0)
+    private let subBarCyan = Color(red: 6.0 / 255.0, green: 152.0 / 255.0, blue: 214.0 / 255.0)
     private let equippedRowBg = Color(red: 217.0 / 255.0, green: 236.0 / 255.0, blue: 255.0 / 255.0)
     private let rowBg = Color(red: 177.0 / 255.0, green: 223.0 / 255.0, blue: 242.0 / 255.0)
     private let rowSelectedBg = Color(red: 0.0 / 255.0, green: 96.0 / 255.0, blue: 149.0 / 255.0)
