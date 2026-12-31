@@ -1300,7 +1300,7 @@ struct QuartermasterDualShopView: View {
     private let rowBg = Color(red: 177.0 / 255.0, green: 223.0 / 255.0, blue: 242.0 / 255.0)          // #B1DFF2 (ô thường)
     private let rowSelectedBg = Color(red: 0.0 / 255.0, green: 96.0 / 255.0, blue: 149.0 / 255.0)     // #006095 (ô đang chọn)
     private let baloMarkedBg = Color(red: 255.0 / 255.0, green: 170.0 / 255.0, blue: 51.0 / 255.0)    // #FFAA33 (đang trong balô)
-    private let detailDrawerBg = Color(red: 76.0 / 255.0, green: 117.0 / 255.0, blue: 150.0 / 255.0)  // #4C7596
+    private let detailDrawerBg = Color(red: 16.0 / 255.0, green: 92.0 / 255.0, blue: 138.0 / 255.0)  // #105C8A chuẩn xanh đại dương gốc
     private let rowDivider = Color(red: 122.0 / 255.0, green: 186.0 / 255.0, blue: 214.0 / 255.0)
     private let nameTextBlue = Color(red: 14.0 / 255.0, green: 62.0 / 255.0, blue: 102.0 / 255.0)
     private let equipGreen = Color(red: 58.0 / 255.0, green: 218.0 / 255.0, blue: 72.0 / 255.0)
@@ -1366,10 +1366,11 @@ struct QuartermasterDualShopView: View {
             return pants + shirts
         }
         if selectedTabKey == "nontoc" {
-            // Tab Nón Tóc chuẩn gốc: Nón (itype 3) + Tóc (itype 0)
+            // Tab Nón Tóc chuẩn gốc (IMG_9880): 5 Tóc cơ bản đầu tiên -> Nón -> Tóc Ngọc đặc biệt
+            let starterHairs = all.filter { $0.category == "toc" && $0.id < 10 && !PlayerInventoryStore.hiddenShopItemIds.contains($0.id) }
             let hats = all.filter { $0.category == "non" && !PlayerInventoryStore.hiddenShopItemIds.contains($0.id) }
-            let hairs = all.filter { $0.category == "toc" && !PlayerInventoryStore.hiddenShopItemIds.contains($0.id) }
-            return hats + hairs
+            let specialHairs = all.filter { $0.category == "toc" && $0.id >= 10 && !PlayerInventoryStore.hiddenShopItemIds.contains($0.id) }
+            return starterHairs + hats + specialHairs
         }
         if selectedTabKey == "hotro" {
             // Tab Hỗ Trợ chuẩn gốc: Balo (itype 4)
@@ -1711,7 +1712,7 @@ struct QuartermasterDualShopView: View {
             .frame(width: iconColW, height: 23.0 * s)
 
             Text(item.name)
-                .font(.system(size: 9.2 * s, weight: isSelected ? .semibold : .medium))
+                .font(.system(size: 9.9 * s, weight: isSelected ? .bold : .semibold))
                 .foregroundColor(isSelected ? Color.white : nameTextBlue)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
@@ -1722,7 +1723,7 @@ struct QuartermasterDualShopView: View {
             priceTagView(amount: item.price, isGem: item.isGem, scale: s)
         }
         .padding(.horizontal, 5.5 * s)
-        .frame(height: 26.5 * s)
+        .frame(height: 27.5 * s)
         .background(isSelected ? rowSelectedBg : rowBg)
         .overlay(
             VStack {
@@ -1769,17 +1770,17 @@ struct QuartermasterDualShopView: View {
         VStack(spacing: 4.5 * s) {
             // 1. Phần trên: chỉ số & cấp độ yêu cầu (trắng khi đủ cấp, đỏ khi thiếu cấp) + giá ngọc phụ
             HStack(alignment: .top, spacing: 6.0 * s) {
-                VStack(alignment: .leading, spacing: 1.8 * s) {
+                VStack(alignment: .leading, spacing: 2.2 * s) {
                     ForEach(inventory.comparedStatLines(for: item, compareWithEquipped: true)) { statLine in
                         Text(statLine.text)
-                            .font(.system(size: 8.6 * s, weight: statLine.tone == .neutral ? .medium : .bold))
+                            .font(.system(size: 9.7 * s, weight: statLine.tone == .neutral ? .semibold : .bold))
                             .foregroundColor(statCompareColor(for: statLine.tone))
-                            .shadow(color: statLine.tone == .neutral ? Color.clear : Color.black.opacity(0.45), radius: 0.5, x: 0.0, y: 0.5)
+                            .shadow(color: Color.black.opacity(0.55), radius: 0.5, x: 0.0, y: 0.6)
                     }
                     Text("Cấp độ yêu cầu: \(item.requiredLevel)")
-                        .font(.system(size: 8.6 * s, weight: meetsLv ? .regular : .bold))
-                        .foregroundColor(meetsLv ? Color.white : Color(red: 1.0, green: 0.22, blue: 0.20))
-                        .shadow(color: meetsLv ? Color.clear : Color.black.opacity(0.45), radius: 0.6, x: 0.0, y: 0.6)
+                        .font(.system(size: 9.4 * s, weight: meetsLv ? .semibold : .bold))
+                        .foregroundColor(meetsLv ? Color.white : Color(red: 1.0, green: 0.26, blue: 0.22))
+                        .shadow(color: Color.black.opacity(0.55), radius: 0.5, x: 0.0, y: 0.6)
                 }
                 Spacer(minLength: 4.0 * s)
                 if let gemAlt = item.altGemPrice {
@@ -1795,8 +1796,9 @@ struct QuartermasterDualShopView: View {
             // 3. Mô tả căn giữa màu vàng sáng chuẩn gốc
             if !item.desc.isEmpty {
                 Text(item.desc)
-                    .font(.system(size: 8.5 * s, weight: .semibold))
-                    .foregroundColor(Color(red: 1.0, green: 0.90, blue: 0.26))
+                    .font(.system(size: 9.3 * s, weight: .semibold))
+                    .foregroundColor(Color(red: 1.0, green: 0.92, blue: 0.28))
+                    .shadow(color: Color.black.opacity(0.45), radius: 0.4, x: 0.0, y: 0.5)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 4.0 * s)
@@ -1976,16 +1978,17 @@ struct QuartermasterDualShopView: View {
 
         VStack(spacing: 4.5 * s) {
             HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 1.8 * s) {
+                VStack(alignment: .leading, spacing: 2.2 * s) {
                     ForEach(item.statSummaryLines, id: \.self) { line in
                         Text(line)
-                            .font(.system(size: 8.5 * s, weight: .medium))
+                            .font(.system(size: 9.6 * s, weight: .semibold))
                             .foregroundColor(Color.white)
+                            .shadow(color: Color.black.opacity(0.50), radius: 0.4, x: 0.0, y: 0.5)
                     }
                     Text("Cấp độ yêu cầu: \(item.requiredLevel)")
-                        .font(.system(size: 8.4 * s, weight: meetsLv ? .regular : .bold))
-                        .foregroundColor(meetsLv ? Color.white : Color(red: 1.0, green: 0.22, blue: 0.20))
-                        .shadow(color: meetsLv ? Color.clear : Color.black.opacity(0.45), radius: 0.6, x: 0.0, y: 0.6)
+                        .font(.system(size: 9.3 * s, weight: meetsLv ? .semibold : .bold))
+                        .foregroundColor(meetsLv ? Color.white : Color(red: 1.0, green: 0.26, blue: 0.22))
+                        .shadow(color: Color.black.opacity(0.55), radius: 0.5, x: 0.0, y: 0.6)
                     if slot.socketMeta.holes > 0 {
                         socketSummaryBadge(meta: slot.socketMeta, scale: s)
                     }
@@ -1999,8 +2002,9 @@ struct QuartermasterDualShopView: View {
 
             if !item.desc.isEmpty {
                 Text(item.desc)
-                    .font(.system(size: 8.4 * s, weight: .semibold))
-                    .foregroundColor(Color(red: 1.0, green: 0.90, blue: 0.26))
+                    .font(.system(size: 9.2 * s, weight: .semibold))
+                    .foregroundColor(Color(red: 1.0, green: 0.92, blue: 0.28))
+                    .shadow(color: Color.black.opacity(0.45), radius: 0.4, x: 0.0, y: 0.5)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -2045,17 +2049,17 @@ struct QuartermasterDualShopView: View {
 
         VStack(spacing: 4.5 * s) {
             HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 1.8 * s) {
+                VStack(alignment: .leading, spacing: 2.2 * s) {
                     ForEach(inventory.comparedStatLines(for: item, compareWithEquipped: true)) { statLine in
                         Text(statLine.text)
-                            .font(.system(size: 8.5 * s, weight: statLine.tone == .neutral ? .medium : .bold))
+                            .font(.system(size: 9.6 * s, weight: statLine.tone == .neutral ? .semibold : .bold))
                             .foregroundColor(statCompareColor(for: statLine.tone))
-                            .shadow(color: statLine.tone == .neutral ? Color.clear : Color.black.opacity(0.45), radius: 0.5, x: 0.0, y: 0.5)
+                            .shadow(color: Color.black.opacity(0.55), radius: 0.5, x: 0.0, y: 0.6)
                     }
                     Text("Cấp độ yêu cầu: \(item.requiredLevel)")
-                        .font(.system(size: 8.4 * s, weight: meetsLv ? .regular : .bold))
-                        .foregroundColor(meetsLv ? Color.white : Color(red: 1.0, green: 0.22, blue: 0.20))
-                        .shadow(color: meetsLv ? Color.clear : Color.black.opacity(0.45), radius: 0.6, x: 0.0, y: 0.6)
+                        .font(.system(size: 9.3 * s, weight: meetsLv ? .semibold : .bold))
+                        .foregroundColor(meetsLv ? Color.white : Color(red: 1.0, green: 0.26, blue: 0.22))
+                        .shadow(color: Color.black.opacity(0.55), radius: 0.5, x: 0.0, y: 0.6)
                     if entry.holes > 0 {
                         socketSummaryBadge(meta: entry.socketMeta, scale: s)
                     }
@@ -2069,8 +2073,9 @@ struct QuartermasterDualShopView: View {
 
             if !item.desc.isEmpty {
                 Text(item.desc)
-                    .font(.system(size: 8.4 * s, weight: .semibold))
-                    .foregroundColor(Color(red: 1.0, green: 0.90, blue: 0.26))
+                    .font(.system(size: 9.2 * s, weight: .semibold))
+                    .foregroundColor(Color(red: 1.0, green: 0.92, blue: 0.28))
+                    .shadow(color: Color.black.opacity(0.45), radius: 0.4, x: 0.0, y: 0.5)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -2214,7 +2219,7 @@ struct QuartermasterDualShopView: View {
                 .frame(width: iconColW, height: 23.0 * s)
 
                 Text(item.name)
-                    .font(.system(size: 9.2 * s, weight: (isSelected || isInBalo) ? .semibold : .medium))
+                    .font(.system(size: 9.9 * s, weight: (isSelected || isInBalo) ? .bold : .semibold))
                     .foregroundColor(textColor)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
@@ -2254,7 +2259,7 @@ struct QuartermasterDualShopView: View {
     private func priceTagView(amount: Int, isGem: Bool, scale s: CGFloat) -> some View {
         HStack(spacing: 2.5 * s) {
             Text(PlayerInventoryStore.formatCurrency(amount))
-                .font(.system(size: 9.0 * s, weight: .heavy))
+                .font(.system(size: 9.6 * s, weight: .heavy))
                 .foregroundColor(priceYellow)
                 .shadow(color: Color.black, radius: 0.35, x: 0.7, y: 0.7)
                 .shadow(color: Color.black.opacity(0.85), radius: 0.35, x: -0.5, y: -0.5)
@@ -2589,8 +2594,8 @@ struct QuartermasterDualShopView: View {
 
 func statCompareColor(for tone: StatCompareTone) -> Color {
     switch tone {
-    case .positive: return Color(red: 0.22, green: 1.0, blue: 0.38)
-    case .negative: return Color(red: 1.0, green: 0.24, blue: 0.22)
+    case .positive: return Color(red: 0.24, green: 1.0, blue: 0.40)
+    case .negative: return Color(red: 1.0, green: 0.28, blue: 0.24)
     case .neutral: return Color.white
     }
 }

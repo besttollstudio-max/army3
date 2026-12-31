@@ -78,9 +78,10 @@ struct ShopItemDef: Codable, Identifiable, Equatable {
     let stackable: Bool
     let reqLevel: Int?
     let altGemPrice: Int?
+    let customStats: [[Int]]?
 
     var requiredLevel: Int {
-        if let lv = reqLevel, lv > 0 { return lv }
+        if let lv = reqLevel { return max(0, lv) }
         if itype == 5 {
             switch tier {
             case 2: return 10
@@ -88,14 +89,21 @@ struct ShopItemDef: Codable, Identifiable, Equatable {
             case 4: return 30
             case 5: return 40
             case 6: return 50
-            default: return 1
+            default: return 0
             }
         }
-        return 1
+        return 0
     }
 
     /// Bộ option chỉ số chuẩn gốc dataItem (optId: 0=HP, 1=Tấn công, 2=Giáp, 3=May mắn, 4=Đồng đội, 5=Tốc độ, 6..11=+%, 12=Đạn, 13=Ngăn chứa, 14=Nạp đạn, 18=Tất cả +%)
     var statOptions: [ItemStatOption] {
+        // Ưu tiên bảng chỉ số chuẩn gốc 100% nhúng trong army3_data.json
+        if let cs = customStats, !cs.isEmpty {
+            return cs.compactMap { pair in
+                guard pair.count >= 2 else { return nil }
+                return ItemStatOption(optId: pair[0], value: pair[1])
+            }
+        }
         // Ngọc thường I..XI (id 299..348, 620..624)
         if let rb = regularGemBonus() {
             switch rb.statIndex {
@@ -253,126 +261,15 @@ struct ShopItemDef: Codable, Identifiable, Equatable {
     }
 
     var statSummaryLines: [String] {
-        // Ngọc thường I..XI (299..348 & 620..624)
-        if isRegularGem {
-            let pct = max(1, min(tier, 11))
-            if name.contains("Hồng ngọc") { return ["HP +\(pct)%"] }
-            if name.contains("Lam ngọc") { return ["Giáp +\(pct)%"] }
-            if name.contains("Hoàng ngọc") { return ["May mắn +\(pct)%"] }
-            if name.contains("Lục bảo") { return ["Đồng đội +\(pct)%"] }
-            if name.contains("Thạch anh") { return ["Tấn công +\(pct)%"] }
-        }
-        // 5 Đá sao ngũ hành lỗ 4 (470..474)
-        if isStarStone {
-            switch id {
-            case 470: return ["Tấn công +3%"]
-            case 471: return ["HP +3%"]
-            case 472: return ["Giáp +3%"]
-            case 473: return ["May mắn +3%"]
-            case 474: return ["Đồng đội +3%"]
-            default: break
-            }
-        }
-        // Găng vô cực (id 646, itype 17 — tối đa 6 lỗ Đá vô cực)
         if isInfinityGauntlet {
             return ["Tối đa 6 lỗ Đá vô cực"]
         }
-        // 6 Đá vô cực (627..632 — dùng cho Găng vô cực)
-        if isInfinityStone {
-            switch id {
-            case 627: return ["Đồng đội +15%"]
-            case 628: return ["May mắn +15%"]
-            case 629: return ["Giáp +15%"]
-            case 630: return ["HP +15%"]
-            case 631: return ["Tấn công +15%"]
-            case 632: return ["Tất cả chỉ số +5%"]
-            default: break
-            }
-        }
-        // Đá thiên hà V..VI (543..550) — chuẩn mô tả dataItem
-        if itype == 12 && (543...550).contains(id) {
-            let pct = (id >= 547) ? 6 : 5
-            if name.contains("Lưu Tinh") { return ["Giảm thời gian nạp đạn \(pct)%"] }
-            if name.contains("Phá Quân") { return ["Xuyên giáp \(pct)%"] }
-            if name.contains("Huyết Nguyệt") { return ["Hút máu \(pct)% sát thương gây ra"] }
-            if name.contains("Phượng Hoàng") { return ["Hồi \(pct)% sát thương nhận vào"] }
-        }
-        // Tóc (itype == 0): chỉ số % chuẩn gốc (opt[6..10] & opt[18] "Tất cả chỉ số +#%")
-        if let hb = hairStatBonus() {
-            if hb.isAllStats {
-                return ["Tất cả chỉ số +\(hb.pct)%"]
-            }
-            switch hb.statIndex {
-            case 0: return ["HP +\(hb.pct)%"]
-            case 1: return ["Giáp +\(hb.pct)%"]
-            case 2: return ["Tấn công +\(hb.pct)%"]
-            case 3: return ["May mắn +\(hb.pct)%"]
-            case 4: return ["Đồng đội +\(hb.pct)%"]
-            case 5: return ["Tốc độ +\(hb.pct)%"]
-            default: break
-            }
-        }
-        // Bộ Skin biến hình toàn thân
-        if isFullBodySkin {
-            return [
-                "HP +400",
-                "Tấn công +320",
-                "Giáp +25",
-                "Tốc độ +15",
-                "Đạn +2",
-                "Thời gian nạp đạn 240"
-            ]
-        }
-        // Vũ khí (itype == 5): chuẩn mẫu option gốc dataItem (opt[1], opt[12], opt[14])
-        if itype == 5 {
-            let baseDmg: Int
-            let bullets: Int
-            let reload: Int
-            let lower = name.lowercased()
-            if lower.contains("k98") || lower.contains("garand") || lower.contains("carbine") || lower.contains("dragunov") || lower.contains("mg36") {
-                baseDmg = 125; bullets = 2; reload = 250
-            } else if lower.contains("mg42") || lower.contains("mg60") || lower.contains("m134") || lower.contains("vulcan") || lower.contains("xm196") || lower.contains("m61") {
-                baseDmg = 70; bullets = 3; reload = 350
-            } else if lower.contains("chuối") {
-                baseDmg = 140; bullets = 2; reload = 280
-            } else if lower.contains("flint") || lower.contains("rm-870") || lower.contains("leone") || lower.contains("gp-30") || lower.contains("m1216") {
-                baseDmg = 110; bullets = 3; reload = 300
-            } else if lower.contains("cối") || lower.contains("rocket") {
-                baseDmg = 260; bullets = 1; reload = 290
-            } else if lower.contains("gà") {
-                baseDmg = 155; bullets = 2; reload = 270
-            } else if lower.contains("rìu") || lower.contains("apache") {
-                baseDmg = 240; bullets = 1; reload = 260
-            } else if lower.contains("boomerang") {
-                baseDmg = 210; bullets = 1; reload = 240
-            } else if lower.contains("lazer") {
-                baseDmg = 250; bullets = 1; reload = 280
-            } else {
-                baseDmg = 280; bullets = 1; reload = 280
-            }
-            let scaledDmg = baseDmg + max(0, tier - 1) * 45
-            return [
-                "Tấn công +\(scaledDmg)",
-                "Đạn +\(bullets)",
-                "Thời gian nạp đạn \(reload)"
-            ]
-        }
-        // Vật phẩm chiến đấu (itype == 10): gọn gàng chuẩn gốc, không ghi chú rườm rà
         if itype == 10 {
             if id == 220 { return ["Hồi phục 350 HP"] }
             if id == 230 { return ["Hồi phục 250 HP toàn đội"] }
             return []
         }
-        // Balo (itype == 4): tăng ngăn chứa theo bậc
-        if itype == 4 {
-            let t = max(1, tier)
-            return ["Ngăn chứa +\(t + 1)"]
-        }
-        let opts = statOptions
-        if !opts.isEmpty {
-            return opts.map { $0.formattedText }
-        }
-        return []
+        return statOptions.map { $0.formattedText }
     }
 
     /// Trả về bộ 6 chỉ số cộng phẳng (HP, Tấn công, Phòng thủ, May mắn, Đồng đội, Tốc độ) đồng bộ 100% từ statOptions
@@ -423,17 +320,19 @@ struct ShopItemDef: Codable, Identifiable, Equatable {
         return nil
     }
 
-    /// Tóc (itype == 0): 5 tóc cơ bản +5% theo từng hệ, tóc Dragon Ball & đầu siêu anh hùng +5% tất cả chỉ số
+    /// Tóc (itype == 0) chuẩn ảnh gốc:
+    /// - 5 tóc cơ bản (5.000 xu): Tóc xanh dương (+5% Đồng đội), Tóc đen (+5% Giáp), Tóc cam (+5% HP), Tóc lá cây (+5% Tấn công), Tóc xanh dạ (+5% May mắn)
+    /// - Tóc Dragon Ball & Đầu siêu anh hùng: Tất cả chỉ số +1%
     func hairStatBonus() -> (statIndex: Int?, pct: Int, isAllStats: Bool)? {
         guard itype == 0 else { return nil }
         switch id {
-        case 0: return (0, 5, false) // Tóc xanh dương -> HP +5%
+        case 0: return (4, 5, false) // Tóc xanh dương -> Đồng đội +5%
         case 1: return (1, 5, false) // Tóc đen -> Giáp +5%
-        case 2: return (2, 5, false) // Tóc cam -> Tấn công +5%
-        case 3: return (3, 5, false) // Tóc lá cây -> May mắn +5%
-        case 4: return (4, 5, false) // Tóc xanh dạ -> Đồng đội +5%
+        case 2: return (0, 5, false) // Tóc cam -> HP +5%
+        case 3: return (2, 5, false) // Tóc lá cây -> Tấn công +5%
+        case 4: return (3, 5, false) // Tóc xanh dạ -> May mắn +5%
         default:
-            return (nil, 5, true)    // Tóc Dragon Ball & Đầu siêu anh hùng -> Tất cả chỉ số +5%
+            return (nil, 1, true)    // Tóc Broly SS / Dragon Ball / Đầu siêu anh hùng -> Tất cả chỉ số +1%
         }
     }
 
@@ -502,6 +401,13 @@ struct ShopItemDef: Codable, Identifiable, Equatable {
     }
 }
 
+struct LevelRankDef: Codable, Equatable {
+    let level: Int
+    let rank: String
+    let exp: Int
+    let iconId: Int
+}
+
 struct ClassicRigBundle: Codable {
     let version: String
     let zoom: Int
@@ -514,6 +420,7 @@ struct ClassicRigBundle: Codable {
     let weapons: [ClassicWeaponOption]
     let lobbyMap: ClassicLobbyMapData
     let shopCatalog: [ShopItemDef]
+    let levels: [LevelRankDef]?
 }
 
 struct ArmyClassicLoadout: Equatable {
@@ -676,6 +583,7 @@ struct CharacterCombatSummary {
     let gauntletBitmask: Int
     let powerScore: Int
     let expBonusPct: Int
+    let expPercent: Int
 }
 
 struct BagItemEntry: Codable, Identifiable, Equatable {
@@ -851,6 +759,7 @@ private struct InventorySaveSnapshot: Codable {
     let xu: Int
     let ngoc: Int
     let playerLevel: Int?
+    let playerExp: Int?
     let bagCapacity: Int
     let equippedByType: [String: Int]
     let equippedMetaByType: [String: ItemSocketMeta]?
@@ -899,21 +808,42 @@ final class PlayerInventoryStore: ObservableObject {
     @Published var xu: Int = 2_870_000
     @Published var ngoc: Int = 9_850
     @Published var playerLevel: Int = 1
+    @Published var playerExp: Int = 0
+
+    static func rankDef(forLevel level: Int) -> LevelRankDef? {
+        guard let list = Army3AssetStore.shared.data?.levels, !list.isEmpty else { return nil }
+        let idx = max(0, min(level - 1, list.count - 1))
+        return list[idx]
+    }
 
     static func rankName(forLevel level: Int) -> String {
-        switch level {
-        case ..<5:  return "Tân binh"
-        case 5..<10: return "Binh nhì"
-        case 10..<20: return "Binh nhất"
-        case 20..<30: return "Hạ sĩ"
-        case 30..<40: return "Trung sĩ"
-        case 40..<50: return "Thượng sĩ"
-        default: return "Thiếu úy"
+        if let def = rankDef(forLevel: level) {
+            return def.rank
         }
+        return "Tân binh"
     }
 
     var currentRankName: String {
         Self.rankName(forLevel: playerLevel)
+    }
+
+    var currentRankIconId: Int {
+        Self.rankDef(forLevel: playerLevel)?.iconId ?? 1300
+    }
+
+    /// Tính % kinh nghiệm chuẩn $ias::$imt từ bảng 111 cấp dataLevel (0%..99%)
+    var currentExpPercent: Int {
+        guard let list = Army3AssetStore.shared.data?.levels, !list.isEmpty else { return 0 }
+        let idx = max(0, min(playerLevel - 1, list.count - 1))
+        if idx >= list.count - 1 { return 0 }
+        let curReq = list[idx].exp
+        let nextReq = list[idx + 1].exp
+        let span = max(1, nextReq - curReq)
+        let clampedExp = max(curReq, playerExp)
+        if clampedExp <= curReq { return 0 }
+        let rem = max(0, nextReq - clampedExp)
+        let pct = 100 - Int((Int64(rem) * 100) / Int64(span))
+        return max(0, min(99, pct))
     }
 
     func meetsLevelRequirement(for item: ShopItemDef) -> Bool {
@@ -1083,7 +1013,10 @@ final class PlayerInventoryStore: ObservableObject {
     /// Số ngăn Balo mang vật phẩm chiến đấu dựa trên Balo đang mặc (không mặc Balo = 2 ô, Balo bậc I..V = 2..6 ô)
     var maxCombatBaloSlots: Int {
         if let bagId = equippedByType[4], let def = catalogById[bagId] {
-            return min(6, max(2, def.tier + 1))
+            if let slotOpt = def.statOptions.first(where: { $0.optId == 13 }) {
+                return min(5, max(2, slotOpt.value))
+            }
+            return min(5, max(2, def.tier + 1))
         }
         return 2
     }
@@ -1837,11 +1770,21 @@ final class PlayerInventoryStore: ObservableObject {
         let totalTeam = totalsByPotentialIdx[4]
         let totalSpeed = totalsByPotentialIdx[5]
 
-        // Công thức chuẩn $hsr::$cgo: Phòng thủ 500 = 50% max; May mắn 750 = 75% max
-        let defReductionPct = min(50.0, Double(totalDef) * 0.1)
-        let defOverflow = max(0, totalDef - 500)
-        let luckPct = min(75.0, Double(totalLuck) * 0.1)
-        let luckOverflow = max(0, totalLuck - 750)
+        // Công thức chuẩn 100% $TwH::$zZM & $hsr::$cgo:
+        // - Giảm sát thương: 1.000 Phòng thủ tổng = 50% tối đa (0.05% / điểm); thừa gốc = rawDef - ceil(100000 / (100 + defPct))
+        // - Tỉ lệ may mắn: 832 May mắn tổng = 75% tối đa (75 / 831.8 % / điểm); thừa gốc = rawLuck - ceil(83180 / (100 + luckPct))
+        let defReductionPct = min(50.0, Double(totalDef) * 0.05)
+        let rawDef = potentialStatValue(at: 1) + flatBonus[1]
+        let defPctMult = 100 + pctBonus[1]
+        let defNeedBase = (100_000 + defPctMult - 1) / max(1, defPctMult)
+        let defOverflow = (defReductionPct >= 50.0) ? max(0, rawDef - defNeedBase) : 0
+
+        let luckPct = min(75.0, Double(totalLuck) * 75.0 / 831.8)
+        let rawLuck = potentialStatValue(at: 3) + flatBonus[3]
+        let luckPctMult = 100 + pctBonus[3]
+        let luckNeedBase = (83_180 + luckPctMult - 1) / max(1, luckPctMult)
+        let luckOverflow = (luckPct >= 75.0) ? max(0, rawLuck - luckNeedBase) : 0
+
         let finalReload = max(100, Int((Double(weaponReload) * (1.0 - Double(reloadReducePct) / 100.0)).rounded()))
         let movePx = 60 + totalSpeed * 2
         let powerScore = max(1, (totalHP / 30) + (totalAtk / 3) + (totalDef * 2) + totalLuck + totalTeam + (totalSpeed * 2) + (gauntletStoneCount * 40))
@@ -1849,7 +1792,7 @@ final class PlayerInventoryStore: ObservableObject {
 
         return CharacterCombatSummary(
             rankName: currentRankName,
-            rankIconId: 1300,
+            rankIconId: currentRankIconId,
             rows: rows,
             maxHP: totalHP,
             damage: totalAtk,
@@ -1868,7 +1811,8 @@ final class PlayerInventoryStore: ObservableObject {
             gauntletStoneCount: gauntletStoneCount,
             gauntletBitmask: gauntletBitmask,
             powerScore: powerScore,
-            expBonusPct: expBonusPct
+            expBonusPct: expBonusPct,
+            expPercent: currentExpPercent
         )
     }
 
@@ -2337,6 +2281,7 @@ final class PlayerInventoryStore: ObservableObject {
             xu: xu,
             ngoc: ngoc,
             playerLevel: playerLevel,
+            playerExp: playerExp,
             bagCapacity: bagCapacity,
             equippedByType: strMap,
             equippedMetaByType: metaStrMap,
@@ -2368,6 +2313,7 @@ final class PlayerInventoryStore: ObservableObject {
         self.xu = snap.xu
         self.ngoc = snap.ngoc
         self.playerLevel = max(1, snap.playerLevel ?? 1)
+        self.playerExp = max(0, snap.playerExp ?? 0)
         self.bagCapacity = max(20, min(200, snap.bagCapacity))
         var intMap: [Int: Int] = [:]
         for (k, v) in snap.equippedByType {

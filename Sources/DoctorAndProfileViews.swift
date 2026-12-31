@@ -224,7 +224,7 @@ struct LobbyLeftMenuDrawerView: View {
     private let rowBg = Color(red: 177.0 / 255.0, green: 223.0 / 255.0, blue: 242.0 / 255.0)
     private let rowSelectedBg = Color(red: 0.0 / 255.0, green: 96.0 / 255.0, blue: 149.0 / 255.0)
     private let baloMarkedBg = Color(red: 255.0 / 255.0, green: 170.0 / 255.0, blue: 51.0 / 255.0)
-    private let detailDrawerBg = Color(red: 76.0 / 255.0, green: 117.0 / 255.0, blue: 150.0 / 255.0)
+    private let detailDrawerBg = Color(red: 16.0 / 255.0, green: 92.0 / 255.0, blue: 138.0 / 255.0)
     private let rowDivider = Color(red: 122.0 / 255.0, green: 186.0 / 255.0, blue: 214.0 / 255.0)
     private let nameTextBlue = Color(red: 14.0 / 255.0, green: 62.0 / 255.0, blue: 102.0 / 255.0)
     private let equipGreen = Color(red: 58.0 / 255.0, green: 218.0 / 255.0, blue: 72.0 / 255.0)
@@ -611,11 +611,12 @@ struct LobbyLeftMenuDrawerView: View {
     private func baloSlotDrawer(slot: CombatBaloSlot, item: ShopItemDef, scale s: CGFloat) -> some View {
         VStack(spacing: 4.0 * s) {
             if !item.statSummaryLines.isEmpty {
-                VStack(alignment: .leading, spacing: 1.5 * s) {
+                VStack(alignment: .leading, spacing: 2.0 * s) {
                     ForEach(item.statSummaryLines, id: \.self) { line in
                         Text(line)
-                            .font(.system(size: 8.4 * s, weight: .medium))
+                            .font(.system(size: 9.5 * s, weight: .semibold))
                             .foregroundColor(Color.white)
+                            .shadow(color: Color.black.opacity(0.50), radius: 0.4, x: 0.0, y: 0.5)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -624,8 +625,9 @@ struct LobbyLeftMenuDrawerView: View {
 
             if !item.desc.isEmpty {
                 Text(item.desc)
-                    .font(.system(size: 8.2 * s, weight: .semibold))
-                    .foregroundColor(Color(red: 1.0, green: 0.90, blue: 0.26))
+                    .font(.system(size: 9.2 * s, weight: .semibold))
+                    .foregroundColor(Color(red: 1.0, green: 0.92, blue: 0.28))
+                    .shadow(color: Color.black.opacity(0.45), radius: 0.4, x: 0.0, y: 0.5)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -671,23 +673,24 @@ struct LobbyLeftMenuDrawerView: View {
         let meetsLv = inventory.meetsLevelRequirement(for: item)
         let gemNames = entry.socketedGemIds.compactMap { inventory.itemDef(forId: $0)?.name }
         VStack(spacing: 4.0 * s) {
-            VStack(alignment: .leading, spacing: 1.5 * s) {
+            VStack(alignment: .leading, spacing: 2.0 * s) {
                 ForEach(inventory.comparedStatLines(for: item, compareWithEquipped: true)) { statLine in
                     Text(statLine.text)
-                        .font(.system(size: 8.4 * s, weight: statLine.tone == .neutral ? .medium : .bold))
+                        .font(.system(size: 9.5 * s, weight: statLine.tone == .neutral ? .semibold : .bold))
                         .foregroundColor(statCompareColor(for: statLine.tone))
-                        .shadow(color: statLine.tone == .neutral ? Color.clear : Color.black.opacity(0.45), radius: 0.5, x: 0.0, y: 0.5)
+                        .shadow(color: Color.black.opacity(0.55), radius: 0.5, x: 0.0, y: 0.6)
                 }
                 Text("Cấp độ yêu cầu: \(item.requiredLevel)")
-                    .font(.system(size: 8.3 * s, weight: meetsLv ? .regular : .bold))
-                    .foregroundColor(meetsLv ? Color.white : Color(red: 1.0, green: 0.22, blue: 0.20))
+                    .font(.system(size: 9.3 * s, weight: meetsLv ? .semibold : .bold))
+                    .foregroundColor(meetsLv ? Color.white : Color(red: 1.0, green: 0.26, blue: 0.22))
+                    .shadow(color: Color.black.opacity(0.55), radius: 0.5, x: 0.0, y: 0.6)
                 if entry.holes > 0 {
                     Text("Lỗ khảm: \(entry.socketedGemIds.count)/\(entry.holes)")
-                        .font(.system(size: 8.1 * s, weight: .semibold))
+                        .font(.system(size: 8.9 * s, weight: .semibold))
                         .foregroundColor(Color(red: 0.56, green: 0.95, blue: 1.0))
                     if !gemNames.isEmpty {
                         Text(gemNames.joined(separator: " · "))
-                            .font(.system(size: 7.8 * s, weight: .medium))
+                            .font(.system(size: 8.6 * s, weight: .medium))
                             .foregroundColor(Color(red: 1.0, green: 0.92, blue: 0.45))
                     }
                 }
@@ -698,8 +701,9 @@ struct LobbyLeftMenuDrawerView: View {
 
             if !item.desc.isEmpty {
                 Text(item.desc)
-                    .font(.system(size: 8.2 * s, weight: .semibold))
-                    .foregroundColor(Color(red: 1.0, green: 0.90, blue: 0.26))
+                    .font(.system(size: 9.2 * s, weight: .semibold))
+                    .foregroundColor(Color(red: 1.0, green: 0.92, blue: 0.28))
+                    .shadow(color: Color.black.opacity(0.45), radius: 0.4, x: 0.0, y: 0.5)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -884,7 +888,7 @@ struct LobbyLeftMenuDrawerView: View {
                 .frame(width: iconColW, height: 23.0 * s)
 
                 Text(item.name)
-                    .font(.system(size: 9.2 * s, weight: (isSelected || isInBalo) ? .semibold : .medium))
+                    .font(.system(size: 9.9 * s, weight: (isSelected || isInBalo) ? .bold : .semibold))
                     .foregroundColor(textColor)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
@@ -922,23 +926,24 @@ struct LobbyLeftMenuDrawerView: View {
         let meetsLv = inventory.meetsLevelRequirement(for: item)
         let gemNames = slot.socketMeta.gemIds.compactMap { inventory.itemDef(forId: $0)?.name }
         VStack(spacing: 4.0 * s) {
-            VStack(alignment: .leading, spacing: 1.5 * s) {
+            VStack(alignment: .leading, spacing: 2.0 * s) {
                 ForEach(item.statSummaryLines, id: \.self) { line in
                     Text(line)
-                        .font(.system(size: 8.4 * s, weight: .medium))
+                        .font(.system(size: 9.5 * s, weight: .semibold))
                         .foregroundColor(Color.white)
+                        .shadow(color: Color.black.opacity(0.50), radius: 0.4, x: 0.0, y: 0.5)
                 }
                 Text("Cấp độ yêu cầu: \(item.requiredLevel)")
-                    .font(.system(size: 8.3 * s, weight: meetsLv ? .regular : .bold))
-                    .foregroundColor(meetsLv ? Color.white : Color(red: 1.0, green: 0.22, blue: 0.20))
-                    .shadow(color: meetsLv ? Color.clear : Color.black.opacity(0.45), radius: 0.6, x: 0.0, y: 0.6)
+                    .font(.system(size: 9.3 * s, weight: meetsLv ? .semibold : .bold))
+                    .foregroundColor(meetsLv ? Color.white : Color(red: 1.0, green: 0.26, blue: 0.22))
+                    .shadow(color: Color.black.opacity(0.55), radius: 0.5, x: 0.0, y: 0.6)
                 if slot.socketMeta.holes > 0 {
                     Text("Lỗ khảm: \(slot.socketMeta.gemIds.count)/\(slot.socketMeta.holes)")
-                        .font(.system(size: 8.1 * s, weight: .semibold))
+                        .font(.system(size: 8.9 * s, weight: .semibold))
                         .foregroundColor(Color(red: 0.56, green: 0.95, blue: 1.0))
                     if !gemNames.isEmpty {
                         Text(gemNames.joined(separator: " · "))
-                            .font(.system(size: 7.8 * s, weight: .medium))
+                            .font(.system(size: 8.6 * s, weight: .medium))
                             .foregroundColor(Color(red: 1.0, green: 0.92, blue: 0.45))
                     }
                 }
@@ -949,8 +954,9 @@ struct LobbyLeftMenuDrawerView: View {
 
             if !item.desc.isEmpty {
                 Text(item.desc)
-                    .font(.system(size: 8.2 * s, weight: .semibold))
-                    .foregroundColor(Color(red: 1.0, green: 0.90, blue: 0.26))
+                    .font(.system(size: 9.2 * s, weight: .semibold))
+                    .foregroundColor(Color(red: 1.0, green: 0.92, blue: 0.28))
+                    .shadow(color: Color.black.opacity(0.45), radius: 0.4, x: 0.0, y: 0.5)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -980,24 +986,24 @@ struct LobbyLeftMenuDrawerView: View {
         let meetsLv = inventory.meetsLevelRequirement(for: item)
         let gemNames = entry.socketedGemIds.compactMap { inventory.itemDef(forId: $0)?.name }
         VStack(spacing: 4.0 * s) {
-            VStack(alignment: .leading, spacing: 1.5 * s) {
+            VStack(alignment: .leading, spacing: 2.0 * s) {
                 ForEach(inventory.comparedStatLines(for: item, compareWithEquipped: true)) { statLine in
                     Text(statLine.text)
-                        .font(.system(size: 8.4 * s, weight: statLine.tone == .neutral ? .medium : .bold))
+                        .font(.system(size: 9.5 * s, weight: statLine.tone == .neutral ? .semibold : .bold))
                         .foregroundColor(statCompareColor(for: statLine.tone))
-                        .shadow(color: statLine.tone == .neutral ? Color.clear : Color.black.opacity(0.45), radius: 0.5, x: 0.0, y: 0.5)
+                        .shadow(color: Color.black.opacity(0.55), radius: 0.5, x: 0.0, y: 0.6)
                 }
                 Text("Cấp độ yêu cầu: \(item.requiredLevel)")
-                    .font(.system(size: 8.3 * s, weight: meetsLv ? .regular : .bold))
-                    .foregroundColor(meetsLv ? Color.white : Color(red: 1.0, green: 0.22, blue: 0.20))
-                    .shadow(color: meetsLv ? Color.clear : Color.black.opacity(0.45), radius: 0.6, x: 0.0, y: 0.6)
+                    .font(.system(size: 9.3 * s, weight: meetsLv ? .semibold : .bold))
+                    .foregroundColor(meetsLv ? Color.white : Color(red: 1.0, green: 0.26, blue: 0.22))
+                    .shadow(color: Color.black.opacity(0.55), radius: 0.5, x: 0.0, y: 0.6)
                 if entry.holes > 0 {
                     Text("Lỗ khảm: \(entry.socketedGemIds.count)/\(entry.holes)")
-                        .font(.system(size: 8.1 * s, weight: .semibold))
+                        .font(.system(size: 8.9 * s, weight: .semibold))
                         .foregroundColor(Color(red: 0.56, green: 0.95, blue: 1.0))
                     if !gemNames.isEmpty {
                         Text(gemNames.joined(separator: " · "))
-                            .font(.system(size: 7.8 * s, weight: .medium))
+                            .font(.system(size: 8.6 * s, weight: .medium))
                             .foregroundColor(Color(red: 1.0, green: 0.92, blue: 0.45))
                     }
                 }
@@ -1008,8 +1014,9 @@ struct LobbyLeftMenuDrawerView: View {
 
             if !item.desc.isEmpty {
                 Text(item.desc)
-                    .font(.system(size: 8.2 * s, weight: .semibold))
-                    .foregroundColor(Color(red: 1.0, green: 0.90, blue: 0.26))
+                    .font(.system(size: 9.2 * s, weight: .semibold))
+                    .foregroundColor(Color(red: 1.0, green: 0.92, blue: 0.28))
+                    .shadow(color: Color.black.opacity(0.45), radius: 0.4, x: 0.0, y: 0.5)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -1273,9 +1280,9 @@ struct CharacterProfileView: View {
             .background(cardHeaderBg)
             .overlay(VStack { Spacer(); Rectangle().fill(rowSeparator).frame(height: 0.8) })
 
-            // Thanh Lv & tiến độ EXP màu xanh dương
+            // Thanh Lv & tiến độ EXP màu xanh dương (0% để trống hẳn chuẩn $qQd::$wMF, chỉ tô xanh khi > 0%)
             VStack(alignment: .leading, spacing: 3.5 * s) {
-                Text("Lv: \(inventory.playerLevel) (0%)")
+                Text("Lv: \(inventory.playerLevel) (\(summary.expPercent)%)")
                     .font(.system(size: 9.2 * s, weight: .bold))
                     .foregroundColor(Color.white)
 
@@ -1286,15 +1293,17 @@ struct CharacterProfileView: View {
                             .overlay(
                                 Capsule().stroke(Color.white.opacity(0.22), lineWidth: 0.7)
                             )
-                        Capsule()
-                            .fill(
-                                LinearGradient(
-                                    colors: [Color(red: 0.25, green: 0.78, blue: 1.0), Color(red: 0.08, green: 0.54, blue: 0.90)],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
+                        if summary.expPercent > 0 {
+                            Capsule()
+                                .fill(
+                                    LinearGradient(
+                                        colors: [Color(red: 0.25, green: 0.78, blue: 1.0), Color(red: 0.08, green: 0.54, blue: 0.90)],
+                                        startPoint: .leading,
+                                        endPoint: .trailing
+                                    )
                                 )
-                            )
-                            .frame(width: max(4.0 * s, barGeo.size.width * 0.04))
+                                .frame(width: max(4.0 * s, barGeo.size.width * CGFloat(summary.expPercent) / 100.0))
+                        }
                     }
                 }
                 .frame(height: 7.0 * s)
@@ -1349,7 +1358,7 @@ struct CharacterProfileView: View {
                 systemName: "shield.fill",
                 tint: Color(red: 0.35, green: 0.80, blue: 1.0),
                 label: "Giảm sát thương",
-                value: formatPercent(summary.defReductionPct),
+                value: summary.defReductionPct >= 50.0 ? "50% (tối đa)" : formatPercent(summary.defReductionPct),
                 scale: s
             )
             leftStatRow(
@@ -1365,7 +1374,7 @@ struct CharacterProfileView: View {
                 systemName: "sparkles",
                 tint: valueGold,
                 label: "Tỉ lệ may mắn",
-                value: formatPercent(summary.luckPct),
+                value: summary.luckPct >= 75.0 ? "75% (tối đa)" : "\(Int(summary.luckPct.rounded()))%",
                 scale: s
             )
             leftStatRow(
@@ -1456,13 +1465,13 @@ struct CharacterProfileView: View {
                         .foregroundColor(labelCyan)
                         .lineLimit(1)
                     Spacer(minLength: 4.0 * s)
-                    Text("\(rawSum)")
+                    Text(PlayerInventoryStore.formatCurrency(rawSum))
                         .font(.system(size: 9.4 * s, weight: .bold))
                         .foregroundColor(Color.white)
                         .frame(width: 56.0 * s, alignment: .trailing)
-                    Text("+\(row.bonusPct)%")
+                    Text(row.bonusPct > 0 ? "+\(row.bonusPct)%" : "0%")
                         .font(.system(size: 9.4 * s, weight: .bold))
-                        .foregroundColor(row.bonusPct > 0 ? bonusAmber : Color.white.opacity(0.68))
+                        .foregroundColor(row.bonusPct > 0 ? bonusAmber : Color.white.opacity(0.75))
                         .frame(width: 68.0 * s, alignment: .trailing)
                 }
                 .padding(.horizontal, 10.0 * s)
@@ -1485,6 +1494,24 @@ struct CharacterProfileView: View {
             }
             .padding(.horizontal, 10.0 * s)
             .frame(height: 26.5 * s)
+
+            if summary.luckOverflow > 0 {
+                Text("May mắn thừa \(PlayerInventoryStore.formatCurrency(summary.luckOverflow)) điểm gốc")
+                    .font(.system(size: 8.2 * s, weight: .semibold))
+                    .foregroundColor(Color(red: 1.0, green: 0.56, blue: 0.30))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 20.0 * s)
+                    .overlay(VStack { Rectangle().fill(rowSeparator).frame(height: 0.7); Spacer() })
+            }
+
+            if summary.defOverflow > 0 {
+                Text("Phòng thủ thừa \(PlayerInventoryStore.formatCurrency(summary.defOverflow)) điểm gốc")
+                    .font(.system(size: 8.2 * s, weight: .semibold))
+                    .foregroundColor(Color(red: 1.0, green: 0.56, blue: 0.30))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 20.0 * s)
+                    .overlay(VStack { Rectangle().fill(rowSeparator).frame(height: 0.7); Spacer() })
+            }
 
             if summary.piercePct > 0 || summary.lifestealPct > 0 || summary.regenPct > 0 {
                 let extras: [String] = [
