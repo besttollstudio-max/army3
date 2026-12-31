@@ -1342,13 +1342,13 @@ struct DoctorWorkshopView: View {
             let info = inventory.mergeGemInfo(gemItem: gDef, luckStoneItemId: luckDef?.id)
             VStack(spacing: 3.5 * s) {
                 if let next = info.nextItem {
+                    let finalStr = PlayerInventoryStore.formatRatePct(info.finalRate)
+                    let baseStr = PlayerInventoryStore.formatRatePct(info.baseRate)
+                    let multStr = String(format: "%.1f", 1.0 + Double(info.luckPct) / 100.0)
                     Text("5× \(gDef.name)  →  1× \(next.name)")
                         .font(.system(size: 8.6 * s, weight: .bold))
                         .foregroundColor(Color(red: 0.56, green: 0.96, blue: 1.0))
                         .multilineTextAlignment(.center)
-                    let finalStr = PlayerInventoryStore.formatRatePct(info.finalRate)
-                    let baseStr = PlayerInventoryStore.formatRatePct(info.baseRate)
-                    let multStr = String(format: "%.1f", 1.0 + Double(info.luckPct) / 100.0)
                     Text("Tỉ lệ thành công: \(finalStr)" + (info.luckPct > 0 ? " (gốc \(baseStr) × \(multStr))" : ""))
                         .font(.system(size: 8.4 * s, weight: .semibold))
                         .foregroundColor(Color(red: 1.0, green: 0.90, blue: 0.35))

@@ -1006,6 +1006,10 @@ struct QuartermasterDualShopView: View {
 
             // 4. Chọn nhanh số lượng khi bấm "Mua nhiều"
             if bulkQtyPickerOpen {
+                let bQty = max(1, item.shopBundleQuantity)
+                let totalRecv = selectedBulkQty * bQty
+                let okTitle = bQty > 1 ? "Nhận \(totalRecv)" : "OK"
+                let okWidth: CGFloat = (bQty > 1 ? 48.0 : 32.0) * s
                 HStack(spacing: 4.0 * s) {
                     Text("SL:")
                         .font(.system(size: 8.0 * s, weight: .semibold))
@@ -1024,9 +1028,7 @@ struct QuartermasterDualShopView: View {
                         }
                         .buttonStyle(.plain)
                     }
-                    let bQty = max(1, item.shopBundleQuantity)
-                    let totalRecv = selectedBulkQty * bQty
-                    ClassicDrawerGoldButton(title: bQty > 1 ? "Nhận \(totalRecv)" : "OK", width: (bQty > 1 ? 48.0 : 32.0) * s, height: 19.0 * s, scale: s) {
+                    ClassicDrawerGoldButton(title: okTitle, width: okWidth, height: 19.0 * s, scale: s) {
                         let msg = inventory.buy(item, quantity: selectedBulkQty, useAltGem: false)
                         bulkQtyPickerOpen = false
                         showToast(msg)

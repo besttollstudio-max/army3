@@ -684,9 +684,6 @@ final class PlayerInventoryStore: ObservableObject {
         if map[349] != nil { starterBag.append(BagItemEntry(itemId: 349, quantity: 3)) } // Búa chuyên dụng
         if map[220] != nil { starterBag.append(BagItemEntry(itemId: 220, quantity: 2)) } // Cứu thương
         self.bagEntries = starterBag
-        if targetSlot == 4 {
-            trimExcessCombatBaloSlots()
-        }
         applyOverridesToLoadout()
         saveState()
     }
@@ -886,6 +883,9 @@ final class PlayerInventoryStore: ObservableObject {
             )
         }
 
+        if targetSlot == 4 {
+            trimExcessCombatBaloSlots()
+        }
         applyOverridesToLoadout()
         saveState()
 
