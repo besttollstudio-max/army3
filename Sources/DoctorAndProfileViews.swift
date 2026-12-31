@@ -40,6 +40,14 @@ struct SocketPipsRow: View {
 
     var body: some View {
         HStack(spacing: 2.0 * scale) {
+            if !meta.shortTechBadgeText.isEmpty {
+                Text(meta.shortTechBadgeText)
+                    .font(.system(size: 6.4 * scale, weight: .heavy))
+                    .foregroundColor(Color(red: 1.0, green: 0.90, blue: 0.24))
+                    .padding(.horizontal, 3.0 * scale)
+                    .padding(.vertical, 0.8 * scale)
+                    .background(RoundedRectangle(cornerRadius: 2.5 * scale).fill(Color.black.opacity(0.45)))
+            }
             ForEach(0..<min(6, max(0, meta.holes)), id: \.self) { idx in
                 let filled = idx < meta.gemIds.count
                 ZStack {

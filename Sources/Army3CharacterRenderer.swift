@@ -141,52 +141,30 @@ enum ArmyCharacterRenderer {
         let layers = store.resolveLayers(cf: cf, loadout: loadout, elapsedTime: elapsedTime)
         guard !layers.isEmpty else { return }
 
-        let isWearingTransformSkin = (loadout.skinPartsOverride != nil)
-        let activeFx = showEffects
-            ? ArmySkinEffects.resolve(skinItemId: loadout.equippedSkinItemId, techAuraVariant: loadout.techAuraVariant)
-            : nil
-        let hairVisible = !isWearingTransformSkin && !loadout.hairRemoved && !loadout.showHatOverHair
-        let bagVisible = !isWearingTransformSkin && !loadout.bagRemoved
-        let activeHairFx = showEffects
-            ? ArmyAccessoryEffects.resolveHair(hairItemId: loadout.equippedHairItemId, hairVisible: hairVisible)
-            : nil
+        let bagVisible = !loadout.bagRemoved
         let activeBagFx = showEffects
-            ? ArmyAccessoryEffects.resolveBag(bagItemId: loadout.equippedBagItemId, bagVisible: bagVisible)
+            ? ArmyEquipmentEffects.resolveBag(bagItemId: loadout.equippedBagItemId, bagVisible: bagVisible)
             : nil
-        let hoverDy = ArmySkinEffects.hoverOffsetX4(for: activeFx, elapsedTime: elapsedTime) * scale
-        let drawFootY = footY + hoverDy
 
         if showGroundShadow {
-            let shadowShrink: CGFloat = hoverDy < -2.0 ? 0.84 : 1.0
             if let shadowImg = store.uiImage(named: "bong.png") {
-                let sw = shadowImg.size.width * scale * 0.96 * shadowShrink
-                let sh = shadowImg.size.height * scale * 0.96 * shadowShrink
+                let sw = shadowImg.size.width * scale * 0.96
+                let sh = shadowImg.size.height * scale * 0.96
                 let rect = CGRect(x: footX - sw * 0.5, y: groundY - sh * 0.42, width: sw, height: sh)
                 context.draw(context.resolve(Image(uiImage: shadowImg)), in: rect)
             } else {
-                let shadowRect = CGRect(x: footX - 38.0 * scale * shadowShrink, y: groundY - 9.0 * scale, width: 76.0 * scale * shadowShrink, height: 18.0 * scale)
+                let shadowRect = CGRect(x: footX - 38.0 * scale, y: groundY - 9.0 * scale, width: 76.0 * scale, height: 18.0 * scale)
                 context.fill(Path(ellipseIn: shadowRect), with: .color(Color.black.opacity(0.35)))
             }
         }
 
-        if let fx = activeFx {
-            ArmySkinEffects.drawBack(
+        if let bagFx = activeBagFx {
+            ArmyEquipmentEffects.drawBagEffect(
                 in: &context,
-                kind: fx,
+                cf: cf,
+                bagFx: bagFx,
                 footX: footX,
-                footY: drawFootY,
-                groundY: groundY,
-                scale: scale,
-                elapsedTime: elapsedTime
-            )
-        }
-        if activeHairFx != nil || activeBagFx != nil {
-            ArmyAccessoryEffects.drawBack(
-                in: &context,
-                hairFx: activeHairFx,
-                bagFx: activeBagFx,
-                footX: footX,
-                footY: drawFootY,
+                footY: footY,
                 scale: scale,
                 facingRight: facingRight,
                 elapsedTime: elapsedTime
@@ -194,7 +172,7 @@ enum ArmyCharacterRenderer {
         }
 
         context.drawLayer { layer in
-            layer.translateBy(x: footX, y: drawFootY)
+            layer.translateBy(x: footX, y: footY)
             layer.scaleBy(x: (facingRight ? 1.0 : -1.0) * scale, y: scale)
 
             for item in layers {
@@ -212,30 +190,6 @@ enum ArmyCharacterRenderer {
                     layer.draw(resolved, in: drawRect)
                 }
             }
-        }
-
-        if let fx = activeFx {
-            ArmySkinEffects.drawFront(
-                in: &context,
-                kind: fx,
-                footX: footX,
-                footY: drawFootY,
-                groundY: groundY,
-                scale: scale,
-                elapsedTime: elapsedTime
-            )
-        }
-        if activeHairFx != nil || activeBagFx != nil {
-            ArmyAccessoryEffects.drawFront(
-                in: &context,
-                hairFx: activeHairFx,
-                bagFx: activeBagFx,
-                footX: footX,
-                footY: drawFootY,
-                scale: scale,
-                facingRight: facingRight,
-                elapsedTime: elapsedTime
-            )
         }
     }
 

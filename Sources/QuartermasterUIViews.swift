@@ -33,11 +33,12 @@ enum DoctorWorkshopTab: String, CaseIterable, Equatable, Identifiable {
 }
 
 enum QuartermasterShopMode: Equatable {
-    case quanDung    // Vật Phẩm + Ngọc
-    case quanTrang   // Súng + Tóc + Áo + Quần + Nón + Balo
-    case tienSiShop  // Cửa hàng NPC Tiến sĩ (Búa, Đá may mắn, Bảo hiểm, Đá thiên hà)
-    case nangCap     // Cộng điểm Tiềm năng (6 chỉ số gốc)
-    case phaHuy      // Phá hủy vật phẩm trong Hành trang
+    case quanDung      // Vật Phẩm + Ngọc
+    case quanTrang     // Súng + Tóc + Áo + Quần + Nón + Balo
+    case tienSiShop    // Cửa hàng NPC Tiến sĩ (Búa, Đá may mắn, Bảo hiểm, Đá thiên hà)
+    case techPartsShop // Cửa hàng linh kiện (NPC Cơ khí lưu động)
+    case nangCap       // Cộng điểm Tiềm năng (6 chỉ số gốc)
+    case phaHuy        // Phá hủy vật phẩm trong Hành trang
 }
 
 // MARK: - Scroll Overscroll Preference Keys (iOS 16 compatible)
@@ -63,6 +64,7 @@ struct NPCDialogOverlay: View {
     let scale: CGFloat
     let onOpenShop: (QuartermasterShopMode) -> Void
     let onOpenDoctor: (DoctorWorkshopTab) -> Void
+    let onOpenTechWorkshop: (TechMechanicTab) -> Void
     let onExpandBag: () -> String
     let onDismiss: () -> Void
 
@@ -77,6 +79,9 @@ struct NPCDialogOverlay: View {
         }
         if npc.id == 4 {
             return "Trang bị cần đục lỗ hay khảm ngọc gì không?"
+        }
+        if npc.id == 99 {
+            return "Cơ khí lưu động: Công nghệ nâng cấp, Vượt bậc đồ Công Nghệ không? Có Đá công nghệ với Mạch bảo vệ thì càng chắc ăn."
         }
         return "Chào đồng chí!"
     }
@@ -186,6 +191,27 @@ struct NPCDialogOverlay: View {
                         }
                         waveTile(index: 5, title: "Ghép Găng\nvô cực", scale: s) {
                             closeWithAnimation(delay: 0.14) { onOpenDoctor(.ghepGang) }
+                        }
+                    }
+                } else if npc.id == 99 {
+                    HStack(spacing: 5.0 * s) {
+                        waveTile(index: 0, title: "Cửa hàng\nlinh kiện", scale: s) {
+                            closeWithAnimation(delay: 0.14) { onOpenShop(.techPartsShop) }
+                        }
+                        waveTile(index: 1, title: "Công nghệ\nnâng cấp", scale: s) {
+                            closeWithAnimation(delay: 0.14) { onOpenTechWorkshop(.nangCap) }
+                        }
+                        waveTile(index: 2, title: "Vượt bậc\ncông nghệ", scale: s) {
+                            closeWithAnimation(delay: 0.14) { onOpenTechWorkshop(.vuotBac) }
+                        }
+                        waveTile(index: 3, title: "Chuyển hóa\ncông nghệ", scale: s) {
+                            closeWithAnimation(delay: 0.14) { onOpenTechWorkshop(.chuyenHoa) }
+                        }
+                        waveTile(index: 4, title: "Tăng cường\ntrang bị", scale: s) {
+                            closeWithAnimation(delay: 0.14) { onOpenTechWorkshop(.tangCuong) }
+                        }
+                        waveTile(index: 5, title: "Cấy Gen\ncông nghệ", scale: s) {
+                            closeWithAnimation(delay: 0.14) { onOpenTechWorkshop(.cayGen) }
                         }
                     }
                 } else {
@@ -1316,6 +1342,7 @@ struct QuartermasterDualShopView: View {
         switch mode {
         case .quanTrang: initKey = "giap"
         case .tienSiShop: initKey = "tiensi"
+        case .techPartsShop: initKey = "linhkien"
         case .phaHuy: initKey = "phahuy"
         default: initKey = "vatpham"
         }
@@ -1341,6 +1368,10 @@ struct QuartermasterDualShopView: View {
             return [
                 ("tiensi", "Tiến sĩ")
             ]
+        case .techPartsShop:
+            return [
+                ("linhkien", "Linh kiện")
+            ]
         case .nangCap:
             return []
         case .phaHuy:
@@ -1358,6 +1389,10 @@ struct QuartermasterDualShopView: View {
             return all.filter {
                 $0.isHammer || $0.isLuckStone || $0.isInsurance || $0.isStarStone || $0.isGalaxyStone || $0.isInfinityStone
             }
+        }
+        if mode == .techPartsShop {
+            // Cửa hàng linh kiện NPC Cơ khí lưu động
+            return all.filter { $0.isTechWorkshopItem }
         }
         if selectedTabKey == "giap" {
             // Tab Giáp chuẩn gốc: Quần (itype 1) + Áo (itype 2)

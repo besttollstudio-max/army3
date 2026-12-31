@@ -314,7 +314,10 @@ struct ShopItemDef: Codable, Identifiable, Equatable {
     var isFullBodySkin: Bool { fullBodySkinKey != nil || skinPartsOverride != nil }
     var isInfinityGauntlet: Bool { id == 646 || itype == 17 }
     var shopBundleQuantity: Int { CombatItemRegistry.spec(for: id)?.bundleBuyCount ?? 1 }
-    var isLobbyConsumable: Bool { id == 477 || id == 256 || id == 257 }
+    var isTechGear: Bool { (506...525).contains(id) }
+    var isTechEdgeGear: Bool { (672...691).contains(id) }
+    var isTechWorkshopItem: Bool { category == "linhkien" }
+    var isLobbyConsumable: Bool { id == 477 || id == 256 || id == 257 || id == 503 || id == 581 || id == 582 }
     var isPackableBattleItem: Bool {
         guard let spec = CombatItemRegistry.spec(for: id) else { return false }
         return spec.deliveryKind != .lobbyConsumable && spec.maxPerMatch > 0
@@ -537,8 +540,56 @@ struct BananaProjectileAssets {
 struct ItemSocketMeta: Codable, Equatable {
     var holes: Int
     var gemIds: [Int]
+    var techLevel: Int
+    var enhanceRank: String
+    var techGenCount: Int
 
-    static let empty = ItemSocketMeta(holes: 0, gemIds: [])
+    init(holes: Int = 0, gemIds: [Int] = [], techLevel: Int = 0, enhanceRank: String = "", techGenCount: Int = 0) {
+        self.holes = holes
+        self.gemIds = gemIds
+        self.techLevel = techLevel
+        self.enhanceRank = enhanceRank
+        self.techGenCount = techGenCount
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case holes, gemIds, techLevel, enhanceRank, techGenCount
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.holes = (try? c.decode(Int.self, forKey: .holes)) ?? 0
+        self.gemIds = (try? c.decode([Int].self, forKey: .gemIds)) ?? []
+        self.techLevel = (try? c.decode(Int.self, forKey: .techLevel)) ?? 0
+        self.enhanceRank = (try? c.decode(String.self, forKey: .enhanceRank)) ?? ""
+        self.techGenCount = (try? c.decode(Int.self, forKey: .techGenCount)) ?? 0
+    }
+
+    static let empty = ItemSocketMeta(holes: 0, gemIds: [], techLevel: 0, enhanceRank: "", techGenCount: 0)
+
+    var enhanceBonusPct: Int {
+        switch enhanceRank {
+        case "S": return 15
+        case "A": return 12
+        case "B": return 10
+        case "C": return 8
+        case "D": return 6
+        case "E": return 5
+        case "F": return 4
+        case "G": return 3
+        case "H": return 2
+        case "I": return 1
+        default: return 0
+        }
+    }
+
+    var shortTechBadgeText: String {
+        var parts: [String] = []
+        if techLevel > 0 { parts.append("+\(techLevel)") }
+        if !enhanceRank.isEmpty { parts.append(enhanceRank) }
+        if techGenCount > 0 { parts.append("G\(techGenCount)") }
+        return parts.joined(separator: "·")
+    }
 
     var emptyHoleCount: Int {
         max(0, holes - gemIds.count)
@@ -610,17 +661,32 @@ struct BagItemEntry: Codable, Identifiable, Equatable {
     var quantity: Int
     var holes: Int
     var socketedGemIds: [Int]
+    var techLevel: Int
+    var enhanceRank: String
+    var techGenCount: Int
 
-    init(id: UUID = UUID(), itemId: Int, quantity: Int = 1, holes: Int = 0, socketedGemIds: [Int] = []) {
+    init(
+        id: UUID = UUID(),
+        itemId: Int,
+        quantity: Int = 1,
+        holes: Int = 0,
+        socketedGemIds: [Int] = [],
+        techLevel: Int = 0,
+        enhanceRank: String = "",
+        techGenCount: Int = 0
+    ) {
         self.id = id
         self.itemId = itemId
         self.quantity = quantity
         self.holes = holes
         self.socketedGemIds = socketedGemIds
+        self.techLevel = techLevel
+        self.enhanceRank = enhanceRank
+        self.techGenCount = techGenCount
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, itemId, quantity, holes, socketedGemIds
+        case id, itemId, quantity, holes, socketedGemIds, techLevel, enhanceRank, techGenCount
     }
 
     init(from decoder: Decoder) throws {
@@ -630,10 +696,13 @@ struct BagItemEntry: Codable, Identifiable, Equatable {
         self.quantity = try c.decode(Int.self, forKey: .quantity)
         self.holes = (try? c.decode(Int.self, forKey: .holes)) ?? 0
         self.socketedGemIds = (try? c.decode([Int].self, forKey: .socketedGemIds)) ?? []
+        self.techLevel = (try? c.decode(Int.self, forKey: .techLevel)) ?? 0
+        self.enhanceRank = (try? c.decode(String.self, forKey: .enhanceRank)) ?? ""
+        self.techGenCount = (try? c.decode(Int.self, forKey: .techGenCount)) ?? 0
     }
 
     var socketMeta: ItemSocketMeta {
-        ItemSocketMeta(holes: holes, gemIds: socketedGemIds)
+        ItemSocketMeta(holes: holes, gemIds: socketedGemIds, techLevel: techLevel, enhanceRank: enhanceRank, techGenCount: techGenCount)
     }
 }
 
@@ -669,6 +738,9 @@ struct TrashItemEntry: Codable, Identifiable, Equatable {
     var quantity: Int
     var holes: Int
     var socketedGemIds: [Int]
+    var techLevel: Int
+    var enhanceRank: String
+    var techGenCount: Int
     let deletedAt: TimeInterval
 
     init(
@@ -677,6 +749,9 @@ struct TrashItemEntry: Codable, Identifiable, Equatable {
         quantity: Int = 1,
         holes: Int = 0,
         socketedGemIds: [Int] = [],
+        techLevel: Int = 0,
+        enhanceRank: String = "",
+        techGenCount: Int = 0,
         deletedAt: TimeInterval = Date().timeIntervalSince1970
     ) {
         self.id = id
@@ -684,11 +759,31 @@ struct TrashItemEntry: Codable, Identifiable, Equatable {
         self.quantity = quantity
         self.holes = holes
         self.socketedGemIds = socketedGemIds
+        self.techLevel = techLevel
+        self.enhanceRank = enhanceRank
+        self.techGenCount = techGenCount
         self.deletedAt = deletedAt
     }
 
+    enum CodingKeys: String, CodingKey {
+        case id, itemId, quantity, holes, socketedGemIds, techLevel, enhanceRank, techGenCount, deletedAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try c.decode(UUID.self, forKey: .id)
+        self.itemId = try c.decode(Int.self, forKey: .itemId)
+        self.quantity = (try? c.decode(Int.self, forKey: .quantity)) ?? 1
+        self.holes = (try? c.decode(Int.self, forKey: .holes)) ?? 0
+        self.socketedGemIds = (try? c.decode([Int].self, forKey: .socketedGemIds)) ?? []
+        self.techLevel = (try? c.decode(Int.self, forKey: .techLevel)) ?? 0
+        self.enhanceRank = (try? c.decode(String.self, forKey: .enhanceRank)) ?? ""
+        self.techGenCount = (try? c.decode(Int.self, forKey: .techGenCount)) ?? 0
+        self.deletedAt = (try? c.decode(TimeInterval.self, forKey: .deletedAt)) ?? Date().timeIntervalSince1970
+    }
+
     var socketMeta: ItemSocketMeta {
-        ItemSocketMeta(holes: holes, gemIds: socketedGemIds)
+        ItemSocketMeta(holes: holes, gemIds: socketedGemIds, techLevel: techLevel, enhanceRank: enhanceRank, techGenCount: techGenCount)
     }
 }
 
@@ -805,7 +900,8 @@ final class PlayerInventoryStore: ObservableObject {
     // - Tóc ẩn 4 đầu siêu anh hùng (357 Captain America, 358 Loki, 362 Hawkeye, 363 Winter Soldier)
     // - Ẩn Găng vô cực (646, chỉ ghép ở Tiến sĩ) & Ngọc VI..XI (chỉ nhập ngọc)
     static let hiddenShopItemIds: Set<Int> = Set(
-        [291, 292, 293, 294, 295, 646]
+        [262, 291, 292, 293, 294, 295, 357, 358, 362, 363, 400, 401, 493, 646]
+        + Array(506...525)
         + [114, 124, 134, 144, 154, 164, 174, 184, 194, 204]
         + [115, 125, 135, 145, 155, 165, 175, 185, 195, 205]
         + Array(324...348)
@@ -1094,6 +1190,7 @@ final class PlayerInventoryStore: ObservableObject {
             xu -= totalCost
         }
 
+
         if item.stackable {
             if let idx = bagEntries.firstIndex(where: { $0.itemId == item.id }) {
                 bagEntries[idx].quantity += receivedQty
@@ -1367,7 +1464,7 @@ final class PlayerInventoryStore: ObservableObject {
         bagEntries.remove(at: bagIdx)
         if let oldId = oldEquippedId {
             bagEntries.insert(
-                BagItemEntry(itemId: oldId, quantity: 1, holes: oldEquippedMeta.holes, socketedGemIds: oldEquippedMeta.gemIds),
+                BagItemEntry(itemId: oldId, quantity: 1, holes: oldEquippedMeta.holes, socketedGemIds: oldEquippedMeta.gemIds, techLevel: oldEquippedMeta.techLevel, enhanceRank: oldEquippedMeta.enhanceRank, techGenCount: oldEquippedMeta.techGenCount),
                 at: min(bagIdx, bagEntries.count)
             )
         }
@@ -1390,7 +1487,7 @@ final class PlayerInventoryStore: ObservableObject {
         }
         let meta = equippedMetaByType.removeValue(forKey: 0) ?? .empty
         equippedByType.removeValue(forKey: 0)
-        bagEntries.insert(BagItemEntry(itemId: hairId, quantity: 1, holes: meta.holes, socketedGemIds: meta.gemIds), at: 0)
+        bagEntries.insert(BagItemEntry(itemId: hairId, quantity: 1, holes: meta.holes, socketedGemIds: meta.gemIds, techLevel: meta.techLevel, enhanceRank: meta.enhanceRank, techGenCount: meta.techGenCount), at: 0)
         applyOverridesToLoadout()
         saveState()
         return "Đã tháo \(item.name)!"
@@ -1404,7 +1501,7 @@ final class PlayerInventoryStore: ObservableObject {
         }
         let meta = equippedMetaByType.removeValue(forKey: 4) ?? .empty
         equippedByType.removeValue(forKey: 4)
-        bagEntries.insert(BagItemEntry(itemId: bagId, quantity: 1, holes: meta.holes, socketedGemIds: meta.gemIds), at: 0)
+        bagEntries.insert(BagItemEntry(itemId: bagId, quantity: 1, holes: meta.holes, socketedGemIds: meta.gemIds, techLevel: meta.techLevel, enhanceRank: meta.enhanceRank, techGenCount: meta.techGenCount), at: 0)
         trimExcessCombatBaloSlots()
         applyOverridesToLoadout()
         saveState()
@@ -1419,7 +1516,7 @@ final class PlayerInventoryStore: ObservableObject {
         }
         let meta = equippedMetaByType.removeValue(forKey: 6) ?? .empty
         equippedByType.removeValue(forKey: 6)
-        bagEntries.insert(BagItemEntry(itemId: accId, quantity: 1, holes: meta.holes, socketedGemIds: meta.gemIds), at: 0)
+        bagEntries.insert(BagItemEntry(itemId: accId, quantity: 1, holes: meta.holes, socketedGemIds: meta.gemIds, techLevel: meta.techLevel, enhanceRank: meta.enhanceRank, techGenCount: meta.techGenCount), at: 0)
         saveState()
         return "Đã tháo \(item.name)!"
     }
@@ -1508,6 +1605,44 @@ final class PlayerInventoryStore: ObservableObject {
             saveState()
             let rem = remainingExpBoostText(at: now) ?? "24h00p"
             return "Đã kích hoạt x2 kinh nghiệm (còn \(rem))!"
+        }
+
+        if item.id == 503 {
+            for slot in 1...4 {
+                if equippedByType[slot] != nil {
+                    let m = equippedMetaByType[slot] ?? .empty
+                    if m.techGenCount < 2 {
+                        return implantTechGene(target: .equipped(slot: slot)).message
+                    }
+                }
+            }
+            return "Tất cả Quần, Áo, Nón, Balo đang mặc đều đã đủ 2/2 Gen công nghệ (hoặc vào Cổng Khu công nghệ -> Cấy Gen để chọn món trong túi)."
+        }
+
+        if item.id == 581 || item.id == 582 {
+            let sets: [(String, [Int])] = [
+                ("DELTA Công Nghệ", [506, 507, 508, 509]),
+                ("SWAT Công Nghệ",  [510, 511, 513]),
+                ("SAS Công Nghệ",   [514, 515, 517])
+            ]
+            let chosen = sets.randomElement()!
+            guard bagEntries.count + chosen.1.count <= bagCapacity else {
+                return "Hành trang cần ít nhất \(chosen.1.count) ô trống để mở \(item.name)."
+            }
+            let rank = (item.id == 581) ? "S" : "A"
+            if bagEntries[idx].quantity > 1 {
+                bagEntries[idx].quantity -= 1
+            } else {
+                bagEntries.remove(at: idx)
+            }
+            for eqId in chosen.1 {
+                bagEntries.insert(
+                    BagItemEntry(itemId: eqId, quantity: 1, holes: 4, socketedGemIds: [], techLevel: 0, enhanceRank: rank, techGenCount: 0),
+                    at: 0
+                )
+            }
+            saveState()
+            return "Mở thành công! Nhận bộ \(chosen.0) (\(chosen.1.count) món · 4 lỗ · Tăng cường \(rank))!"
         }
 
         return "\(item.name) dùng trong trận đấu hoặc nâng cấp."
@@ -1633,6 +1768,9 @@ final class PlayerInventoryStore: ObservableObject {
                     quantity: take,
                     holes: cur.holes,
                     socketedGemIds: cur.socketedGemIds,
+                    techLevel: cur.techLevel,
+                    enhanceRank: cur.enhanceRank,
+                    techGenCount: cur.techGenCount,
                     deletedAt: now
                 ),
                 at: 0
@@ -1682,7 +1820,7 @@ final class PlayerInventoryStore: ObservableObject {
         }
         ngoc -= cost
         bagEntries.insert(
-            BagItemEntry(itemId: entry.itemId, quantity: entry.quantity, holes: entry.holes, socketedGemIds: entry.socketedGemIds),
+            BagItemEntry(itemId: entry.itemId, quantity: entry.quantity, holes: entry.holes, socketedGemIds: entry.socketedGemIds, techLevel: entry.techLevel, enhanceRank: entry.enhanceRank, techGenCount: entry.techGenCount),
             at: 0
         )
         trashEntries.remove(at: tIdx)
@@ -1709,13 +1847,18 @@ final class PlayerInventoryStore: ObservableObject {
 
         for slot in 0...6 {
             guard let itemId = equippedByType[slot], let def = catalogById[itemId] else { continue }
+            let meta = equippedMetaByType[slot] ?? .empty
             let fb = def.flatStatBonuses()
-            flatBonus[0] += fb.hp
-            flatBonus[1] += fb.def
-            flatBonus[2] += fb.atk
-            flatBonus[3] += fb.luck
-            flatBonus[4] += fb.team
-            flatBonus[5] += fb.speed
+            let techMult = 1.0 + Double(meta.techLevel * 5 + meta.enhanceBonusPct) / 100.0
+            flatBonus[0] += Int((Double(fb.hp) * techMult).rounded())
+            flatBonus[1] += Int((Double(fb.def) * techMult).rounded())
+            flatBonus[2] += Int((Double(fb.atk) * techMult).rounded())
+            flatBonus[3] += Int((Double(fb.luck) * techMult).rounded())
+            flatBonus[4] += Int((Double(fb.team) * techMult).rounded())
+            flatBonus[5] += Int((Double(fb.speed) * techMult).rounded())
+            if meta.techGenCount > 0 {
+                for k in 0..<6 { pctBonus[k] += meta.techGenCount }
+            }
             if let hb = def.hairStatBonus() {
                 if hb.isAllStats {
                     for k in 0..<6 { pctBonus[k] += hb.pct }
@@ -1727,8 +1870,6 @@ final class PlayerInventoryStore: ObservableObject {
                 weaponReload = fb.reload
                 weaponBullets = max(1, fb.bullets)
             }
-
-            let meta = equippedMetaByType[slot] ?? .empty
             if def.isInfinityGauntlet {
                 gauntletEquipped = true
                 gauntletStoneCount = meta.distinctInfinityStoneCount
@@ -1866,6 +2007,9 @@ final class PlayerInventoryStore: ObservableObject {
             if let idx = bagEntries.firstIndex(where: { $0.id == entryId }) {
                 bagEntries[idx].holes = meta.holes
                 bagEntries[idx].socketedGemIds = meta.gemIds
+                bagEntries[idx].techLevel = meta.techLevel
+                bagEntries[idx].enhanceRank = meta.enhanceRank
+                bagEntries[idx].techGenCount = meta.techGenCount
             }
         }
     }
@@ -2260,6 +2404,216 @@ final class PlayerInventoryStore: ObservableObject {
         setSocketMeta(meta, for: target)
         saveState()
         return (true, "Đã hủy toàn bộ lỗ trống của \(equipDef.name)!")
+    }
+
+    // MARK: - NPC Cơ Khí Lưu Động (Nâng cấp CN · Vượt bậc CN · Chuyển hóa · Tăng cường · Cấy Gen)
+
+    func techUpgradeRequirements(currentLevel lv: Int) -> (energyNeed: Int, chipNeed: Int, xuCost: Int, baseRate: Int) {
+        let next = lv + 1
+        let energy = max(1, next * 2)
+        let chip = max(1, (next + 1) / 2)
+        let xuCost = next * 15_000
+        let rates = [95, 90, 85, 78, 70, 62, 54, 46, 38, 32, 26, 22, 18, 14, 10]
+        let baseRate = (lv >= 0 && lv < rates.count) ? rates[lv] : 10
+        return (energy, chip, xuCost, baseRate)
+    }
+
+    func techUpgrade(target: EquipmentRef, useTechStone: Bool, useProtectCircuit: Bool) -> (ok: Bool, message: String) {
+        guard let equipDef = itemDef(for: target), (1...5).contains(equipDef.itype), !equipDef.isFullBodySkin else {
+            return (false, "Chọn trang bị (Quần, Áo, Nón, Balo, Súng) để nâng cấp công nghệ.")
+        }
+        var meta = socketMeta(for: target)
+        guard meta.techLevel < 15 else {
+            return (false, "\(equipDef.name) đã đạt cấp tối đa +15.")
+        }
+        let req = techUpgradeRequirements(currentLevel: meta.techLevel)
+        guard xu >= req.xuCost else {
+            return (false, "Thiếu xu (cần \(Self.formatCurrency(req.xuCost)) xu).")
+        }
+        guard quantityOfItemInBag(489) >= req.energyNeed else {
+            return (false, "Thiếu Năng lượng nâng cấp (cần \(req.energyNeed), mua ở Cửa hàng linh kiện).")
+        }
+        guard quantityOfItemInBag(487) >= req.chipNeed else {
+            return (false, "Thiếu Chip dẫn truyền (cần \(req.chipNeed), mua ở Cửa hàng linh kiện).")
+        }
+        let hasStone = useTechStone && quantityOfItemInBag(486) >= 1
+        let hasCircuit = useProtectCircuit && quantityOfItemInBag(488) >= 1
+
+        xu -= req.xuCost
+        _ = consumeItemById(489, amount: req.energyNeed)
+        _ = consumeItemById(487, amount: req.chipNeed)
+        if hasStone { _ = consumeItemById(486, amount: 1) }
+        if hasCircuit { _ = consumeItemById(488, amount: 1) }
+
+        let finalRate = min(100, req.baseRate + (hasStone ? 20 : 0))
+        let roll = Int.random(in: 1...100)
+        if roll <= finalRate {
+            meta.techLevel += 1
+            setSocketMeta(meta, for: target)
+            saveState()
+            return (true, "Nâng cấp thành công! \(equipDef.name) lên +\(meta.techLevel) (tỉ lệ \(finalRate)%).")
+        } else {
+            if hasCircuit || meta.techLevel == 0 {
+                saveState()
+                return (false, "Nâng cấp thất bại (tỉ lệ \(finalRate)%) — Mạch bảo vệ đã giữ nguyên +\(meta.techLevel)!")
+            } else {
+                meta.techLevel = max(0, meta.techLevel - 1)
+                setSocketMeta(meta, for: target)
+                saveState()
+                return (false, "Nâng cấp thất bại (tỉ lệ \(finalRate)%) — \(equipDef.name) tụt về +\(meta.techLevel).")
+            }
+        }
+    }
+
+    func techEvolutionOutput(donorItem: ShopItemDef) -> ShopItemDef? {
+        guard (1...4).contains(donorItem.itype), donorItem.tier == 5, !donorItem.isTechGear else { return nil }
+        let outId: Int?
+        switch donorItem.id {
+        case 29: outId = 506
+        case 54: outId = 507
+        case 79: outId = 508
+        case 104: outId = 509
+        case 14: outId = 510
+        case 39: outId = 511
+        case 89: outId = 513
+        case 19: outId = 514
+        case 44: outId = 515
+        case 94: outId = 517
+        default: outId = nil
+        }
+        return outId.flatMap { catalogById[$0] }
+    }
+
+    func techEvolveToTechGear(baseTarget: EquipmentRef, donor1EntryId: UUID, donor2EntryId: UUID) -> (ok: Bool, message: String) {
+        guard donor1EntryId != donor2EntryId else {
+            return (false, "Phôi 1 và Phôi 2 phải là 2 món riêng biệt trong hành trang.")
+        }
+        guard let baseDef = itemDef(for: baseTarget),
+              (1...4).contains(baseDef.itype), baseDef.tier == 5, !baseDef.isTechGear else {
+            return (false, "Đồ gốc phải là trang bị thường cấp V (Quần, Áo, Nón hoặc Balo).")
+        }
+        if case .bag(let bId) = baseTarget, (bId == donor1EntryId || bId == donor2EntryId) {
+            return (false, "Đồ gốc không được trùng với đồ phôi.")
+        }
+        guard let d1 = bagEntries.first(where: { $0.id == donor1EntryId }),
+              let d2 = bagEntries.first(where: { $0.id == donor2EntryId }),
+              let d1Def = catalogById[d1.itemId],
+              let d2Def = catalogById[d2.itemId] else {
+            return (false, "Không tìm thấy đủ 2 món phôi trong hành trang.")
+        }
+        guard d1Def.id == d2Def.id && d1Def.itype == baseDef.itype else {
+            return (false, "2 món phôi phải cùng 1 loại trang bị cấp V và khớp loại với Đồ gốc.")
+        }
+        guard d1.techLevel == 0 && d1.socketedGemIds.isEmpty && d2.techLevel == 0 && d2.socketedGemIds.isEmpty else {
+            return (false, "2 món phôi phải ở cấp +0 và chưa khảm ngọc.")
+        }
+        guard let outDef = techEvolutionOutput(donorItem: d1Def) else {
+            return (false, "Bộ \(d1Def.name) chưa mở Vượt bậc công nghệ (hiện mở: DELTA 4 món, SWAT & SAS Quần/Áo/Balo).")
+        }
+        guard quantityOfItemInBag(486) >= 1 else {
+            return (false, "Thiếu 1 Đá công nghệ (mua ở Cửa hàng linh kiện).")
+        }
+
+        let keepMeta = socketMeta(for: baseTarget)
+        _ = consumeItemById(486, amount: 1)
+        bagEntries.removeAll(where: { $0.id == donor1EntryId || $0.id == donor2EntryId })
+
+        switch baseTarget {
+        case .equipped(let slot):
+            equippedByType[slot] = outDef.id
+            equippedMetaByType[slot] = keepMeta
+        case .bag(let entryId):
+            if let idx = bagEntries.firstIndex(where: { $0.id == entryId }) {
+                bagEntries[idx] = BagItemEntry(
+                    id: entryId,
+                    itemId: outDef.id,
+                    quantity: 1,
+                    holes: keepMeta.holes,
+                    socketedGemIds: keepMeta.gemIds,
+                    techLevel: keepMeta.techLevel,
+                    enhanceRank: keepMeta.enhanceRank,
+                    techGenCount: keepMeta.techGenCount
+                )
+            }
+        }
+        applyOverridesToLoadout()
+        saveState()
+        return (true, "Vượt bậc thành công! Nhận \(outDef.name) (giữ nguyên +\(keepMeta.techLevel), lỗ, ngọc, Gen)!")
+    }
+
+    func techTransferLevel(from source: EquipmentRef, to target: EquipmentRef) -> (ok: Bool, message: String) {
+        guard source != target else { return (false, "Đồ nguồn và đồ nhận phải khác nhau.") }
+        guard let srcDef = itemDef(for: source), let dstDef = itemDef(for: target) else {
+            return (false, "Trang bị không hợp lệ.")
+        }
+        guard srcDef.itype == dstDef.itype && (1...5).contains(srcDef.itype) else {
+            return (false, "Chỉ chuyển hóa được giữa 2 trang bị cùng loại.")
+        }
+        guard dstDef.tier >= srcDef.tier else {
+            return (false, "Trang bị nhận phải có cấp đồ bằng hoặc cao hơn trang bị nguồn.")
+        }
+        var srcMeta = socketMeta(for: source)
+        var dstMeta = socketMeta(for: target)
+        guard srcMeta.techLevel > 0 else {
+            return (false, "\(srcDef.name) chưa có cấp công nghệ (+).")
+        }
+        let chipId = (srcDef.isTechGear || dstDef.isTechGear) ? 526 : 494
+        guard quantityOfItemInBag(chipId) >= 1 else {
+            let chipName = (chipId == 526) ? "Chip chuyển đổi cao cấp" : "Chip chuyển đổi"
+            return (false, "Thiếu 1 \(chipName) (mua ở Cửa hàng linh kiện).")
+        }
+        _ = consumeItemById(chipId, amount: 1)
+        let movedLv = srcMeta.techLevel
+        srcMeta.techLevel = 0
+        dstMeta.techLevel = movedLv
+        setSocketMeta(srcMeta, for: source)
+        setSocketMeta(dstMeta, for: target)
+        saveState()
+        return (true, "Chuyển hóa thành công! \(dstDef.name) lên +\(movedLv), \(srcDef.name) về +0.")
+    }
+
+    func techEnhance(target: EquipmentRef, useSuperStone: Bool) -> (ok: Bool, message: String) {
+        guard let equipDef = itemDef(for: target), (1...4).contains(equipDef.itype) else {
+            return (false, "Chỉ Tăng cường được cho Quần, Áo, Nón hoặc Balo.")
+        }
+        guard quantityOfItemInBag(578) >= 1 else {
+            return (false, "Thiếu 1 Mẫu tăng cường (mua ở Cửa hàng linh kiện).")
+        }
+        let hasSuper = useSuperStone && quantityOfItemInBag(579) >= 1
+        _ = consumeItemById(578, amount: 1)
+        if hasSuper { _ = consumeItemById(579, amount: 1) }
+
+        let rate = 55 + (hasSuper ? 25 : 0)
+        if Int.random(in: 1...100) <= rate {
+            let pool = ["S", "A", "A", "B", "B", "C", "C", "D", "D", "E", "E", "F", "G", "H", "I"]
+            let rolled = pool.randomElement() ?? "B"
+            var meta = socketMeta(for: target)
+            meta.enhanceRank = rolled
+            setSocketMeta(meta, for: target)
+            saveState()
+            return (true, "Tăng cường thành công! \(equipDef.name) đạt bậc \(rolled) (+\(meta.enhanceBonusPct)% chỉ số gốc)!")
+        } else {
+            saveState()
+            return (false, "Tăng cường thất bại (tỉ lệ \(rate)%) — mất nguyên liệu, trang bị giữ nguyên.")
+        }
+    }
+
+    func implantTechGene(target: EquipmentRef) -> (ok: Bool, message: String) {
+        guard let equipDef = itemDef(for: target), (1...4).contains(equipDef.itype) else {
+            return (false, "Chỉ cấy Gen công nghệ được cho Quần, Áo, Nón hoặc Balo.")
+        }
+        var meta = socketMeta(for: target)
+        guard meta.techGenCount < 2 else {
+            return (false, "\(equipDef.name) đã cấy tối đa 2/2 Gen công nghệ.")
+        }
+        guard quantityOfItemInBag(503) >= 1 else {
+            return (false, "Thiếu 1 Gen công nghệ (mua ở Cửa hàng linh kiện).")
+        }
+        _ = consumeItemById(503, amount: 1)
+        meta.techGenCount += 1
+        setSocketMeta(meta, for: target)
+        saveState()
+        return (true, "Cấy ghép thành công! \(equipDef.name) hiện có \(meta.techGenCount)/2 Gen (+\(meta.techGenCount)% tất cả chỉ số).")
     }
 
     private func applyOverridesToLoadout() {
@@ -2750,7 +3104,9 @@ final class Army3AssetStore {
 
     private static let celestialAnimatedBaseIds: Set<Int> = [
         9700, 9716, 9732, 9748, 9764,             // 5 Ngọc XI (8 frame/viên)
-        9812, 9828, 9844, 9860, 9876, 9892        // 6 Đá vô cực (8 frame/viên)
+        9812, 9828, 9844, 9860, 9876, 9892,       // 6 Đá vô cực (8 frame/viên)
+        7194, 7230, 7238, 7246, 7268, 7534,       // Linh kiện Cơ khí lưu động (8 frame)
+        8320, 8336, 9151, 9159, 17599             // Rương CN · Mẫu/Đá TC · Gen CN (8 frame)
     ]
 
     /// Hỗ trợ ảnh động 8 frame cho Đá thiên hà (8000..<8320), Ngọc XI và Đá vô cực
@@ -2989,18 +3345,7 @@ final class Army3AssetStore {
 
     /// Z-Order & quy tắc Tóc/Nón chuẩn 100% Mobi Army 3 ($ias::$RLY):
     /// S3 (Súng) -> S5 (Balo) -> [Nếu còn Tóc: vẽ Tóc, ẨN Nón | Nếu đã Tháo Tóc: vẽ Đầu trọc part 59 + Nón] -> S1 (Quần) -> S2 (Áo/Tay)
-    private static let animatedHairFrames: [Int: [Int]] = [
-        333: [3602, 3622, 3642, 3662, 3682, 3702, 3722],
-        337: [3618, 3638, 3658, 3678, 3698, 3718, 3738],
-        339: [3746, 3766, 3786, 3806, 3826, 3846, 3866],
-        340: [3750, 3770, 3790, 3810, 3830, 3850, 3870],
-        342: [3758, 3778, 3798, 3818, 3838, 3858, 3878],
-        343: [3882, 3902, 3922, 3942, 3962, 3982, 4002],
-        344: [3886, 3906, 3926, 3946, 3966, 3986, 4006],
-        345: [3890, 3910, 3930, 3950, 3970, 3990, 4010],
-        346: [3894, 3914, 3934, 3954, 3974, 3994, 4014],
-        347: [3898, 3918, 3938, 3958, 3978, 3998, 4018]
-    ]
+    private static let animatedHairFrames: [Int: [Int]] = [:]
 
     func resolveLayers(cf: Int, loadout: ArmyClassicLoadout, elapsedTime: Double = 0.0) -> [ArmySpriteLayer] {
         guard let data = data, !data.charInfo.isEmpty else { return [] }

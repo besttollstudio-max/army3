@@ -12,6 +12,7 @@ struct CityLobbyView: View {
     @State private var activeDialogNPC: ClassicLobbyNPCPlacement? = nil
     @State private var activeShopMode: QuartermasterShopMode? = nil
     @State private var activeDoctorTab: DoctorWorkshopTab? = nil
+    @State private var activeTechTab: TechMechanicTab? = nil
     @State private var showLeftMenu: Bool = false
     @State private var showCharacterProfile: Bool = false
 
@@ -24,7 +25,7 @@ struct CityLobbyView: View {
     }
 
     private var isFullPanelOpen: Bool {
-        activeShopMode != nil || activeDoctorTab != nil || showCharacterProfile || showLeftMenu
+        activeShopMode != nil || activeDoctorTab != nil || activeTechTab != nil || showCharacterProfile || showLeftMenu
     }
 
     private var isOverlayOpen: Bool {
@@ -127,6 +128,11 @@ struct CityLobbyView: View {
                             activeDialogNPC = nil
                             activeDoctorTab = tab
                         },
+                        onOpenTechWorkshop: { tab in
+                            engine.inputMoveDir = 0
+                            activeDialogNPC = nil
+                            activeTechTab = tab
+                        },
                         onExpandBag: {
                             inventory.expandBagDirectWithGem()
                         },
@@ -166,6 +172,18 @@ struct CityLobbyView: View {
                         inventory: inventory,
                         onClose: {
                             activeDoctorTab = nil
+                        }
+                    )
+                    .transition(.opacity)
+                }
+
+                // 8b. Giao diện NPC Cơ khí lưu động (Cổng Khu công nghệ)
+                if let techTab = activeTechTab {
+                    TechMechanicWorkshopView(
+                        initialTab: techTab,
+                        inventory: inventory,
+                        onClose: {
+                            activeTechTab = nil
                         }
                     )
                     .transition(.opacity)
