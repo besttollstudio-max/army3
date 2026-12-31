@@ -115,164 +115,11 @@ struct CityLobbyView: View {
                     }
                 }
 
-                // 6. Hộp thoại & 6 ô menu vàng gốc cho NPC (Quân nhu & Tiến sĩ)
-                if let npc = activeDialogNPC, !isFullPanelOpen {
-                    NPCDialogOverlay(
-                        npc: npc,
-                        scale: uiScale,
-                        onOpenShop: { mode in
-                            engine.inputMoveDir = 0
-                            activeDialogNPC = nil
-                            activeShopMode = mode
-                        },
-                        onOpenDoctor: { tab in
-                            engine.inputMoveDir = 0
-                            activeDialogNPC = nil
-                            activeDoctorTab = tab
-                        },
-                        onOpenTechWorkshop: { tab in
-                            engine.inputMoveDir = 0
-                            activeDialogNPC = nil
-                            activeTechTab = tab
-                        },
-                        onOpenSpyFeature: { modal in
-                            engine.inputMoveDir = 0
-                            activeDialogNPC = nil
-                            activeSpyFeature = modal
-                        },
-                        onOpenCaptainFeature: { modal in
-                            engine.inputMoveDir = 0
-                            activeDialogNPC = nil
-                            activeCaptainFeature = modal
-                        },
-                        onExpandBag: {
-                            inventory.expandBagDirectWithGem()
-                        },
-                        onDismiss: {
-                            activeDialogNPC = nil
-                        }
-                    )
-                    .transition(.opacity)
-                }
-
-                // 7. Giao diện NPC Quân nhu: Nâng cấp Tiềm năng hoặc Cửa hàng + Hành trang
-                if let shopMode = activeShopMode {
-                    if shopMode == .nangCap {
-                        PotentialUpgradePanelView(
-                            inventory: inventory,
-                            onClose: {
-                                activeShopMode = nil
-                            }
-                        )
-                        .transition(.opacity)
-                    } else {
-                        QuartermasterDualShopView(
-                            mode: shopMode,
-                            inventory: inventory,
-                            onClose: {
-                                activeShopMode = nil
-                            }
-                        )
-                        .transition(.opacity)
-                    }
-                }
-
-                // 8. Giao diện NPC Tiến sĩ (Đục lỗ · Đính ngọc · Nhập ngọc · Tháo ngọc)
-                if let docTab = activeDoctorTab {
-                    DoctorWorkshopView(
-                        initialTab: docTab,
-                        inventory: inventory,
-                        onClose: {
-                            activeDoctorTab = nil
-                        }
-                    )
-                    .transition(.opacity)
-                }
-
-                // 8b. Giao diện NPC Cơ khí lưu động (Cổng Khu công nghệ)
-                if let techTab = activeTechTab {
-                    TechMechanicWorkshopView(
-                        initialTab: techTab,
-                        inventory: inventory,
-                        onClose: {
-                            activeTechTab = nil
-                        }
-                    )
-                    .transition(.opacity)
-                }
-
-                // 8c. Giao diện NPC Gián điệp (Hòm bí ẩn $Dfr · Hòm đảm bảo $BQU)
-                if let spyModal = activeSpyFeature {
-                    switch spyModal {
-                    case .mysteryBox:
-                        SpyMysteryBoxView(inventory: inventory) {
-                            activeSpyFeature = nil
-                        }
-                        .transition(.opacity)
-                    case .guaranteedBox:
-                        SpyGuaranteedBoxView(inventory: inventory) {
-                            activeSpyFeature = nil
-                        }
-                        .transition(.opacity)
-                    }
-                }
-
-                // 8d. Giao diện NPC Đại úy (Nhiệm vụ hằng ngày $yqN · Vòng quay $lJP · Thẻ Pass $aGS)
-                if let capModal = activeCaptainFeature {
-                    switch capModal {
-                    case .dailyQuests:
-                        CaptainDailyQuestView(inventory: inventory) {
-                            activeCaptainFeature = nil
-                        }
-                        .transition(.opacity)
-                    case .luckyWheel:
-                        CaptainLuckyWheelView(inventory: inventory) {
-                            activeCaptainFeature = nil
-                        }
-                        .transition(.opacity)
-                    case .passCard:
-                        CaptainPassView(inventory: inventory) {
-                            activeCaptainFeature = nil
-                        }
-                        .transition(.opacity)
-                    }
-                }
-
-                // 9. Bảng THÔNG TIN CÁ NHÂN
-                if showCharacterProfile {
-                    CharacterProfileView(
-                        playerName: playerName,
-                        inventory: inventory,
-                        onOpenPotential: {
-                            showCharacterProfile = false
-                            activeShopMode = .nangCap
-                        },
-                        onClose: {
-                            showCharacterProfile = false
-                        }
-                    )
-                    .transition(.opacity)
-                }
-
-                // 10. Menu góc trái 4 tab (Trang bị · Ba lô · Rương Đồ · Chức Năng) chuẩn video gốc
-                if showLeftMenu {
-                    LobbyLeftMenuDrawerView(
-                        inventory: inventory,
-                        topTrailPad: trailPad,
-                        onOpenProfile: {
-                            showLeftMenu = false
-                            showCharacterProfile = true
-                        },
-                        onExitToSelect: {
-                            showLeftMenu = false
-                            onExitToSelect()
-                        },
-                        onClose: {
-                            showLeftMenu = false
-                        }
-                    )
-                    .transition(.opacity)
-                }
+                // 5. Các bảng NPC & Menu tách thành @ViewBuilder riêng (<= 8 nhánh, chuẩn iOS 16)
+                npcDialogLayer(uiScale: uiScale)
+                npcWorkshopsLayer()
+                spyAndCaptainLayer()
+                profileAndMenuLayer(trailPad: trailPad)
             }
             .frame(width: size.width, height: size.height)
         }
@@ -288,6 +135,158 @@ struct CityLobbyView: View {
             if switchedSkin {
                 engine.resetSkinToIdle()
             }
+        }
+    }
+
+
+    @ViewBuilder
+    private func npcDialogLayer(uiScale: CGFloat) -> some View {
+        if let npc = activeDialogNPC, !isFullPanelOpen {
+            NPCDialogOverlay(
+                npc: npc,
+                scale: uiScale,
+                onOpenShop: { mode in
+                    engine.inputMoveDir = 0
+                    activeDialogNPC = nil
+                    activeShopMode = mode
+                },
+                onOpenDoctor: { tab in
+                    engine.inputMoveDir = 0
+                    activeDialogNPC = nil
+                    activeDoctorTab = tab
+                },
+                onOpenTechWorkshop: { tab in
+                    engine.inputMoveDir = 0
+                    activeDialogNPC = nil
+                    activeTechTab = tab
+                },
+                onOpenSpyFeature: { modal in
+                    engine.inputMoveDir = 0
+                    activeDialogNPC = nil
+                    activeSpyFeature = modal
+                },
+                onOpenCaptainFeature: { modal in
+                    engine.inputMoveDir = 0
+                    activeDialogNPC = nil
+                    activeCaptainFeature = modal
+                },
+                onExpandBag: {
+                    inventory.expandBagDirectWithGem()
+                },
+                onDismiss: {
+                    activeDialogNPC = nil
+                }
+            )
+            .transition(.opacity)
+        }
+    }
+
+    @ViewBuilder
+    private func npcWorkshopsLayer() -> some View {
+        if let shopMode = activeShopMode {
+            if shopMode == .nangCap {
+                PotentialUpgradePanelView(
+                    inventory: inventory,
+                    onClose: { activeShopMode = nil }
+                )
+                .transition(.opacity)
+            } else {
+                QuartermasterDualShopView(
+                    mode: shopMode,
+                    inventory: inventory,
+                    onClose: { activeShopMode = nil }
+                )
+                .transition(.opacity)
+            }
+        }
+
+        if let docTab = activeDoctorTab {
+            DoctorWorkshopView(
+                initialTab: docTab,
+                inventory: inventory,
+                onClose: { activeDoctorTab = nil }
+            )
+            .transition(.opacity)
+        }
+
+        if let techTab = activeTechTab {
+            TechMechanicWorkshopView(
+                initialTab: techTab,
+                inventory: inventory,
+                onClose: { activeTechTab = nil }
+            )
+            .transition(.opacity)
+        }
+    }
+
+    @ViewBuilder
+    private func spyAndCaptainLayer() -> some View {
+        if let spyModal = activeSpyFeature {
+            switch spyModal {
+            case .mysteryBox:
+                SpyMysteryBoxView(inventory: inventory) {
+                    activeSpyFeature = nil
+                }
+                .transition(.opacity)
+            case .guaranteedBox:
+                SpyGuaranteedBoxView(inventory: inventory) {
+                    activeSpyFeature = nil
+                }
+                .transition(.opacity)
+            }
+        }
+
+        if let capModal = activeCaptainFeature {
+            switch capModal {
+            case .dailyQuests:
+                CaptainDailyQuestView(inventory: inventory) {
+                    activeCaptainFeature = nil
+                }
+                .transition(.opacity)
+            case .luckyWheel:
+                CaptainLuckyWheelView(inventory: inventory) {
+                    activeCaptainFeature = nil
+                }
+                .transition(.opacity)
+            case .passCard:
+                CaptainPassView(inventory: inventory) {
+                    activeCaptainFeature = nil
+                }
+                .transition(.opacity)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func profileAndMenuLayer(trailPad: CGFloat) -> some View {
+        if showCharacterProfile {
+            CharacterProfileView(
+                playerName: playerName,
+                inventory: inventory,
+                onOpenPotential: {
+                    showCharacterProfile = false
+                    activeShopMode = .nangCap
+                },
+                onClose: { showCharacterProfile = false }
+            )
+            .transition(.opacity)
+        }
+
+        if showLeftMenu {
+            LobbyLeftMenuDrawerView(
+                inventory: inventory,
+                topTrailPad: trailPad,
+                onOpenProfile: {
+                    showLeftMenu = false
+                    showCharacterProfile = true
+                },
+                onExitToSelect: {
+                    showLeftMenu = false
+                    onExitToSelect()
+                },
+                onClose: { showLeftMenu = false }
+            )
+            .transition(.opacity)
         }
     }
 

@@ -337,6 +337,21 @@ struct AuthenticScaledItemIcon: View {
         (5, 0.47, 0.39, 0.084, Color(red: 0.24, green: 0.92, blue: 0.48))  // 632: Thời Gian (Xanh lá - ngón cái)
     ]
 
+    private static func glowOpacity(iconId: Int, at t: Double) -> Double {
+        let ph = t.truncatingRemainder(dividingBy: 2.20)
+        if iconId == 19600 {
+            // Nghỉ yên ~1.4s rồi giật 2-3 nhịp điện cam ngắn sắc nét, không chạy liên tục
+            if ph >= 1.42 && ph < 1.47 { return 0.86 }
+            if ph >= 1.52 && ph < 1.58 { return 0.96 }
+            if ph >= 1.64 && ph < 1.68 { return 0.52 }
+            return 0.0
+        }
+        if ph >= 0.88 && ph < 0.94 { return 0.58 }
+        if ph >= 0.98 && ph < 1.05 { return 0.74 }
+        if ph >= 1.56 && ph < 1.61 { return 0.42 }
+        return 0.08
+    }
+
     private func fittedSize(for img: UIImage) -> CGSize {
         let pxW = max(1.0, img.size.width)
         let pxH = max(1.0, img.size.height)
@@ -413,17 +428,7 @@ struct AuthenticScaledItemIcon: View {
             let sz = fittedSize(for: img)
             TimelineView(.animation(minimumInterval: 1.0 / 24.0)) { timeline in
                 let t = timeline.date.timeIntervalSinceReferenceDate
-                let ph = t.truncatingRemainder(dividingBy: 2.20)
-                let pulse: Double
-                if iconId == 19600 {
-                    // Nghỉ yên ~1.4s rồi giật 2-3 nhịp điện cam ngắn sắc nét, không chạy liên tục
-                    if ph >= 1.42 && ph < 1.47 { pulse = 0.86 }
-                    else if ph >= 1.52 && ph < 1.58 { pulse = 0.96 }
-                    else if ph >= 1.64 && ph < 1.68 { pulse = 0.52 }
-                    else { pulse = 0.0 }
-                } else {
-                    pulse = (ph >= 0.88 && ph < 0.94) ? 0.58 : ((ph >= 0.98 && ph < 1.05) ? 0.74 : ((ph >= 1.56 && ph < 1.61) ? 0.42 : 0.08))
-                }
+                let pulse: Double = Self.glowOpacity(iconId: iconId, at: t)
                 ZStack {
                     Image(uiImage: img)
                         .resizable()
@@ -1449,7 +1454,8 @@ struct QuartermasterDualShopView: View {
             case "bm_hiem":
                 return all.filter { $0.category == "choden" }
             case "bm_sung":
-                return all.filter { (635...644).contains($0.id) || (694...703).contains($0.id) || [114,124,134,144,154,164,174,184,194,204].contains($0.id) }
+                let psIds: Set<Int> = [114, 124, 134, 144, 154, 164, 174, 184, 194, 204]
+                return all.filter { (635...644).contains($0.id) || (694...703).contains($0.id) || psIds.contains($0.id) }
             case "bm_toc":
                 return all.filter { (452...460).contains($0.id) }
             case "bm_skin":

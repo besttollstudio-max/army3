@@ -237,7 +237,8 @@ struct SpyMysteryBoxView: View {
 
                                         ScrollView(.vertical, showsIndicators: false) {
                                             VStack(spacing: 4.0 * s) {
-                                                ForEach(Array(lastRewards.enumerated()), id: \.offset) { _, rw in
+                                                ForEach(lastRewards.indices, id: \.self) { rIdx in
+                                                    let rw = lastRewards[rIdx]
                                                     HStack(spacing: 6.0 * s) {
                                                         RewardSpriteThumbnail(kind: rw.kind, itemId: rw.itemId, inventory: inventory, size: 28.0 * s, scale: s * 0.85)
                                                         VStack(alignment: .leading, spacing: 1.0) {
@@ -425,7 +426,8 @@ struct SpyGuaranteedBoxView: View {
                     VStack(spacing: 7.0 * s) {
                         let cols = Array(repeating: GridItem(.flexible(), spacing: 6.0 * s), count: 4)
                         LazyVGrid(columns: cols, spacing: 6.0 * s) {
-                            ForEach(Array(pool.enumerated()), id: \.element.id) { idx, entry in
+                            ForEach(pool.indices, id: \.self) { idx in
+                                let entry = pool[idx]
                                 let claimed = inventory.guaranteedClaimedIds.contains(entry.id)
                                 let lit = (highlightIndex == idx)
                                 let nameColor: Color = claimed ? Color.white.opacity(0.45) : (entry.isGoldSlot ? SpyCaptainPalette.goldYellow : Color.white)
@@ -800,7 +802,8 @@ struct CaptainLuckyWheelView: View {
                             } else {
                                 ScrollView(.vertical, showsIndicators: false) {
                                     VStack(spacing: 4.0 * s) {
-                                        ForEach(Array(recentResults.enumerated()), id: \.offset) { idx, r in
+                                        ForEach(recentResults.indices, id: \.self) { idx in
+                                            let r = recentResults[idx]
                                             HStack(spacing: 5.0 * s) {
                                                 Text("#\(idx + 1)")
                                                     .font(.system(size: 8.5 * s, weight: .bold))

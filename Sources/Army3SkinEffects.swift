@@ -186,7 +186,7 @@ enum ArmyEquipmentEffects {
         guard intensity > 0.05 else { return }
         let dir: CGFloat = facingRight ? 1.0 : -1.0
         let z: CGFloat = 4.0 * scale
-        let cycle = Int(floor(t / 2.10))
+        let cycle = Int(Foundation.floor(t / 2.10))
         let burstIdx = (t.truncatingRemainder(dividingBy: 2.10) > 1.47) ? 1 : 0
         let seed = abs(cycle * 7 + burstIdx * 3) % 4
 
