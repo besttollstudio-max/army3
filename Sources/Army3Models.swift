@@ -82,6 +82,8 @@ struct ShopItemDef: Codable, Identifiable, Equatable {
     let skinHeadPartId: Int?
     let skinBodyPartId: Int?
     let skinLegPartId: Int?
+    let skinBagPartId: Int?
+    let skinGunPartId: Int?
 
     var requiredLevel: Int {
         if let lv = reqLevel { return max(0, lv) }
@@ -309,7 +311,13 @@ struct ShopItemDef: Codable, Identifiable, Equatable {
     }
     var skinPartsOverride: ArmySkinPartsOverride? {
         guard let body = skinBodyPartId, let leg = skinLegPartId else { return nil }
-        return ArmySkinPartsOverride(headPartId: skinHeadPartId, bodyPartId: body, legPartId: leg)
+        return ArmySkinPartsOverride(
+            headPartId: skinHeadPartId,
+            bodyPartId: body,
+            legPartId: leg,
+            bagPartId: skinBagPartId,
+            gunPartId: skinGunPartId
+        )
     }
     var isFullBodySkin: Bool { fullBodySkinKey != nil || skinPartsOverride != nil }
     var isInfinityGauntlet: Bool { id == 646 || itype == 17 }
@@ -317,7 +325,12 @@ struct ShopItemDef: Codable, Identifiable, Equatable {
     var isTechGear: Bool { (506...525).contains(id) }
     var isTechEdgeGear: Bool { (672...691).contains(id) }
     var isTechWorkshopItem: Bool { category == "linhkien" }
-    var isLobbyConsumable: Bool { id == 477 || id == 256 || id == 257 || id == 503 || id == 581 || id == 582 }
+    var isBlackMarketItem: Bool {
+        category == "choden" || id == 9600 || (452...460).contains(id) || (635...644).contains(id) || (694...703).contains(id)
+    }
+    var isLobbyConsumable: Bool {
+        [477, 256, 257, 503, 581, 582, 478, 479, 492, 495, 569, 570, 625, 645].contains(id)
+    }
     var isPackableBattleItem: Bool {
         guard let spec = CombatItemRegistry.spec(for: id) else { return false }
         return spec.deliveryKind != .lobbyConsumable && spec.maxPerMatch > 0
@@ -437,6 +450,8 @@ struct ArmySkinPartsOverride: Equatable {
     let headPartId: Int?
     let bodyPartId: Int
     let legPartId: Int
+    let bagPartId: Int?
+    let gunPartId: Int?
 }
 
 struct ArmyClassicLoadout: Equatable {
@@ -869,6 +884,83 @@ struct PotentialStatSpec: Identifiable {
     let stepPerPoint: Int
 }
 
+
+// MARK: - NPC Gián Điệp ($BQU Hòm đảm bảo · $Dfr Hòm bí ẩn) & NPC Đại Úy ($yqN Nhiệm vụ · $lJP Vòng quay · $aGS Pass)
+
+enum SpyRewardKind: String, Codable, Equatable {
+    case xu
+    case ngoc
+    case item
+}
+
+struct SpyRewardEntry: Identifiable, Codable, Equatable {
+    let id: Int
+    let name: String
+    let kind: SpyRewardKind
+    let itemId: Int?
+    let amount: Int
+    let rarity: Int // 0=Thường, 1=Hiếm, 2=Rất hiếm, 3=Cực hiếm, 4=Đặc biệt (Ô vàng)
+    let isGoldSlot: Bool
+}
+
+struct CaptainDailyQuest: Identifiable, Codable, Equatable {
+    let id: Int
+    let title: String
+    let detail: String
+    let target: Int
+    var progress: Int
+    var claimed: Bool
+    let rewardXu: Int
+    let rewardNgoc: Int
+    let rewardExp: Int
+    let rewardItemId: Int?
+    let rewardItemQty: Int
+
+    var isCompleted: Bool { progress >= target }
+}
+
+struct CaptainPassQuest: Identifiable, Codable, Equatable {
+    let id: Int
+    let isSeason: Bool
+    let title: String
+    let target: Int
+    var progress: Int
+    var claimed: Bool
+    let passExpReward: Int
+
+    var isCompleted: Bool { progress >= target }
+}
+
+struct CaptainPassTierReward: Identifiable, Equatable {
+    let id: Int // level 1..10
+    let title: String
+    let kind: SpyRewardKind
+    let itemId: Int?
+    let amount: Int
+}
+
+struct CaptainPassState: Codable, Equatable {
+    var activePlanName: String // "" | "Thẻ tuần (7 ngày)" | "Thẻ tháng (30 ngày)"
+    var expiresAt: Double
+    var passExp: Int
+    var claimedTiers: [Int]
+    var quests: [CaptainPassQuest]
+
+    var isActive: Bool { !activePlanName.isEmpty && expiresAt > Date().timeIntervalSince1970 }
+    var currentLevel: Int { min(10, passExp / 100) }
+    var expInCurrentLevel: Int { currentLevel >= 10 ? 100 : (passExp % 100) }
+}
+
+struct WheelRewardSlot: Identifiable, Equatable {
+    let id: Int
+    let label: String
+    let kind: SpyRewardKind
+    let itemId: Int?
+    let amount: Int
+    let weight: Int
+    let isJackpot: Bool
+}
+
 private struct InventorySaveSnapshot: Codable {
     let xu: Int
     let ngoc: Int
@@ -891,6 +983,11 @@ private struct InventorySaveSnapshot: Codable {
     let soundEnabled: Bool?
     let effectsEnabled: Bool?
     let acceptPKInvites: Bool?
+    let guaranteedRound: Int?
+    let guaranteedClaimedIds: [Int]?
+    let dailyQuests: [CaptainDailyQuest]?
+    let passState: CaptainPassState?
+    let spyStarterGranted: Bool?
 }
 
 final class PlayerInventoryStore: ObservableObject {
@@ -983,6 +1080,11 @@ final class PlayerInventoryStore: ObservableObject {
     @Published var effectsEnabled: Bool = true
     @Published var acceptPKInvites: Bool = true
     @Published var allocatedPotential: [Int] = [0, 0, 0, 0, 0, 0]
+    @Published var guaranteedRound: Int = 1
+    @Published var guaranteedClaimedIds: [Int] = []
+    @Published var dailyQuests: [CaptainDailyQuest] = []
+    @Published var passState: CaptainPassState = PlayerInventoryStore.makeDefaultPassState()
+    private var spyStarterGranted: Bool = false
     @Published var loadout: ArmyClassicLoadout
 
     private let catalogById: [Int: ShopItemDef]
@@ -1035,7 +1137,13 @@ final class PlayerInventoryStore: ObservableObject {
         if map[477] != nil { starterBag.append(BagItemEntry(itemId: 477, quantity: 5)) } // Túi hành trang
         if map[349] != nil { starterBag.append(BagItemEntry(itemId: 349, quantity: 3)) } // Búa chuyên dụng
         if map[220] != nil { starterBag.append(BagItemEntry(itemId: 220, quantity: 2)) } // Cứu thương
+        if map[432] != nil { starterBag.append(BagItemEntry(itemId: 432, quantity: 3)) } // Hòm bí ẩn
+        if map[433] != nil { starterBag.append(BagItemEntry(itemId: 433, quantity: 3)) } // Chìa khóa bí ẩn
+        if map[468] != nil { starterBag.append(BagItemEntry(itemId: 468, quantity: 2)) } // Vé quân nhu
         self.bagEntries = starterBag
+        self.dailyQuests = Self.makeDefaultDailyQuests()
+        self.passState = Self.makeDefaultPassState()
+        self.spyStarterGranted = true
         applyOverridesToLoadout()
         saveState()
     }
@@ -1203,6 +1311,8 @@ final class PlayerInventoryStore: ObservableObject {
             }
         }
 
+        recordQuestProgress(questId: 1, delta: 1)
+        recordPassProgress(questId: 101, delta: 1)
         saveState()
         return "Cám ơn bạn đã mua hàng!"
     }
@@ -1643,6 +1753,40 @@ final class PlayerInventoryStore: ObservableObject {
             }
             saveState()
             return "Mở thành công! Nhận bộ \(chosen.0) (\(chosen.1.count) món · 4 lỗ · Tăng cường \(rank))!"
+        }
+
+        // Mở các rương Chợ Đen & Sự kiện chuẩn server (478, 479, 492, 495, 569, 570, 625, 645)
+        let cratePools: [Int: [Int]] = [
+            478: [452, 453, 454, 455, 456],                                      // Rương tóc Xicor Gamma
+            479: [457, 458, 459, 460],                                           // Rương tóc Doppler
+            492: [114, 124, 134, 144, 154, 164, 174, 184, 194, 204],             // Rương súng Printstream
+            495: [344, 345, 346, 347, 348],                                      // Rương Ngọc X
+            569: Array(309...328),                                               // Rương ngọc III..VI
+            570: [543, 544, 545, 546, 547, 548, 549, 550],                       // Rương đá thiên hà V..VI
+            625: [547, 548, 549, 550],                                           // Rương đá thiên hà VI
+            645: [635, 636, 637, 638, 639, 640, 641, 642, 643, 644]              // Rương súng Noel
+        ]
+        if let rawPool = cratePools[item.id] {
+            let validPool = rawPool.filter { catalogById[$0] != nil }
+            if let rewardId = validPool.randomElement(), let rDef = catalogById[rewardId] {
+                let willFreeSlot = (bagEntries[idx].quantity == 1)
+                let canStackReward = rDef.stackable && bagEntries.contains(where: { $0.itemId == rewardId })
+                if !willFreeSlot && !canStackReward && bagEntries.count >= bagCapacity {
+                    return "Hành trang cần ít nhất 1 ô trống để mở \(item.name)."
+                }
+                if bagEntries[idx].quantity > 1 {
+                    bagEntries[idx].quantity -= 1
+                } else {
+                    bagEntries.remove(at: idx)
+                }
+                if rDef.stackable {
+                    _ = addStackableToBag(itemId: rewardId, quantity: 1)
+                } else {
+                    bagEntries.insert(BagItemEntry(itemId: rewardId, quantity: 1), at: 0)
+                }
+                saveState()
+                return "Mở \(item.name) thành công! Nhận: \(rDef.name)!"
+            }
         }
 
         return "\(item.name) dùng trong trận đấu hoặc nâng cấp."
@@ -2666,6 +2810,422 @@ final class PlayerInventoryStore: ObservableObject {
         loadout = next
     }
 
+
+    // MARK: - EXP & Thăng Cấp Quân Hàm (111 cấp chuẩn dataLevel)
+
+    @discardableResult
+    func addExp(_ baseAmount: Int) -> (leveledUp: Bool, newLevel: Int, gainedPoints: Int) {
+        guard baseAmount > 0 else { return (false, playerLevel, 0) }
+        let mult = isExpBoostActive() ? 2 : 1
+        playerExp += baseAmount * mult
+        var leveledUp = false
+        var gainedPts = 0
+        if let list = Army3AssetStore.shared.data?.levels, !list.isEmpty {
+            while playerLevel < list.count {
+                let nextReq = list[playerLevel].exp
+                if playerExp >= nextReq {
+                    playerLevel += 1
+                    potentialPoints += 5
+                    gainedPts += 5
+                    leveledUp = true
+                } else {
+                    break
+                }
+            }
+        }
+        saveState()
+        return (leveledUp, playerLevel, gainedPts)
+    }
+
+    @discardableResult
+    private func grantRewardItem(itemId: Int, qty: Int) -> Bool {
+        guard let def = catalogById[itemId], qty > 0 else { return false }
+        if def.stackable {
+            return addStackableToBag(itemId: itemId, quantity: qty)
+        }
+        guard bagEntries.count + qty <= bagCapacity else { return false }
+        for _ in 0..<qty {
+            bagEntries.insert(BagItemEntry(itemId: itemId, quantity: 1), at: 0)
+        }
+        return true
+    }
+
+    // MARK: - NPC Gián Điệp: Hòm Bí Ẩn ($Dfr) & Hòm Đảm Bảo ($BQU)
+
+    static let mysteryBoxPool: [SpyRewardEntry] = [
+        // 0 = Thường (48%)
+        SpyRewardEntry(id: 1,  name: "20.000 Xu",              kind: .xu,   itemId: nil,  amount: 20_000, rarity: 0, isGoldSlot: false),
+        SpyRewardEntry(id: 2,  name: "50.000 Xu",              kind: .xu,   itemId: nil,  amount: 50_000, rarity: 0, isGoldSlot: false),
+        SpyRewardEntry(id: 3,  name: "Năng lượng nâng cấp x3", kind: .item, itemId: 489,  amount: 3,      rarity: 0, isGoldSlot: false),
+        SpyRewardEntry(id: 4,  name: "Búa chuyên dụng x2",     kind: .item, itemId: 349,  amount: 2,      rarity: 0, isGoldSlot: false),
+        // 1 = Hiếm (28%)
+        SpyRewardEntry(id: 5,  name: "25 Ngọc",                kind: .ngoc, itemId: nil,  amount: 25,     rarity: 1, isGoldSlot: false),
+        SpyRewardEntry(id: 6,  name: "Chip dẫn truyền x2",     kind: .item, itemId: 487,  amount: 2,      rarity: 1, isGoldSlot: false),
+        SpyRewardEntry(id: 7,  name: "Đá công nghệ x1",        kind: .item, itemId: 486,  amount: 1,      rarity: 1, isGoldSlot: false),
+        SpyRewardEntry(id: 8,  name: "Rương ngọc ngẫu nhiên",  kind: .item, itemId: 569,  amount: 1,      rarity: 1, isGoldSlot: false),
+        // 2 = Rất hiếm (14%)
+        SpyRewardEntry(id: 9,  name: "Búa hợp kim x1",         kind: .item, itemId: 469,  amount: 1,      rarity: 2, isGoldSlot: false),
+        SpyRewardEntry(id: 10, name: "Mạch bảo vệ x1",         kind: .item, itemId: 488,  amount: 1,      rarity: 2, isGoldSlot: false),
+        SpyRewardEntry(id: 11, name: "Vé quân nhu x2",         kind: .item, itemId: 468,  amount: 2,      rarity: 2, isGoldSlot: false),
+        // 3 = Cực hiếm (7%)
+        SpyRewardEntry(id: 12, name: "Rương đá thiên hà V-VI", kind: .item, itemId: 570,  amount: 1,      rarity: 3, isGoldSlot: false),
+        SpyRewardEntry(id: 13, name: "Rương súng Noel",        kind: .item, itemId: 645,  amount: 1,      rarity: 3, isGoldSlot: false),
+        SpyRewardEntry(id: 14, name: "Kim cương thô x2",       kind: .item, itemId: 709,  amount: 2,      rarity: 3, isGoldSlot: false),
+        // 4 = Đặc biệt — Ô vàng bí ẩn (3%)
+        SpyRewardEntry(id: 15, name: "Chiến Giáp Đen Cam",     kind: .item, itemId: 9600, amount: 1,      rarity: 4, isGoldSlot: true),
+        SpyRewardEntry(id: 16, name: "Rương súng Printstream", kind: .item, itemId: 492,  amount: 1,      rarity: 4, isGoldSlot: true),
+        SpyRewardEntry(id: 17, name: "Rương Ngọc X",           kind: .item, itemId: 495,  amount: 1,      rarity: 4, isGoldSlot: true),
+        SpyRewardEntry(id: 18, name: "Đá Thời Gian (Vô cực)",  kind: .item, itemId: 632,  amount: 1,      rarity: 4, isGoldSlot: true)
+    ]
+
+    static func rarityTitle(_ r: Int) -> String {
+        switch r {
+        case 0: return "Thường"
+        case 1: return "Hiếm"
+        case 2: return "Rất hiếm"
+        case 3: return "Cực hiếm"
+        default: return "Đặc biệt"
+        }
+    }
+
+    func openMysteryBox(count: Int) -> (ok: Bool, message: String, rewards: [SpyRewardEntry]) {
+        let n = max(1, min(count, 10))
+        let boxes = quantityOfItemInBag(432)
+        let keys = quantityOfItemInBag(433)
+        if boxes < n {
+            return (false, n == 1 ? "Bạn không đủ Hòm bí ẩn." : "Bạn không đủ \(n) Hòm bí ẩn.", [])
+        }
+        if keys < n {
+            return (false, n == 1 ? "Bạn không đủ Chìa khóa bí ẩn." : "Bạn không đủ \(n) Chìa khóa bí ẩn.", [])
+        }
+        if bagEntries.count + min(n, 4) > bagCapacity {
+            return (false, "Hành trang gần đầy, hãy dọn thêm ô trống trước khi mở hòm.", [])
+        }
+
+        _ = consumeItemById(432, amount: n)
+        _ = consumeItemById(433, amount: n)
+
+        var won: [SpyRewardEntry] = []
+        for _ in 0..<n {
+            let roll = Int.random(in: 1...100)
+            let tier: Int
+            if roll <= 48 { tier = 0 }
+            else if roll <= 76 { tier = 1 }
+            else if roll <= 90 { tier = 2 }
+            else if roll <= 97 { tier = 3 }
+            else { tier = 4 }
+
+            let candidates = Self.mysteryBoxPool.filter { $0.rarity == tier }
+            let picked = candidates.randomElement() ?? Self.mysteryBoxPool[0]
+            won.append(picked)
+            switch picked.kind {
+            case .xu:
+                xu += picked.amount
+            case .ngoc:
+                ngoc += picked.amount
+            case .item:
+                if let iid = picked.itemId {
+                    if !grantRewardItem(itemId: iid, qty: picked.amount) {
+                        xu += 25_000
+                    }
+                }
+            }
+        }
+        recordQuestProgress(questId: 2, delta: n)
+        recordPassProgress(questId: 102, delta: n)
+        saveState()
+        return (true, "Đã mở \(n) Hòm bí ẩn!", won)
+    }
+
+    static let guaranteedBoxPool: [SpyRewardEntry] = [
+        SpyRewardEntry(id: 101, name: "Chiến Giáp Đen Cam",     kind: .item, itemId: 9600, amount: 1,      rarity: 4, isGoldSlot: true),
+        SpyRewardEntry(id: 102, name: "Rương súng Printstream", kind: .item, itemId: 492,  amount: 1,      rarity: 4, isGoldSlot: true),
+        SpyRewardEntry(id: 103, name: "Rương tóc Xicor Gamma",  kind: .item, itemId: 478,  amount: 1,      rarity: 3, isGoldSlot: false),
+        SpyRewardEntry(id: 104, name: "Rương tóc Doppler",      kind: .item, itemId: 479,  amount: 1,      rarity: 3, isGoldSlot: false),
+        SpyRewardEntry(id: 105, name: "Rương Ngọc X",           kind: .item, itemId: 495,  amount: 1,      rarity: 3, isGoldSlot: false),
+        SpyRewardEntry(id: 106, name: "Rương đá thiên hà X",    kind: .item, itemId: 625,  amount: 1,      rarity: 3, isGoldSlot: false),
+        SpyRewardEntry(id: 107, name: "Rương súng Noel",        kind: .item, itemId: 645,  amount: 1,      rarity: 2, isGoldSlot: false),
+        SpyRewardEntry(id: 108, name: "Búa hợp kim x2",         kind: .item, itemId: 469,  amount: 2,      rarity: 2, isGoldSlot: false),
+        SpyRewardEntry(id: 109, name: "Đá công nghệ x3",        kind: .item, itemId: 486,  amount: 3,      rarity: 2, isGoldSlot: false),
+        SpyRewardEntry(id: 110, name: "Mạch bảo vệ x2",         kind: .item, itemId: 488,  amount: 2,      rarity: 2, isGoldSlot: false),
+        SpyRewardEntry(id: 111, name: "Kim cương thô x3",       kind: .item, itemId: 709,  amount: 3,      rarity: 2, isGoldSlot: false),
+        SpyRewardEntry(id: 112, name: "Hòm + Chìa bí ẩn x2",    kind: .item, itemId: 432,  amount: 2,      rarity: 1, isGoldSlot: false)
+    ]
+
+    enum GuaranteedPayCurrency {
+        case xu
+        case ngoc
+        case ticket
+    }
+
+    func guaranteedSpinCost(currency: GuaranteedPayCurrency) -> Int {
+        let step = guaranteedClaimedIds.count
+        switch currency {
+        case .xu: return 80_000 + step * 35_000
+        case .ngoc: return 35 + step * 15
+        case .ticket: return 1 + (step / 4)
+        }
+    }
+
+    func spinGuaranteedBox(currency: GuaranteedPayCurrency) -> (ok: Bool, message: String, reward: SpyRewardEntry?) {
+        let remaining = Self.guaranteedBoxPool.filter { !guaranteedClaimedIds.contains($0.id) }
+        guard !remaining.isEmpty else {
+            return (false, "Bạn đã nhận hết quà vòng \(guaranteedRound). Hãy bấm Mở vòng mới.", nil)
+        }
+        guard bagEntries.count < bagCapacity else {
+            return (false, "Hành trang cần ít nhất 1 ô trống.", nil)
+        }
+        let cost = guaranteedSpinCost(currency: currency)
+        switch currency {
+        case .xu:
+            guard xu >= cost else { return (false, "Bạn không đủ \(Self.formatCurrency(cost)) xu.", nil) }
+            xu -= cost
+        case .ngoc:
+            guard ngoc >= cost else { return (false, "Bạn không đủ \(cost) ngọc.", nil) }
+            ngoc -= cost
+        case .ticket:
+            guard quantityOfItemInBag(468) >= cost else { return (false, "Bạn không đủ \(cost) vé quân nhu.", nil) }
+            _ = consumeItemById(468, amount: cost)
+        }
+
+        // Trọng số giảm dần cho ô vàng khi còn nhiều ô (càng về cuối xác suất ra ô vàng càng cao — đúng cơ chế Hòm đảm bảo!)
+        var weighted: [SpyRewardEntry] = []
+        for item in remaining {
+            let w = item.isGoldSlot ? 1 : (item.rarity >= 3 ? 2 : 4)
+            for _ in 0..<w { weighted.append(item) }
+        }
+        let picked = weighted.randomElement() ?? remaining[0]
+        guaranteedClaimedIds.append(picked.id)
+
+        switch picked.kind {
+        case .xu: xu += picked.amount
+        case .ngoc: ngoc += picked.amount
+        case .item:
+            if let iid = picked.itemId {
+                _ = grantRewardItem(itemId: iid, qty: picked.amount)
+                if picked.id == 112 {
+                    _ = grantRewardItem(itemId: 433, qty: picked.amount)
+                }
+            }
+        }
+        recordQuestProgress(questId: 2, delta: 1)
+        recordPassProgress(questId: 102, delta: 1)
+        saveState()
+        return (true, "Bạn nhận được: \(picked.name)!", picked)
+    }
+
+    func resetGuaranteedBoxRound() {
+        guaranteedRound += 1
+        guaranteedClaimedIds = []
+        saveState()
+    }
+
+    // MARK: - NPC Đại Úy: Nhiệm Vụ Hằng Ngày ($yqN) · Vòng Quay ($lJP) · Thẻ Pass ($aGS)
+
+    static func makeDefaultDailyQuests() -> [CaptainDailyQuest] {
+        [
+            CaptainDailyQuest(id: 0, title: "Điểm danh chiến sĩ",        detail: "Báo danh tại NPC Đại úy mỗi ngày",        target: 1, progress: 1, claimed: false, rewardXu: 25_000,  rewardNgoc: 15, rewardExp: 500,   rewardItemId: 432, rewardItemQty: 1),
+            CaptainDailyQuest(id: 1, title: "Tiếp tế quân nhu",          detail: "Mua 3 vật phẩm bất kỳ tại Cửa hàng",      target: 3, progress: 0, claimed: false, rewardXu: 45_000,  rewardNgoc: 20, rewardExp: 1_200, rewardItemId: 433, rewardItemQty: 1),
+            CaptainDailyQuest(id: 2, title: "Thợ săn hòm bí ẩn",         detail: "Mở Hòm bí ẩn hoặc quay Hòm đảm bảo 2 lần",target: 2, progress: 0, claimed: false, rewardXu: 65_000,  rewardNgoc: 30, rewardExp: 2_500, rewardItemId: 468, rewardItemQty: 1),
+            CaptainDailyQuest(id: 3, title: "Thử vận may vòng quay",     detail: "Quay Vòng quay may mắn 3 lượt",           target: 3, progress: 0, claimed: false, rewardXu: 80_000,  rewardNgoc: 35, rewardExp: 4_000, rewardItemId: 569, rewardItemQty: 1),
+            CaptainDailyQuest(id: 4, title: "Huấn luyện bắn tỉa",        detail: "Hoàn thành 5 bài tập thao trường",        target: 5, progress: 0, claimed: false, rewardXu: 120_000, rewardNgoc: 50, rewardExp: 8_000, rewardItemId: 469, rewardItemQty: 1)
+        ]
+    }
+
+    static func makeDefaultPassState() -> CaptainPassState {
+        CaptainPassState(
+            activePlanName: "",
+            expiresAt: 0.0,
+            passExp: 0,
+            claimedTiers: [],
+            quests: [
+                CaptainPassQuest(id: 101, isSeason: false, title: "Mua sắm 2 lần trong ngày",          target: 2,  progress: 0, claimed: false, passExpReward: 60),
+                CaptainPassQuest(id: 102, isSeason: false, title: "Mở Hòm / Quay Hòm đảm bảo 1 lần",  target: 1,  progress: 0, claimed: false, passExpReward: 80),
+                CaptainPassQuest(id: 103, isSeason: false, title: "Quay Vòng quay may mắn 2 lượt",     target: 2,  progress: 0, claimed: false, passExpReward: 70),
+                CaptainPassQuest(id: 201, isSeason: true,  title: "Nhận 5 nhiệm vụ hằng ngày",         target: 5,  progress: 0, claimed: false, passExpReward: 150),
+                CaptainPassQuest(id: 202, isSeason: true,  title: "Quay Vòng quay may mắn 15 lượt",    target: 15, progress: 0, claimed: false, passExpReward: 200),
+                CaptainPassQuest(id: 203, isSeason: true,  title: "Tích lũy huấn luyện 10 lần",        target: 10, progress: 0, claimed: false, passExpReward: 180)
+            ]
+        )
+    }
+
+    static let passTierRewards: [CaptainPassTierReward] = [
+        CaptainPassTierReward(id: 1,  title: "50.000 Xu",              kind: .xu,   itemId: nil,  amount: 50_000),
+        CaptainPassTierReward(id: 2,  title: "Hòm bí ẩn x2",           kind: .item, itemId: 432,  amount: 2),
+        CaptainPassTierReward(id: 3,  title: "Chìa khóa bí ẩn x2",     kind: .item, itemId: 433,  amount: 2),
+        CaptainPassTierReward(id: 4,  title: "60 Ngọc",                kind: .ngoc, itemId: nil,  amount: 60),
+        CaptainPassTierReward(id: 5,  title: "Rương ngọc ngẫu nhiên",  kind: .item, itemId: 569,  amount: 1),
+        CaptainPassTierReward(id: 6,  title: "Vé quân nhu x2",         kind: .item, itemId: 468,  amount: 2),
+        CaptainPassTierReward(id: 7,  title: "Búa hợp kim x2",         kind: .item, itemId: 469,  amount: 2),
+        CaptainPassTierReward(id: 8,  title: "Rương súng Noel",        kind: .item, itemId: 645,  amount: 1),
+        CaptainPassTierReward(id: 9,  title: "Rương đá thiên hà X",    kind: .item, itemId: 625,  amount: 1),
+        CaptainPassTierReward(id: 10, title: "Rương súng Printstream", kind: .item, itemId: 492,  amount: 1)
+    ]
+
+    func recordQuestProgress(questId: Int, delta: Int) {
+        if dailyQuests.isEmpty { dailyQuests = Self.makeDefaultDailyQuests() }
+        if let idx = dailyQuests.firstIndex(where: { $0.id == questId }), !dailyQuests[idx].claimed {
+            dailyQuests[idx].progress = min(dailyQuests[idx].target, dailyQuests[idx].progress + delta)
+        }
+    }
+
+    func recordPassProgress(questId: Int, delta: Int) {
+        guard passState.isActive else { return }
+        if let idx = passState.quests.firstIndex(where: { $0.id == questId }), !passState.quests[idx].claimed {
+            passState.quests[idx].progress = min(passState.quests[idx].target, passState.quests[idx].progress + delta)
+        }
+    }
+
+    func completeTrainingDrill() -> String {
+        recordQuestProgress(questId: 4, delta: 1)
+        recordPassProgress(questId: 203, delta: 1)
+        let expRes = addExp(350)
+        if expRes.leveledUp {
+            return "Hoàn thành bài tập (+350 EXP) — Thăng quân hàm: \(currentRankName) (+5 Tiềm năng)!"
+        }
+        return "Hoàn thành bài tập thao trường (+350 EXP)!"
+    }
+
+    func claimDailyQuest(id: Int) -> (ok: Bool, message: String) {
+        guard let idx = dailyQuests.firstIndex(where: { $0.id == id }) else {
+            return (false, "Không tìm thấy nhiệm vụ.")
+        }
+        let q = dailyQuests[idx]
+        guard !q.claimed else { return (false, "Nhiệm vụ này đã nhận thưởng.") }
+        guard q.isCompleted else { return (false, "Chưa hoàn thành (\(q.progress)/\(q.target)).") }
+
+        dailyQuests[idx].claimed = true
+        xu += q.rewardXu
+        ngoc += q.rewardNgoc
+        var itemNote = ""
+        if let iid = q.rewardItemId, q.rewardItemQty > 0 {
+            if grantRewardItem(itemId: iid, qty: q.rewardItemQty), let def = catalogById[iid] {
+                itemNote = " · \(def.name) x\(q.rewardItemQty)"
+            }
+        }
+        recordPassProgress(questId: 201, delta: 1)
+        let expRes = addExp(q.rewardExp)
+        let lvNote = expRes.leveledUp ? " · Lên cấp: \(currentRankName)!" : ""
+        return (true, "Nhận thưởng: +\(Self.formatCurrency(q.rewardXu)) xu · +\(q.rewardNgoc) ngọc · +\(q.rewardExp) EXP\(itemNote)\(lvNote)")
+    }
+
+    func resetDailyQuests() -> String {
+        dailyQuests = Self.makeDefaultDailyQuests()
+        saveState()
+        return "Đã làm mới bảng Nhiệm vụ hằng ngày!"
+    }
+
+    func activatePass(isMonthly: Bool) -> (ok: Bool, message: String) {
+        let cost = isMonthly ? 250 : 90
+        guard ngoc >= cost else {
+            return (false, "Cần \(cost) ngọc để kích hoạt \(isMonthly ? "Thẻ tháng" : "Thẻ tuần").")
+        }
+        ngoc -= cost
+        let days: Double = isMonthly ? 30.0 : 7.0
+        passState.activePlanName = isMonthly ? "Thẻ tháng (30 ngày)" : "Thẻ tuần (7 ngày)"
+        passState.expiresAt = Date().timeIntervalSince1970 + days * 86_400.0
+        if passState.quests.isEmpty {
+            passState.quests = Self.makeDefaultPassState().quests
+        }
+        saveState()
+        return (true, "Đã kích hoạt \(passState.activePlanName)!")
+    }
+
+    func claimPassQuest(id: Int) -> (ok: Bool, message: String) {
+        guard passState.isActive else { return (false, "Hãy kích hoạt Thẻ tuần hoặc Thẻ tháng trước.") }
+        guard let idx = passState.quests.firstIndex(where: { $0.id == id }) else { return (false, "Không tìm thấy nhiệm vụ Pass.") }
+        let q = passState.quests[idx]
+        guard !q.claimed else { return (false, "Đã nhận EXP nhiệm vụ này.") }
+        guard q.isCompleted else { return (false, "Chưa hoàn thành (\(q.progress)/\(q.target)).") }
+        passState.quests[idx].claimed = true
+        passState.passExp += q.passExpReward
+        saveState()
+        return (true, "Nhận +\(q.passExpReward) EXP Pass (Cấp Pass: \(passState.currentLevel)/10)!")
+    }
+
+    func claimPassTier(level: Int) -> (ok: Bool, message: String) {
+        guard passState.isActive else { return (false, "Chưa kích hoạt Thẻ Pass.") }
+        guard passState.currentLevel >= level else { return (false, "Cần đạt Cấp Pass \(level) để nhận.") }
+        guard !passState.claimedTiers.contains(level) else { return (false, "Đã nhận quà cấp \(level).") }
+        guard let reward = Self.passTierRewards.first(where: { $0.id == level }) else { return (false, "Mốc quà không hợp lệ.") }
+        if reward.kind == .item, bagEntries.count >= bagCapacity {
+            return (false, "Hành trang cần ít nhất 1 ô trống.")
+        }
+        passState.claimedTiers.append(level)
+        switch reward.kind {
+        case .xu: xu += reward.amount
+        case .ngoc: ngoc += reward.amount
+        case .item:
+            if let iid = reward.itemId {
+                _ = grantRewardItem(itemId: iid, qty: reward.amount)
+            }
+        }
+        saveState()
+        return (true, "Đã nhận quà Cấp \(level): \(reward.title)!")
+    }
+
+    // Vòng quay may mắn ($lJP — 12 ô chuẩn server, Quay 1 lần / Quay 10 lần bằng Xu hoặc Ngọc)
+    static let luckyWheelSlots: [WheelRewardSlot] = [
+        WheelRewardSlot(id: 0,  label: "15.000 Xu",        kind: .xu,   itemId: nil,  amount: 15_000, weight: 18, isJackpot: false),
+        WheelRewardSlot(id: 1,  label: "Hòm bí ẩn x1",     kind: .item, itemId: 432,  amount: 1,      weight: 12, isJackpot: false),
+        WheelRewardSlot(id: 2,  label: "20 Ngọc",          kind: .ngoc, itemId: nil,  amount: 20,     weight: 10, isJackpot: false),
+        WheelRewardSlot(id: 3,  label: "Búa chuyên x1",    kind: .item, itemId: 349,  amount: 1,      weight: 13, isJackpot: false),
+        WheelRewardSlot(id: 4,  label: "Chìa bí ẩn x1",    kind: .item, itemId: 433,  amount: 1,      weight: 9,  isJackpot: false),
+        WheelRewardSlot(id: 5,  label: "45.000 Xu",        kind: .xu,   itemId: nil,  amount: 45_000, weight: 11, isJackpot: false),
+        WheelRewardSlot(id: 6,  label: "Đá công nghệ x1",  kind: .item, itemId: 486,  amount: 1,      weight: 7,  isJackpot: false),
+        WheelRewardSlot(id: 7,  label: "Rương Ngọc III-VI",kind: .item, itemId: 569,  amount: 1,      weight: 6,  isJackpot: false),
+        WheelRewardSlot(id: 8,  label: "Vé quân nhu x1",   kind: .item, itemId: 468,  amount: 1,      weight: 5,  isJackpot: false),
+        WheelRewardSlot(id: 9,  label: "Búa hợp kim x1",   kind: .item, itemId: 469,  amount: 1,      weight: 4,  isJackpot: false),
+        WheelRewardSlot(id: 10, label: "100 Ngọc",         kind: .ngoc, itemId: nil,  amount: 100,    weight: 3,  isJackpot: true),
+        WheelRewardSlot(id: 11, label: "Chiến Giáp Đ.Cam", kind: .item, itemId: 9600, amount: 1,      weight: 2,  isJackpot: true)
+    ]
+
+    static func luckyWheelCost(times: Int, useGem: Bool) -> Int {
+        if useGem { return times == 10 ? 135 : 15 }
+        return times == 10 ? 225_000 : 25_000
+    }
+
+    func spinLuckyWheel(times: Int, useGem: Bool) -> (ok: Bool, message: String, results: [WheelRewardSlot]) {
+        let count = (times == 10) ? 10 : 1
+        let cost = Self.luckyWheelCost(times: count, useGem: useGem)
+        if useGem {
+            guard ngoc >= cost else { return (false, "Bạn không đủ \(cost) ngọc.", []) }
+            ngoc -= cost
+        } else {
+            guard xu >= cost else { return (false, "Bạn không đủ \(Self.formatCurrency(cost)) xu.", []) }
+            xu -= cost
+        }
+
+        let totalW = Self.luckyWheelSlots.reduce(0) { $0 + $1.weight }
+        var won: [WheelRewardSlot] = []
+        for _ in 0..<count {
+            var r = Int.random(in: 0..<max(1, totalW))
+            var picked = Self.luckyWheelSlots[0]
+            for slot in Self.luckyWheelSlots {
+                if r < slot.weight { picked = slot; break }
+                r -= slot.weight
+            }
+            won.append(picked)
+            switch picked.kind {
+            case .xu: xu += picked.amount
+            case .ngoc: ngoc += picked.amount
+            case .item:
+                if let iid = picked.itemId {
+                    if !grantRewardItem(itemId: iid, qty: picked.amount) {
+                        xu += 20_000
+                    }
+                }
+            }
+        }
+        recordQuestProgress(questId: 3, delta: count)
+        recordPassProgress(questId: 103, delta: count)
+        recordPassProgress(questId: 202, delta: count)
+        _ = addExp(count * 80)
+        saveState()
+        let lastName = won.last?.label ?? ""
+        return (true, count == 1 ? "Trúng: \(lastName)!" : "Đã quay 10 lượt!", won)
+    }
+
     private func saveState() {
         var strMap: [String: Int] = [:]
         for (k, v) in equippedByType { strMap[String(k)] = v }
@@ -2692,7 +3252,12 @@ final class PlayerInventoryStore: ObservableObject {
             lowGraphicsMode: lowGraphicsMode,
             soundEnabled: soundEnabled,
             effectsEnabled: effectsEnabled,
-            acceptPKInvites: acceptPKInvites
+            acceptPKInvites: acceptPKInvites,
+            guaranteedRound: guaranteedRound,
+            guaranteedClaimedIds: guaranteedClaimedIds,
+            dailyQuests: dailyQuests,
+            passState: passState,
+            spyStarterGranted: spyStarterGranted
         )
         if let encoded = try? JSONEncoder().encode(snap) {
             UserDefaults.standard.set(encoded, forKey: saveKey)
@@ -2734,6 +3299,17 @@ final class PlayerInventoryStore: ObservableObject {
         self.soundEnabled = snap.soundEnabled ?? true
         self.effectsEnabled = snap.effectsEnabled ?? true
         self.acceptPKInvites = snap.acceptPKInvites ?? true
+        self.guaranteedRound = max(1, snap.guaranteedRound ?? 1)
+        self.guaranteedClaimedIds = snap.guaranteedClaimedIds ?? []
+        self.dailyQuests = (snap.dailyQuests?.isEmpty == false) ? snap.dailyQuests! : Self.makeDefaultDailyQuests()
+        self.passState = snap.passState ?? Self.makeDefaultPassState()
+        self.spyStarterGranted = snap.spyStarterGranted ?? false
+        if !self.spyStarterGranted {
+            self.spyStarterGranted = true
+            if catalogById[432] != nil { _ = addStackableToBag(itemId: 432, quantity: 3) }
+            if catalogById[433] != nil { _ = addStackableToBag(itemId: 433, quantity: 3) }
+            if catalogById[468] != nil { _ = addStackableToBag(itemId: 468, quantity: 2) }
+        }
         // Chuẩn hóa ngăn Balo (liên kết trực tiếp bagEntryId, tự phục hồi bản cũ chưa có bagEntryId)
         var normalizedSlots: [CombatBaloSlot] = []
         var countsById: [Int: Int] = [:]
@@ -3106,7 +3682,7 @@ final class Army3AssetStore {
         9700, 9716, 9732, 9748, 9764,             // 5 Ngọc XI (8 frame/viên)
         9812, 9828, 9844, 9860, 9876, 9892,       // 6 Đá vô cực (8 frame/viên)
         7194, 7230, 7238, 7246, 7268, 7534,       // Linh kiện Cơ khí lưu động (8 frame)
-        8320, 8336, 9151, 9159, 17599             // Rương CN · Mẫu/Đá TC · Gen CN (8 frame)
+        7900, 7910, 7920, 8320, 8336, 9151, 9159, 9780, 9796, 17599 // Rương & Linh kiện (8 frame)
     ]
 
     /// Hỗ trợ ảnh động 8 frame cho Đá thiên hà (8000..<8320), Ngọc XI và Đá vô cực
@@ -3356,6 +3932,12 @@ final class Army3AssetStore {
 
         var drawPlan: [(slot: Int, partId: Int)] = []
         if let skinParts = loadout.skinPartsOverride {
+            if let gunPid = skinParts.gunPartId {
+                drawPlan.append((3, gunPid))
+            }
+            if let bagPid = skinParts.bagPartId {
+                drawPlan.append((5, bagPid))
+            }
             if let headPid = skinParts.headPartId {
                 drawPlan.append((0, headPid))
             }

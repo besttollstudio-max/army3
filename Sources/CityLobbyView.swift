@@ -13,6 +13,8 @@ struct CityLobbyView: View {
     @State private var activeShopMode: QuartermasterShopMode? = nil
     @State private var activeDoctorTab: DoctorWorkshopTab? = nil
     @State private var activeTechTab: TechMechanicTab? = nil
+    @State private var activeSpyFeature: SpyFeatureModal? = nil
+    @State private var activeCaptainFeature: CaptainFeatureModal? = nil
     @State private var showLeftMenu: Bool = false
     @State private var showCharacterProfile: Bool = false
 
@@ -25,7 +27,7 @@ struct CityLobbyView: View {
     }
 
     private var isFullPanelOpen: Bool {
-        activeShopMode != nil || activeDoctorTab != nil || activeTechTab != nil || showCharacterProfile || showLeftMenu
+        activeShopMode != nil || activeDoctorTab != nil || activeTechTab != nil || activeSpyFeature != nil || activeCaptainFeature != nil || showCharacterProfile || showLeftMenu
     }
 
     private var isOverlayOpen: Bool {
@@ -133,6 +135,16 @@ struct CityLobbyView: View {
                             activeDialogNPC = nil
                             activeTechTab = tab
                         },
+                        onOpenSpyFeature: { modal in
+                            engine.inputMoveDir = 0
+                            activeDialogNPC = nil
+                            activeSpyFeature = modal
+                        },
+                        onOpenCaptainFeature: { modal in
+                            engine.inputMoveDir = 0
+                            activeDialogNPC = nil
+                            activeCaptainFeature = modal
+                        },
                         onExpandBag: {
                             inventory.expandBagDirectWithGem()
                         },
@@ -187,6 +199,43 @@ struct CityLobbyView: View {
                         }
                     )
                     .transition(.opacity)
+                }
+
+                // 8c. Giao diện NPC Gián điệp (Hòm bí ẩn $Dfr · Hòm đảm bảo $BQU)
+                if let spyModal = activeSpyFeature {
+                    switch spyModal {
+                    case .mysteryBox:
+                        SpyMysteryBoxView(inventory: inventory) {
+                            activeSpyFeature = nil
+                        }
+                        .transition(.opacity)
+                    case .guaranteedBox:
+                        SpyGuaranteedBoxView(inventory: inventory) {
+                            activeSpyFeature = nil
+                        }
+                        .transition(.opacity)
+                    }
+                }
+
+                // 8d. Giao diện NPC Đại úy (Nhiệm vụ hằng ngày $yqN · Vòng quay $lJP · Thẻ Pass $aGS)
+                if let capModal = activeCaptainFeature {
+                    switch capModal {
+                    case .dailyQuests:
+                        CaptainDailyQuestView(inventory: inventory) {
+                            activeCaptainFeature = nil
+                        }
+                        .transition(.opacity)
+                    case .luckyWheel:
+                        CaptainLuckyWheelView(inventory: inventory) {
+                            activeCaptainFeature = nil
+                        }
+                        .transition(.opacity)
+                    case .passCard:
+                        CaptainPassView(inventory: inventory) {
+                            activeCaptainFeature = nil
+                        }
+                        .transition(.opacity)
+                    }
                 }
 
                 // 9. Bảng THÔNG TIN CÁ NHÂN

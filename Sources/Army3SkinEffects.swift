@@ -160,4 +160,58 @@ enum ArmyEquipmentEffects {
         }
         return Color(red: r / 255.0, green: g / 255.0, blue: b / 255.0)
     }
+
+    /// Hiệu ứng rò rỉ điện màu cam thưa nhẹ khi mặc Skin Chiến Giáp Đen Cam (id 9600):
+    /// Nghỉ yên 1.4-2.0 giây, sau đó giật 2-3 nhịp chớp điện cam ngắn sắc nét quanh mũ/vai/súng.
+    static func sporadicOrangeLeakIntensity(at t: Double) -> Double {
+        let period: Double = 2.10
+        let ph = t.truncatingRemainder(dividingBy: period)
+        if ph >= 1.38 && ph < 1.43 { return 0.92 }
+        if ph >= 1.43 && ph < 1.48 { return 0.0 }
+        if ph >= 1.48 && ph < 1.54 { return 1.0 }
+        if ph >= 1.54 && ph < 1.60 { return 0.0 }
+        if ph >= 1.60 && ph < 1.64 { return 0.58 }
+        return 0.0
+    }
+
+    static func drawDarkOrangeSkinElectricLeak(
+        in context: inout GraphicsContext,
+        footX: CGFloat,
+        footY: CGFloat,
+        scale: CGFloat,
+        facingRight: Bool,
+        elapsedTime t: Double
+    ) {
+        let intensity = sporadicOrangeLeakIntensity(at: t)
+        guard intensity > 0.05 else { return }
+        let dir: CGFloat = facingRight ? 1.0 : -1.0
+        let z: CGFloat = 4.0 * scale
+        let cycle = Int(floor(t / 2.10))
+        let burstIdx = (t.truncatingRemainder(dividingBy: 2.10) > 1.47) ? 1 : 0
+        let seed = (cycle * 7 + burstIdx * 3) % 4
+
+        let anchors: [(CGFloat, CGFloat)] = [
+            (-3.0, -34.0),  // đỉnh mũ
+            (6.0,  -28.0),  // viền kính mũ
+            (-11.0, -21.0), // vai / balo
+            (8.0,  -15.0)   // thân súng
+        ]
+        let a = anchors[seed]
+        let ax = footX + dir * a.0 * z
+        let ay = footY + a.1 * z
+
+        var bolt = Path()
+        bolt.move(to: CGPoint(x: ax, y: ay))
+        let sgn: CGFloat = (seed % 2 == 0) ? 1.0 : -1.0
+        bolt.addLine(to: CGPoint(x: ax + dir * 3.5 * sgn * z, y: ay - 3.0 * z))
+        bolt.addLine(to: CGPoint(x: ax + dir * 1.2 * sgn * z, y: ay - 6.2 * z))
+        bolt.addLine(to: CGPoint(x: ax + dir * 5.2 * sgn * z, y: ay - 9.0 * z))
+
+        context.drawLayer { layer in
+            layer.blendMode = .plusLighter
+            layer.opacity = intensity
+            layer.stroke(bolt, with: .color(Color(red: 1.0, green: 0.45, blue: 0.08).opacity(0.88)), lineWidth: max(1.6, 1.3 * z))
+            layer.stroke(bolt, with: .color(Color(red: 1.0, green: 0.90, blue: 0.58)), lineWidth: max(0.8, 0.5 * z))
+        }
+    }
 }

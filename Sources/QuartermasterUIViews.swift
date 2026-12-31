@@ -37,6 +37,7 @@ enum QuartermasterShopMode: Equatable {
     case quanTrang     // Súng + Tóc + Áo + Quần + Nón + Balo
     case tienSiShop    // Cửa hàng NPC Tiến sĩ (Búa, Đá may mắn, Bảo hiểm, Đá thiên hà)
     case techPartsShop // Cửa hàng linh kiện (NPC Cơ khí lưu động)
+    case blackMarket   // Chợ đen (NPC Gián điệp)
     case nangCap       // Cộng điểm Tiềm năng (6 chỉ số gốc)
     case phaHuy        // Phá hủy vật phẩm trong Hành trang
 }
@@ -65,6 +66,8 @@ struct NPCDialogOverlay: View {
     let onOpenShop: (QuartermasterShopMode) -> Void
     let onOpenDoctor: (DoctorWorkshopTab) -> Void
     let onOpenTechWorkshop: (TechMechanicTab) -> Void
+    let onOpenSpyFeature: (SpyFeatureModal) -> Void
+    let onOpenCaptainFeature: (CaptainFeatureModal) -> Void
     let onExpandBag: () -> String
     let onDismiss: () -> Void
 
@@ -82,6 +85,12 @@ struct NPCDialogOverlay: View {
         }
         if npc.id == 99 {
             return "Cơ khí lưu động: Công nghệ nâng cấp, Vượt bậc đồ Công Nghệ không? Có Đá công nghệ với Mạch bảo vệ thì càng chắc ăn."
+        }
+        if npc.id == 6 {
+            return "Suỵt... hàng hiếm đây, có chìa khóa thì mở hòm thử vận may."
+        }
+        if npc.id == 3 {
+            return "Chiến sĩ! Hoàn thành nhiệm vụ hằng ngày để nhận thưởng và thăng cấp quân hàm."
         }
         return "Chào đồng chí!"
     }
@@ -212,6 +221,35 @@ struct NPCDialogOverlay: View {
                         }
                         waveTile(index: 5, title: "Cấy Gen\ncông nghệ", scale: s) {
                             closeWithAnimation(delay: 0.14) { onOpenTechWorkshop(.cayGen) }
+                        }
+                    }
+                } else if npc.id == 6 {
+                    HStack(spacing: 5.0 * s) {
+                        waveTile(index: 0, title: "Chợ đen", scale: s) {
+                            closeWithAnimation(delay: 0.14) { onOpenShop(.blackMarket) }
+                        }
+                        waveTile(index: 1, title: "Hòm
+đảm bảo", scale: s) {
+                            closeWithAnimation(delay: 0.14) { onOpenSpyFeature(.guaranteedBox) }
+                        }
+                        waveTile(index: 2, title: "Mở hòm
+bí ẩn", scale: s) {
+                            closeWithAnimation(delay: 0.14) { onOpenSpyFeature(.mysteryBox) }
+                        }
+                    }
+                } else if npc.id == 3 {
+                    HStack(spacing: 5.0 * s) {
+                        waveTile(index: 0, title: "Nhiệm vụ
+hằng ngày", scale: s) {
+                            closeWithAnimation(delay: 0.14) { onOpenCaptainFeature(.dailyQuests) }
+                        }
+                        waveTile(index: 1, title: "Vòng quay
+may mắn", scale: s) {
+                            closeWithAnimation(delay: 0.14) { onOpenCaptainFeature(.luckyWheel) }
+                        }
+                        waveTile(index: 2, title: "Thẻ Pass
+Tuần/Tháng", scale: s) {
+                            closeWithAnimation(delay: 0.14) { onOpenCaptainFeature(.passCard) }
                         }
                     }
                 } else {
@@ -380,8 +418,17 @@ struct AuthenticScaledItemIcon: View {
             let sz = fittedSize(for: img)
             TimelineView(.animation(minimumInterval: 1.0 / 24.0)) { timeline in
                 let t = timeline.date.timeIntervalSinceReferenceDate
-                let ph = t.truncatingRemainder(dividingBy: 2.15)
-                let pulse: Double = (ph >= 0.88 && ph < 0.94) ? 0.58 : ((ph >= 0.98 && ph < 1.05) ? 0.74 : ((ph >= 1.56 && ph < 1.61) ? 0.42 : 0.08))
+                let ph = t.truncatingRemainder(dividingBy: 2.20)
+                let pulse: Double
+                if iconId == 19600 {
+                    // Nghỉ yên ~1.4s rồi giật 2-3 nhịp điện cam ngắn sắc nét, không chạy liên tục
+                    if ph >= 1.42 && ph < 1.47 { pulse = 0.86 }
+                    else if ph >= 1.52 && ph < 1.58 { pulse = 0.96 }
+                    else if ph >= 1.64 && ph < 1.68 { pulse = 0.52 }
+                    else { pulse = 0.0 }
+                } else {
+                    pulse = (ph >= 0.88 && ph < 0.94) ? 0.58 : ((ph >= 0.98 && ph < 1.05) ? 0.74 : ((ph >= 1.56 && ph < 1.61) ? 0.42 : 0.08))
+                }
                 ZStack {
                     Image(uiImage: img)
                         .resizable()
@@ -1343,6 +1390,7 @@ struct QuartermasterDualShopView: View {
         case .quanTrang: initKey = "giap"
         case .tienSiShop: initKey = "tiensi"
         case .techPartsShop: initKey = "linhkien"
+        case .blackMarket: initKey = "bm_hiem"
         case .phaHuy: initKey = "phahuy"
         default: initKey = "vatpham"
         }
@@ -1372,6 +1420,16 @@ struct QuartermasterDualShopView: View {
             return [
                 ("linhkien", "Linh kiện")
             ]
+        case .blackMarket:
+            return [
+                ("bm_hiem", "Hàng
+Hiếm"),
+                ("bm_sung", "Súng
+40k/Noel"),
+                ("bm_toc", "Tóc
+Hiếm"),
+                ("bm_skin", "Skin")
+            ]
         case .nangCap:
             return []
         case .phaHuy:
@@ -1393,6 +1451,20 @@ struct QuartermasterDualShopView: View {
         if mode == .techPartsShop {
             // Cửa hàng linh kiện NPC Cơ khí lưu động
             return all.filter { $0.isTechWorkshopItem }
+        }
+        if mode == .blackMarket {
+            switch selectedTabKey {
+            case "bm_hiem":
+                return all.filter { $0.category == "choden" }
+            case "bm_sung":
+                return all.filter { (635...644).contains($0.id) || (694...703).contains($0.id) || [114,124,134,144,154,164,174,184,194,204].contains($0.id) }
+            case "bm_toc":
+                return all.filter { (452...460).contains($0.id) }
+            case "bm_skin":
+                return all.filter { $0.id == 9600 || $0.isFullBodySkin }
+            default:
+                return all.filter { $0.category == "choden" }
+            }
         }
         if selectedTabKey == "giap" {
             // Tab Giáp chuẩn gốc: Quần (itype 1) + Áo (itype 2)

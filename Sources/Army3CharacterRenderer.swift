@@ -191,6 +191,17 @@ enum ArmyCharacterRenderer {
                 }
             }
         }
+
+        if showEffects && loadout.equippedSkinItemId == 9600 {
+            ArmyEquipmentEffects.drawDarkOrangeSkinElectricLeak(
+                in: &context,
+                footX: footX,
+                footY: footY,
+                scale: scale,
+                facingRight: facingRight,
+                elapsedTime: elapsedTime
+            )
+        }
     }
 
     /// Nhịp phát sáng chập chờn kiểu robot rò điện đồng bộ với các tia sét pixel nhảy vị trí trên 24 frame.
