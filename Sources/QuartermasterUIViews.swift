@@ -1324,7 +1324,6 @@ struct QuartermasterDualShopView: View {
         let impact = UIImpactFeedbackGenerator(style: .light)
         impact.impactOccurred()
         expandedShopItemId = nil
-        bulkQtyPickerOpen = false
         currentPage = clamped
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.65) {
             isPageTurnLocked = false
