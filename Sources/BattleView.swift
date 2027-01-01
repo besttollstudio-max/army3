@@ -1615,9 +1615,13 @@ private struct BattleWorldCanvas: View {
                         let ty = (pt.y - viewMinY) * s
                         let trailCol: Color = (p.isLaserBeam || p.laserInBeamPhase)
                             ? Color.cyan.opacity(frac * 0.85)
-                            : (p.isDarkOrangeChicken
-                                ? Color(red: 1.0, green: 0.52, blue: 0.14).opacity(frac * 0.65)
-                                : Color.white.opacity(frac * 0.45))
+                            : (p.isCaptainShield
+                                ? (idx % 3 == 0
+                                    ? Color(red: 0.95, green: 0.22, blue: 0.26).opacity(frac * 0.72)
+                                    : Color(red: 0.28, green: 0.72, blue: 1.0).opacity(frac * 0.78))
+                                : (p.isDarkOrangeChicken
+                                    ? Color(red: 1.0, green: 0.52, blue: 0.14).opacity(frac * 0.65)
+                                    : Color.white.opacity(frac * 0.45)))
                         context.fill(
                             Path(ellipseIn: CGRect(x: tx - r, y: ty - r, width: r * 2.0, height: r * 2.0)),
                             with: .color(trailCol)
@@ -1630,7 +1634,7 @@ private struct BattleWorldCanvas: View {
                 let bulletImg = resolveBulletSprite(p, store: store)
                 let rotRad: Double
                 if p.spinsInFlight {
-                    rotRad = p.age * 14.0
+                    rotRad = p.isCaptainShield ? (p.age * 24.0) : (p.age * 14.0)
                 } else {
                     let dvx = Double(p.laserInBeamPhase ? p.laserBeamStepX : p.vx)
                     let dvy = Double(p.laserInBeamPhase ? -p.laserBeamStepY : p.vy)
@@ -1638,8 +1642,9 @@ private struct BattleWorldCanvas: View {
                 }
 
                 if let bImg = bulletImg {
-                    let bw = max(10.0, min(28.0, bImg.size.width * 0.28)) * s
-                    let bh = max(10.0, min(28.0, bImg.size.height * 0.28)) * s
+                    let imgScale: CGFloat = p.isCaptainShield ? 0.30 : 0.28
+                    let bw = max(p.isCaptainShield ? 18.0 : 10.0, min(28.0, bImg.size.width * imgScale)) * s
+                    let bh = max(p.isCaptainShield ? 17.0 : 10.0, min(28.0, bImg.size.height * imgScale)) * s
                     context.drawLayer { layer in
                         layer.translateBy(x: px, y: py)
                         layer.rotate(by: Angle(radians: rotRad))
@@ -1684,6 +1689,21 @@ private struct BattleWorldCanvas: View {
                         Path(ellipseIn: CGRect(x: ex - ringR, y: ey - ringR, width: ringR * 2.0, height: ringR * 2.0)),
                         with: .color(Color(red: 1.0, green: 0.54, blue: 0.14).opacity(max(0.0, 1.0 - frac))),
                         lineWidth: 2.0 * s
+                    )
+                }
+                if e.isCaptainShockwave {
+                    let outerR = e.radius * CGFloat(0.55 + frac * 1.45) * s
+                    let innerR = e.radius * CGFloat(0.32 + frac * 1.05) * s
+                    let fade = max(0.0, 1.0 - frac)
+                    context.stroke(
+                        Path(ellipseIn: CGRect(x: ex - outerR, y: ey - outerR, width: outerR * 2.0, height: outerR * 2.0)),
+                        with: .color(Color(red: 0.24, green: 0.68, blue: 1.0).opacity(fade * 0.92)),
+                        lineWidth: 2.4 * s
+                    )
+                    context.stroke(
+                        Path(ellipseIn: CGRect(x: ex - innerR, y: ey - innerR, width: innerR * 2.0, height: innerR * 2.0)),
+                        with: .color(Color(red: 0.96, green: 0.22, blue: 0.26).opacity(fade * 0.85)),
+                        lineWidth: 1.6 * s
                     )
                 }
             }

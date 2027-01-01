@@ -172,6 +172,7 @@ enum BattleBulletStyle: Equatable {
     case mortar          // 5: Súng cối / Rocket (bulletType=11)
     case chicken         // 6: Súng Gà / Chiến Giáp Đen Cam (bulletType=19)
     case boomerang       // 7: Boomerang (bulletType=21)
+    case captainShield   // Captain America (bulletType=21, Boomerang xuyên đa mục tiêu)
     case axe             // 8: Rìu / Apache (bulletType=17)
     case laser           // 9: Lazer (bulletType=49)
     case goldenMonkey    // Khỉ Vàng v2 (chuối sét tím)
@@ -210,6 +211,7 @@ struct BattleWeaponBallistics {
     let craterRadius: Int
     let spinsInFlight: Bool
     let isDarkOrangeChicken: Bool
+    var isCaptainShield: Bool = false
 
     var aimCircleSpriteName: String {
         let span = maxAngleDeg - minAngleDeg
@@ -220,6 +222,16 @@ struct BattleWeaponBallistics {
     }
 
     static func resolve(weaponItem: ShopItemDef?, equippedSkinId: Int?) -> BattleWeaponBallistics {
+        if equippedSkinId == 395 || weaponItem?.id == 395 {
+            return BattleWeaponBallistics(
+                gunIndex: 7, bulletType: 21, minAngleDeg: -45, maxAngleDeg: 90,
+                windScale: 10, gravity: 50, powWindScale: 10, powGravity: 50,
+                spreadAngles: [0], bulletsPerShot: 1, powBulletsPerShot: 2, shotDelayTicks: 10,
+                usesForce2: false, isBoomerang: true, isLaser: false,
+                style: .captainShield, spriteName: "bull_khien.png", explosionName: "eff_no.png", explosionFrames: 5,
+                craterRadius: 20, spinsInFlight: true, isDarkOrangeChicken: false, isCaptainShield: true
+            )
+        }
         if equippedSkinId == 9600 || weaponItem?.id == 9600 {
             return BattleWeaponBallistics(
                 gunIndex: 6, bulletType: 19, minAngleDeg: -45, maxAngleDeg: 90,
@@ -798,6 +810,7 @@ struct BattleProjectile: Identifiable {
     let gravity: Int
     let spinsInFlight: Bool
     let isDarkOrangeChicken: Bool
+    var isCaptainShield: Bool = false
     let isPow: Bool
     let itemId: Int?
     let ignoreFighters: Bool
@@ -830,6 +843,7 @@ struct BattleProjectile: Identifiable {
     var laserBeamStepY: Int = 0
     var laserInBeamPhase: Bool = false
     var spawnedSecondary: Bool = false
+    var piercedFighterIds: Set<Int> = []
 
     var x: CGFloat
     var y: CGFloat
@@ -848,6 +862,7 @@ struct BattleExplosionVFX: Identifiable {
     let duration: Double
     let isFeatherBurst: Bool
     let isOrangeElectric: Bool
+    var isCaptainShockwave: Bool = false
 }
 
 struct BattleFloatingText: Identifiable {
@@ -1723,7 +1738,7 @@ final class ArmyBattleEngine: ObservableObject {
                 spriteName: ispec.sprite, explosionName: ispec.eff, explosionFrames: ispec.effFrames,
                 craterRadius: ispec.crater, damage: dmg,
                 windScale: ispec.windScale, gravity: ispec.gravity,
-                spinsInFlight: ispec.spins, isDarkOrangeChicken: false, isPow: false,
+                spinsInFlight: ispec.spins, isDarkOrangeChicken: false, isCaptainShield: false, isPow: false,
                 itemId: iid, ignoreFighters: ispec.ignoreFighters, passTerrain: ispec.passTerrain,
                 initFacingRight: vx > 0, isBoomerang: false,
                 isLaserBeam: false, isLaserPrimary: false, isChickenPrimary: false, isAxePrimary: false,
@@ -1752,14 +1767,14 @@ final class ArmyBattleEngine: ObservableObject {
         let ws = shot.isPow ? b.powWindScale : b.windScale
         let gv = shot.isPow ? b.powGravity : b.gravity
         let dmg = max(45, Int(Double(f.damage) * shot.perBulletDmgScale * powMult))
-        let isBoomerangActive = b.isBoomerang && !shot.isPow
+        let isBoomerangActive = b.isBoomerang && (!shot.isPow || b.isCaptainShield)
 
         projectiles.append(BattleProjectile(
             ownerId: f.id, team: f.team, style: b.style, bulletType: b.bulletType,
             spriteName: b.spriteName, explosionName: b.explosionName, explosionFrames: b.explosionFrames,
             craterRadius: shot.isPow ? (b.craterRadius + 6) : b.craterRadius,
             damage: dmg, windScale: ws, gravity: gv,
-            spinsInFlight: b.spinsInFlight, isDarkOrangeChicken: b.isDarkOrangeChicken, isPow: shot.isPow,
+            spinsInFlight: b.spinsInFlight, isDarkOrangeChicken: b.isDarkOrangeChicken, isCaptainShield: b.isCaptainShield, isPow: shot.isPow,
             itemId: nil, ignoreFighters: false, passTerrain: (b.bulletType == 1 && shot.isPow),
             initFacingRight: vx > 0, isBoomerang: isBoomerangActive,
             isLaserBeam: isLaserPow, isLaserPrimary: (b.isLaser && !shot.isPow),
@@ -1778,7 +1793,7 @@ final class ArmyBattleEngine: ObservableObject {
             spriteName: "bull_egg.png", explosionName: parent.explosionName, explosionFrames: parent.explosionFrames,
             craterRadius: parent.craterRadius + 4, damage: Int(Double(parent.damage) * 1.15),
             windScale: 10, gravity: 30,
-            spinsInFlight: false, isDarkOrangeChicken: parent.isDarkOrangeChicken, isPow: parent.isPow,
+            spinsInFlight: false, isDarkOrangeChicken: parent.isDarkOrangeChicken, isCaptainShield: false, isPow: parent.isPow,
             itemId: nil, ignoreFighters: false, passTerrain: false,
             initFacingRight: parent.initFacingRight, isBoomerang: false,
             isLaserBeam: false, isLaserPrimary: false, isChickenPrimary: false, isAxePrimary: false,
@@ -1812,7 +1827,7 @@ final class ArmyBattleEngine: ObservableObject {
                 spriteName: "bull_3.png", explosionName: parent.explosionName, explosionFrames: parent.explosionFrames,
                 craterRadius: max(14, parent.craterRadius - 3), damage: max(45, Int(Double(parent.damage) * 0.58)),
                 windScale: 30, gravity: 100,
-                spinsInFlight: true, isDarkOrangeChicken: false, isPow: parent.isPow,
+                spinsInFlight: true, isDarkOrangeChicken: false, isCaptainShield: false, isPow: parent.isPow,
                 itemId: nil, ignoreFighters: false, passTerrain: false,
                 initFacingRight: vx > 0, isBoomerang: false,
                 isLaserBeam: false, isLaserPrimary: false, isChickenPrimary: false, isAxePrimary: false,
@@ -1884,9 +1899,15 @@ final class ArmyBattleEngine: ObservableObject {
                 x0: p.ix, y0: p.iy,
                 x1: nx, y1: ny,
                 passTerrain: p.passTerrain,
-                ignoreFighters: p.ignoreFighters,
+                ignoreFighters: p.ignoreFighters || p.isCaptainShield,
                 allowSelfHit: (p.tickCount > 4)
             )
+
+            if p.isCaptainShield {
+                let endX = hit.hit ? hit.x : nx
+                let endY = hit.hit ? hit.y : ny
+                checkCaptainShieldPassThrough(&p, x0: p.ix, y0: p.iy, x1: endX, y1: endY)
+            }
 
             if hit.hit {
                 p.ix = hit.x
@@ -2063,7 +2084,7 @@ final class ArmyBattleEngine: ObservableObject {
                     explosionFrames: 4, craterRadius: (iid == 235) ? 26 : 22,
                     damage: max(85, Int(Double(p.damage) * (iid == 235 ? 1.45 : 0.55))),
                     windScale: 0, gravity: 40,
-                    spinsInFlight: (iid != 235), isDarkOrangeChicken: false, isPow: false,
+                    spinsInFlight: (iid != 235), isDarkOrangeChicken: false, isCaptainShield: false, isPow: false,
                     itemId: nil, ignoreFighters: false, passTerrain: false,
                     initFacingRight: true, isBoomerang: false,
                     isLaserBeam: (iid == 235), isLaserPrimary: false, isChickenPrimary: false, isAxePrimary: false,
@@ -2081,8 +2102,124 @@ final class ArmyBattleEngine: ObservableObject {
             ownerId: p.ownerId, team: p.team,
             spriteName: p.explosionName, frameCount: p.explosionFrames,
             isFeather: (p.style == .chicken), isOrangeElec: p.isDarkOrangeChicken,
-            includeSelf: true, itemId: p.itemId
+            isCaptainShockwave: p.isCaptainShield,
+            includeSelf: !p.isCaptainShield, itemId: p.itemId,
+            excludeFighterIds: p.isCaptainShield ? p.piercedFighterIds : []
         )
+    }
+
+    /// Chuẩn gốc $ipL.$MVg + $RWG(case 8): khiên Captain America bay xuyên nhiều mục tiêu trên cả lượt đi lẫn lượt vòng về,
+    /// mỗi mục tiêu bị chém qua đều nhận sát thương trực tiếp + hiệu ứng nổ điện eff_electric.png (4 frame) + vòng xung kích Vibranium.
+    private func checkCaptainShieldPassThrough(_ p: inout BattleProjectile, x0: Int, y0: Int, x1: Int, y1: Int) {
+        let dx = x1 - x0
+        let dy = y1 - y0
+        var dx1 = 0, dy1 = 0, dx2 = 0, dy2 = 0
+        if dx < 0 { dx1 = -1; dx2 = -1 } else if dx > 0 { dx1 = 1; dx2 = 1 }
+        if dy < 0 { dy1 = -1; dy2 = -1 } else if dy > 0 { dy1 = 1; dy2 = 1 }
+
+        var longest = abs(dx)
+        var shortest = abs(dy)
+        if longest <= shortest {
+            longest = abs(dy)
+            shortest = abs(dx)
+            dx2 = 0
+        } else {
+            dy2 = 0
+        }
+
+        var numerator = longest >> 1
+        var cx = x0
+        var cy = y0
+
+        let ownerIdx = fighters.firstIndex(where: { $0.id == p.ownerId })
+        let ownerLuck = ownerIdx.map { fighters[$0].luckPct } ?? 10.0
+        let ownerPierce = ownerIdx.map { fighters[$0].piercePct + (fighters[$0].pierceBuffShots > 0 ? 100 : 0) } ?? 0
+        let ownerLifesteal = ownerIdx.map { fighters[$0].lifestealPct + (fighters[$0].vampireTurns > 0 ? 40 : 0) } ?? 0
+        var totalHealed = 0
+
+        for _ in 0...longest {
+            for i in fighters.indices {
+                guard fighters[i].isAlive, fighters[i].ghostTurns <= 0 else { continue }
+                let fid = fighters[i].id
+                if fid == p.ownerId { continue }
+                if p.piercedFighterIds.contains(fid) { continue }
+
+                let fx = Int(fighters[i].x.rounded())
+                let fy = Int(fighters[i].y.rounded())
+                if abs(cx - fx) <= 13 && cy >= (fy - 36) && cy <= (fy + 4) {
+                    p.piercedFighterIds.insert(fid)
+
+                    let hitX = fighters[i].x
+                    let hitY = fighters[i].y - 17.0
+                    explosions.append(BattleExplosionVFX(
+                        x: hitX, y: hitY, radius: CGFloat(max(22, p.craterRadius)),
+                        spriteName: "eff_electric.png", frameCount: 4, duration: 0.42,
+                        isFeatherBurst: false, isOrangeElectric: false, isCaptainShockwave: true
+                    ))
+
+                    let critChance = min(45.0, ownerLuck * 0.55)
+                    let isCrit = Double.random(in: 0.0..<100.0) < critChance
+                    let critMult = isCrit ? 1.45 : 1.0
+                    let rawDefPct = fighters[i].defReductionPct
+                    let effDefPct = max(0.0, rawDefPct * (1.0 - min(1.0, Double(ownerPierce) / 100.0)))
+                    let isLucky = Double.random(in: 0.0..<100.0) < fighters[i].luckPct
+                    let luckyMult = isLucky ? 0.50 : 1.0
+                    let finalDmg = max(18, Int((Double(p.damage) * critMult * (1.0 - effDefPct / 100.0) * luckyMult).rounded()))
+
+                    fighters[i].hp = max(0, fighters[i].hp - finalDmg)
+                    fighters[i].damageTakenLastTurn += finalDmg
+                    fighters[i].powMeter = min(100.0, fighters[i].powMeter + Double(finalDmg) / Double(max(1, fighters[i].maxHP)) * 55.0)
+                    if let oi = ownerIdx, oi != i {
+                        fighters[oi].powMeter = min(100.0, fighters[oi].powMeter + 16.0)
+                        if fighters[oi].isPlayer { playerDamageDealt += finalDmg }
+                        if ownerLifesteal > 0 {
+                            totalHealed += max(1, finalDmg * ownerLifesteal / 100)
+                        }
+                    }
+
+                    addFloatingText(
+                        x: hitX + CGFloat.random(in: -8...8),
+                        y: hitY - 24.0,
+                        text: isCrit ? "XUYÊN CHÍ MẠNG! -\(finalDmg)" : (isLucky ? "LUCKY! -\(finalDmg)" : "XUYÊN! -\(finalDmg)"),
+                        color: isCrit ? Color.yellow : (isLucky ? Color(red: 0.45, green: 0.96, blue: 1.0) : Color(red: 0.35, green: 0.80, blue: 1.0))
+                    )
+
+                    if fighters[i].hp <= 0 {
+                        if mode == .training {
+                            fighters[i].hp = fighters[i].maxHP
+                            let sp = spawnPoint(index: fighters[i].isPlayer ? 0 : 1)
+                            fighters[i].x = sp.0
+                            fighters[i].y = sp.1
+                            fighters[i].vy = 0.0
+                            addFloatingText(x: sp.0, y: sp.1 - 40.0, text: "\(fighters[i].name) hồi đầy máu", color: Color.cyan)
+                        } else {
+                            fighters[i].isAlive = false
+                            if fighters[i].team == 1 { playerKills += 1 }
+                            else if fighters[i].isPlayer { playerDeaths += 1 }
+                        }
+                    }
+                }
+            }
+
+            numerator += shortest
+            if numerator >= longest {
+                numerator -= longest
+                cx += dx1
+                cy += dy1
+            } else {
+                cx += dx2
+                cy += dy2
+            }
+        }
+
+        if totalHealed > 0, let oi = ownerIdx, fighters[oi].isAlive {
+            let gain = min(totalHealed, fighters[oi].maxHP - fighters[oi].hp)
+            if gain > 0 {
+                fighters[oi].hp += gain
+                addFloatingText(x: fighters[oi].x, y: fighters[oi].y - 54.0, text: "+\(gain) HP", color: Color.green)
+            }
+        }
+        checkBattleVictoryOrDefeat()
     }
 
     private func triggerExplosion(
@@ -2091,7 +2228,9 @@ final class ArmyBattleEngine: ObservableObject {
         ownerId: Int, team: Int,
         spriteName: String, frameCount: Int,
         isFeather: Bool, isOrangeElec: Bool,
-        includeSelf: Bool, itemId: Int?
+        isCaptainShockwave: Bool = false,
+        includeSelf: Bool, itemId: Int?,
+        excludeFighterIds: Set<Int> = []
     ) {
         if radius > 0 {
             terrain.carveCrater(centerX: Int(x.rounded()), centerY: Int(y.rounded()), radius: radius, itemId: itemId)
@@ -2099,7 +2238,7 @@ final class ArmyBattleEngine: ObservableObject {
         explosions.append(BattleExplosionVFX(
             x: x, y: y, radius: CGFloat(max(18, radius)),
             spriteName: spriteName, frameCount: frameCount, duration: 0.38,
-            isFeatherBurst: isFeather, isOrangeElectric: isOrangeElec
+            isFeatherBurst: isFeather, isOrangeElectric: isOrangeElec, isCaptainShockwave: isCaptainShockwave
         ))
 
         let ownerIdx = fighters.firstIndex(where: { $0.id == ownerId })
@@ -2111,6 +2250,7 @@ final class ArmyBattleEngine: ObservableObject {
 
         for i in fighters.indices where fighters[i].isAlive {
             if !includeSelf && fighters[i].id == ownerId { continue }
+            if excludeFighterIds.contains(fighters[i].id) { continue }
             if fighters[i].ghostTurns > 0 { continue }
 
             let cx = fighters[i].x
@@ -2246,7 +2386,8 @@ final class ArmyBattleEngine: ObservableObject {
                         ownerId: f.id, footX: fx, footY: fy, worldAngle: ang, force: previewForce,
                         windScale: ws, gravity: gv,
                         ignoreFighters: false, passTerrain: (b.bulletType == 1 && isPow),
-                        isBoomerang: (b.isBoomerang && !isPow), marginX: marginX
+                        isBoomerang: (b.isBoomerang && (!isPow || b.isCaptainShield)), marginX: marginX,
+                        pierceFighters: b.isCaptainShield
                     )
                     paths.append(BattleAimPath(id: idx, points: sim.points, hitPoint: sim.hitPoint, hitFighterName: sim.hitName, isSecondary: false))
                     if let hn = sim.hitName { bestHitLabel = "TRÚNG: \(hn)" }
@@ -2296,7 +2437,7 @@ final class ArmyBattleEngine: ObservableObject {
     private func simulateSingleBallisticPath(
         ownerId: Int, footX: Int, footY: Int, worldAngle: Int, force: Int,
         windScale: Int, gravity: Int, ignoreFighters: Bool, passTerrain: Bool,
-        isBoomerang: Bool, marginX: Int
+        isBoomerang: Bool, marginX: Int, pierceFighters: Bool = false
     ) -> (points: [CGPoint], hitPoint: CGPoint?, hitName: String?) {
         let muzzle = Army3FixedMath.muzzlePoint(footX: footX, footY: footY, worldAngle: worldAngle)
         let vx = (force * Army3FixedMath.cosFixed(worldAngle)) >> 10
@@ -2304,14 +2445,15 @@ final class ArmyBattleEngine: ObservableObject {
         return simulateFromState(
             ownerId: ownerId, startX: muzzle.x, startY: muzzle.y, vx0: vx, vy0: vy,
             windScale: windScale, gravity: gravity, ignoreFighters: ignoreFighters,
-            passTerrain: passTerrain, isBoomerang: isBoomerang, marginX: marginX
+            passTerrain: passTerrain, isBoomerang: isBoomerang, marginX: marginX,
+            pierceFighters: pierceFighters
         )
     }
 
     private func simulateFromState(
         ownerId: Int, startX: Int, startY: Int, vx0: Int, vy0: Int,
         windScale: Int, gravity: Int, ignoreFighters: Bool, passTerrain: Bool,
-        isBoomerang: Bool, marginX: Int
+        isBoomerang: Bool, marginX: Int, pierceFighters: Bool = false
     ) -> (points: [CGPoint], hitPoint: CGPoint?, hitName: String?) {
         var pts: [CGPoint] = []
         pts.reserveCapacity(120)
@@ -2325,22 +2467,40 @@ final class ArmyBattleEngine: ObservableObject {
         let ax = (windX * windScale) / 100
         let ay = (windY * windScale) / 100
         var accX = 0, accY = 0, accG = 0
+        var piercedNames: [String] = []
+        var lastPiercedPt: CGPoint? = nil
 
         for step in 1...200 {
             pts.append(CGPoint(x: CGFloat(x), y: CGFloat(y)))
             if x < -marginX || x > mapDef.width + marginX || y > mapDef.height + 100 || y < -2 * mapDef.height {
-                return (pts, nil, nil)
+                let joined = piercedNames.isEmpty ? nil : piercedNames.joined(separator: ", ")
+                return (pts, lastPiercedPt, joined)
             }
             let nx = x + vx
             let ny = y + vy
+            if pierceFighters && !ignoreFighters {
+                let fHit = bresenhamCollision(
+                    ownerId: ownerId, x0: x, y0: y, x1: nx, y1: ny,
+                    passTerrain: true, ignoreFighters: false, allowSelfHit: false
+                )
+                if let fIdx = fHit.hitFighterIdx {
+                    let nm = fighters[fIdx].name
+                    if !piercedNames.contains(nm) {
+                        piercedNames.append(nm)
+                    }
+                    lastPiercedPt = CGPoint(x: CGFloat(fHit.x), y: CGFloat(fHit.y))
+                }
+            }
             let hit = bresenhamCollision(
                 ownerId: ownerId, x0: x, y0: y, x1: nx, y1: ny,
-                passTerrain: passTerrain, ignoreFighters: ignoreFighters, allowSelfHit: (step > 4)
+                passTerrain: passTerrain, ignoreFighters: ignoreFighters || pierceFighters, allowSelfHit: (step > 4)
             )
             if hit.hit {
                 let hp = CGPoint(x: CGFloat(hit.x), y: CGFloat(hit.y))
                 pts.append(hp)
-                let hName = hit.hitFighterIdx.map { fighters[$0].name }
+                let hName = pierceFighters
+                    ? (piercedNames.isEmpty ? nil : piercedNames.joined(separator: ", "))
+                    : hit.hitFighterIdx.map { fighters[$0].name }
                 return (pts, hp, hName)
             }
             x = nx; y = ny

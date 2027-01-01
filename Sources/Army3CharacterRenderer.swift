@@ -141,7 +141,7 @@ enum ArmyCharacterRenderer {
         let layers = store.resolveLayers(cf: cf, loadout: loadout, elapsedTime: elapsedTime)
         guard !layers.isEmpty else { return }
 
-        let bagVisible = !loadout.bagRemoved
+        let bagVisible = !loadout.bagRemoved && (loadout.skinPartsOverride == nil || loadout.skinPartsOverride?.bagPartId != nil)
         let activeBagFx = showEffects
             ? ArmyEquipmentEffects.resolveBag(bagItemId: loadout.equippedBagItemId, bagVisible: bagVisible)
             : nil
