@@ -158,24 +158,10 @@ enum ArmyCharacterRenderer {
             }
         }
 
-        if let bagFx = activeBagFx {
-            ArmyEquipmentEffects.drawBagEffect(
-                in: &context,
-                cf: cf,
-                bagFx: bagFx,
-                footX: footX,
-                footY: footY,
-                scale: scale,
-                facingRight: facingRight,
-                elapsedTime: elapsedTime
-            )
-        }
-
-        context.drawLayer { layer in
-            layer.translateBy(x: footX, y: footY)
-            layer.scaleBy(x: (facingRight ? 1.0 : -1.0) * scale, y: scale)
-
-            for item in layers {
+        let drawSingleLayer: (inout GraphicsContext, ArmySpriteLayer) -> Void = { ctx, item in
+            ctx.drawLayer { layer in
+                layer.translateBy(x: footX, y: footY)
+                layer.scaleBy(x: (facingRight ? 1.0 : -1.0) * scale, y: scale)
                 let resolved = layer.resolve(Image(uiImage: item.image))
                 let w = item.image.size.width
                 let h = item.image.size.height
@@ -190,6 +176,50 @@ enum ArmyCharacterRenderer {
                     layer.draw(resolved, in: drawRect)
                 }
             }
+        }
+
+        var drewMidBagFx = false
+        for item in layers {
+            drawSingleLayer(&context, item)
+            if item.slot == 5, let bagFx = activeBagFx {
+                ArmyEquipmentEffects.drawMidBagEffect(
+                    in: &context,
+                    cf: cf,
+                    bagFx: bagFx,
+                    footX: footX,
+                    footY: footY,
+                    scale: scale,
+                    facingRight: facingRight,
+                    elapsedTime: elapsedTime
+                )
+                drewMidBagFx = true
+            }
+        }
+
+        if !drewMidBagFx, let bagFx = activeBagFx {
+            ArmyEquipmentEffects.drawMidBagEffect(
+                in: &context,
+                cf: cf,
+                bagFx: bagFx,
+                footX: footX,
+                footY: footY,
+                scale: scale,
+                facingRight: facingRight,
+                elapsedTime: elapsedTime
+            )
+        }
+
+        if let bagFx = activeBagFx {
+            ArmyEquipmentEffects.drawForegroundBagEffect(
+                in: &context,
+                cf: cf,
+                bagFx: bagFx,
+                footX: footX,
+                footY: footY,
+                scale: scale,
+                facingRight: facingRight,
+                elapsedTime: elapsedTime
+            )
         }
 
         if showEffects && loadout.equippedSkinItemId == 9600 {

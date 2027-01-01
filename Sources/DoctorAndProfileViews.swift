@@ -682,7 +682,7 @@ struct LobbyLeftMenuDrawerView: View {
         let gemNames = entry.socketedGemIds.compactMap { inventory.itemDef(forId: $0)?.name }
         VStack(spacing: 4.0 * s) {
             VStack(alignment: .leading, spacing: 2.0 * s) {
-                ForEach(inventory.comparedStatLines(for: item, compareWithEquipped: true)) { statLine in
+                ForEach(inventory.comparedStatLines(for: item, meta: entry.socketMeta, compareWithEquipped: true)) { statLine in
                     Text(statLine.text)
                         .font(.system(size: 9.5 * s, weight: statLine.tone == .neutral ? .semibold : .bold))
                         .foregroundColor(statCompareColor(for: statLine.tone))
@@ -692,6 +692,11 @@ struct LobbyLeftMenuDrawerView: View {
                     .font(.system(size: 9.3 * s, weight: meetsLv ? .semibold : .bold))
                     .foregroundColor(meetsLv ? Color.white : Color(red: 1.0, green: 0.26, blue: 0.22))
                     .shadow(color: Color.black.opacity(0.55), radius: 0.5, x: 0.0, y: 0.6)
+                ForEach(entry.socketMeta.techSummaryLines, id: \.self) { tLine in
+                    Text(tLine)
+                        .font(.system(size: 8.8 * s, weight: .bold))
+                        .foregroundColor(Color(red: 0.42, green: 0.96, blue: 0.58))
+                }
                 if entry.holes > 0 {
                     Text("Lỗ khảm: \(entry.socketedGemIds.count)/\(entry.holes)")
                         .font(.system(size: 8.9 * s, weight: .semibold))
@@ -903,7 +908,7 @@ struct LobbyLeftMenuDrawerView: View {
 
                 Spacer(minLength: 4.0 * s)
 
-                if meta.holes > 0 {
+                if meta.hasAnyBadge {
                     SocketPipsRow(meta: meta, scale: s)
                         .padding(.trailing, isEquipped ? 7.0 * s : 2.0 * s)
                 }
@@ -935,7 +940,7 @@ struct LobbyLeftMenuDrawerView: View {
         let gemNames = slot.socketMeta.gemIds.compactMap { inventory.itemDef(forId: $0)?.name }
         VStack(spacing: 4.0 * s) {
             VStack(alignment: .leading, spacing: 2.0 * s) {
-                ForEach(item.statSummaryLines, id: \.self) { line in
+                ForEach(item.effectiveStatLines(meta: slot.socketMeta), id: \.self) { line in
                     Text(line)
                         .font(.system(size: 9.5 * s, weight: .semibold))
                         .foregroundColor(Color.white)
@@ -945,6 +950,11 @@ struct LobbyLeftMenuDrawerView: View {
                     .font(.system(size: 9.3 * s, weight: meetsLv ? .semibold : .bold))
                     .foregroundColor(meetsLv ? Color.white : Color(red: 1.0, green: 0.26, blue: 0.22))
                     .shadow(color: Color.black.opacity(0.55), radius: 0.5, x: 0.0, y: 0.6)
+                ForEach(slot.socketMeta.techSummaryLines, id: \.self) { tLine in
+                    Text(tLine)
+                        .font(.system(size: 8.8 * s, weight: .bold))
+                        .foregroundColor(Color(red: 0.42, green: 0.96, blue: 0.58))
+                }
                 if slot.socketMeta.holes > 0 {
                     Text("Lỗ khảm: \(slot.socketMeta.gemIds.count)/\(slot.socketMeta.holes)")
                         .font(.system(size: 8.9 * s, weight: .semibold))
@@ -995,7 +1005,7 @@ struct LobbyLeftMenuDrawerView: View {
         let gemNames = entry.socketedGemIds.compactMap { inventory.itemDef(forId: $0)?.name }
         VStack(spacing: 4.0 * s) {
             VStack(alignment: .leading, spacing: 2.0 * s) {
-                ForEach(inventory.comparedStatLines(for: item, compareWithEquipped: true)) { statLine in
+                ForEach(inventory.comparedStatLines(for: item, meta: entry.socketMeta, compareWithEquipped: true)) { statLine in
                     Text(statLine.text)
                         .font(.system(size: 9.5 * s, weight: statLine.tone == .neutral ? .semibold : .bold))
                         .foregroundColor(statCompareColor(for: statLine.tone))
@@ -1005,6 +1015,11 @@ struct LobbyLeftMenuDrawerView: View {
                     .font(.system(size: 9.3 * s, weight: meetsLv ? .semibold : .bold))
                     .foregroundColor(meetsLv ? Color.white : Color(red: 1.0, green: 0.26, blue: 0.22))
                     .shadow(color: Color.black.opacity(0.55), radius: 0.5, x: 0.0, y: 0.6)
+                ForEach(entry.socketMeta.techSummaryLines, id: \.self) { tLine in
+                    Text(tLine)
+                        .font(.system(size: 8.8 * s, weight: .bold))
+                        .foregroundColor(Color(red: 0.42, green: 0.96, blue: 0.58))
+                }
                 if entry.holes > 0 {
                     Text("Lỗ khảm: \(entry.socketedGemIds.count)/\(entry.holes)")
                         .font(.system(size: 8.9 * s, weight: .semibold))
@@ -1989,6 +2004,8 @@ struct DoctorWorkshopView: View {
                     let finalStr = PlayerInventoryStore.formatRatePct(info.finalRate)
                     let baseStr = PlayerInventoryStore.formatRatePct(info.baseRate)
                     let multStr = String(format: "%.1f", 1.0 + Double(info.luckPct) / 100.0)
+                    let feeStr = PlayerInventoryStore.formatCurrency(info.xuCost)
+                    let maxTurns = gEntry.quantity / 5
                     Text("5× \(gDef.name)  →  1× \(next.name)")
                         .font(.system(size: 8.6 * s, weight: .bold))
                         .foregroundColor(Color(red: 0.56, green: 0.96, blue: 1.0))
@@ -1996,6 +2013,9 @@ struct DoctorWorkshopView: View {
                     Text("Tỉ lệ thành công: \(finalStr)" + (info.luckPct > 0 ? " (gốc \(baseStr) × \(multStr))" : ""))
                         .font(.system(size: 8.4 * s, weight: .semibold))
                         .foregroundColor(Color(red: 1.0, green: 0.90, blue: 0.35))
+                    Text("Phí: \(feeStr) xu / lượt  ·  Ghép tối đa \(maxTurns) lượt")
+                        .font(.system(size: 7.9 * s, weight: .semibold))
+                        .foregroundColor(inventory.xu >= info.xuCost ? Color.white.opacity(0.90) : Color(red: 1.0, green: 0.48, blue: 0.44))
                 } else {
                     Text("\(gDef.name) đã đạt cấp tối đa, không ghép tiếp được.")
                         .font(.system(size: 8.4 * s, weight: .semibold))
@@ -2007,22 +2027,44 @@ struct DoctorWorkshopView: View {
             .background(RoundedRectangle(cornerRadius: 5.0 * s).fill(slotCardBg))
 
             if info.nextItem != nil && gEntry.quantity >= 5, let gid = selectedMergeGemId {
-                ClassicDrawerGoldButton(title: "Ghép ngọc", width: 88.0 * s, height: 27.0 * s, scale: s) {
-                    let res = inventory.mergeGems(
-                        gemEntryId: gid,
-                        luckStoneEntryId: selectedLuckStoneId,
-                        insuranceEntryId: selectedInsuranceId
-                    )
-                    if inventory.bagEntries.first(where: { $0.id == gid }) == nil {
-                        selectedMergeGemId = nil
+                let maxTurns = gEntry.quantity / 5
+                HStack(spacing: 8.0 * s) {
+                    ClassicDrawerGoldButton(title: "Ghép 1", width: 78.0 * s, height: 27.0 * s, scale: s) {
+                        let res = inventory.mergeGems(
+                            gemEntryId: gid,
+                            luckStoneEntryId: selectedLuckStoneId,
+                            insuranceEntryId: selectedInsuranceId
+                        )
+                        if inventory.bagEntries.first(where: { $0.id == gid }) == nil {
+                            selectedMergeGemId = nil
+                        }
+                        if let lid = selectedLuckStoneId, inventory.bagEntries.first(where: { $0.id == lid }) == nil {
+                            selectedLuckStoneId = nil
+                        }
+                        if let iid = selectedInsuranceId, inventory.bagEntries.first(where: { $0.id == iid }) == nil {
+                            selectedInsuranceId = nil
+                        }
+                        showResult(res.message, ok: res.ok)
                     }
-                    if let lid = selectedLuckStoneId, inventory.bagEntries.first(where: { $0.id == lid }) == nil {
-                        selectedLuckStoneId = nil
+                    if maxTurns >= 2 {
+                        ClassicDrawerGoldButton(title: "Ghép tối đa", width: 92.0 * s, height: 27.0 * s, scale: s) {
+                            let res = inventory.mergeGemsMax(
+                                gemEntryId: gid,
+                                luckStoneEntryId: selectedLuckStoneId,
+                                insuranceEntryId: selectedInsuranceId
+                            )
+                            if inventory.bagEntries.first(where: { $0.id == gid }) == nil {
+                                selectedMergeGemId = nil
+                            }
+                            if let lid = selectedLuckStoneId, inventory.bagEntries.first(where: { $0.id == lid }) == nil {
+                                selectedLuckStoneId = nil
+                            }
+                            if let iid = selectedInsuranceId, inventory.bagEntries.first(where: { $0.id == iid }) == nil {
+                                selectedInsuranceId = nil
+                            }
+                            showResult(res.message, ok: res.ok)
+                        }
                     }
-                    if let iid = selectedInsuranceId, inventory.bagEntries.first(where: { $0.id == iid }) == nil {
-                        selectedInsuranceId = nil
-                    }
-                    showResult(res.message, ok: res.ok)
                 }
             } else if info.nextItem != nil && gEntry.quantity < 5 {
                 Text("Cần thêm \(5 - gEntry.quantity) viên \(gDef.name) để ghép.")
@@ -2033,9 +2075,9 @@ struct DoctorWorkshopView: View {
 
         guideBox(
             lines: [
-                "- Mỗi lượt ghép cần 5 viên ngọc cùng loại, cùng cấp -> 1 viên cấp cao hơn (tối đa cấp XI).",
-                "- Đá may mắn tăng nhân theo tỉ lệ gốc: ×1.2 (+20%), ×1.3 (+30%), ×1.4 (+40%).",
-                "- Thất bại mất 1 viên (bỏ Bảo hiểm vào sẽ giữ lại toàn bộ ngọc)."
+                "- Mỗi lượt cần 5 viên cùng loại, cùng cấp + phí xu theo cấp (tối đa cấp XI).",
+                "- Đá may mắn nhân theo tỉ lệ gốc: ×1.2 (+20%), ×1.3 (+30%), ×1.4 (+40%).",
+                "- Ghép tối đa tự dừng khi hết xu, hết ngọc hoặc hết Đá may mắn / Bảo hiểm đã bỏ."
             ],
             scale: s
         )

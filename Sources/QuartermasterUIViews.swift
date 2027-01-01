@@ -2084,7 +2084,7 @@ struct QuartermasterDualShopView: View {
         VStack(spacing: 4.5 * s) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2.2 * s) {
-                    ForEach(item.statSummaryLines, id: \.self) { line in
+                    ForEach(item.effectiveStatLines(meta: slot.socketMeta), id: \.self) { line in
                         Text(line)
                             .font(.system(size: 9.6 * s, weight: .semibold))
                             .foregroundColor(Color.white)
@@ -2094,7 +2094,7 @@ struct QuartermasterDualShopView: View {
                         .font(.system(size: 9.3 * s, weight: meetsLv ? .semibold : .bold))
                         .foregroundColor(meetsLv ? Color.white : Color(red: 1.0, green: 0.26, blue: 0.22))
                         .shadow(color: Color.black.opacity(0.55), radius: 0.5, x: 0.0, y: 0.6)
-                    if slot.socketMeta.holes > 0 {
+                    if slot.socketMeta.hasAnyBadge {
                         socketSummaryBadge(meta: slot.socketMeta, scale: s)
                     }
                 }
@@ -2155,7 +2155,7 @@ struct QuartermasterDualShopView: View {
         VStack(spacing: 4.5 * s) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2.2 * s) {
-                    ForEach(inventory.comparedStatLines(for: item, compareWithEquipped: true)) { statLine in
+                    ForEach(inventory.comparedStatLines(for: item, meta: entry.socketMeta, compareWithEquipped: true)) { statLine in
                         Text(statLine.text)
                             .font(.system(size: 9.6 * s, weight: statLine.tone == .neutral ? .semibold : .bold))
                             .foregroundColor(statCompareColor(for: statLine.tone))
@@ -2165,7 +2165,7 @@ struct QuartermasterDualShopView: View {
                         .font(.system(size: 9.3 * s, weight: meetsLv ? .semibold : .bold))
                         .foregroundColor(meetsLv ? Color.white : Color(red: 1.0, green: 0.26, blue: 0.22))
                         .shadow(color: Color.black.opacity(0.55), radius: 0.5, x: 0.0, y: 0.6)
-                    if entry.holes > 0 {
+                    if entry.socketMeta.hasAnyBadge {
                         socketSummaryBadge(meta: entry.socketMeta, scale: s)
                     }
                 }
@@ -2271,15 +2271,23 @@ struct QuartermasterDualShopView: View {
     @ViewBuilder
     private func socketSummaryBadge(meta: ItemSocketMeta, scale s: CGFloat) -> some View {
         let names = meta.gemIds.compactMap { inventory.itemDef(forId: $0)?.name }
-        VStack(alignment: .leading, spacing: 1.5 * s) {
-            Text("Lỗ khảm: \(meta.gemIds.count)/\(meta.holes)")
-                .font(.system(size: 8.2 * s, weight: .semibold))
-                .foregroundColor(Color(red: 0.56, green: 0.95, blue: 1.0))
-            if !names.isEmpty {
-                Text(names.joined(separator: " · "))
-                    .font(.system(size: 7.8 * s, weight: .medium))
-                    .foregroundColor(Color(red: 1.0, green: 0.92, blue: 0.45))
-                    .fixedSize(horizontal: false, vertical: true)
+        let techLines = meta.techSummaryLines
+        VStack(alignment: .leading, spacing: 1.6 * s) {
+            ForEach(techLines, id: \.self) { tLine in
+                Text(tLine)
+                    .font(.system(size: 8.2 * s, weight: .bold))
+                    .foregroundColor(Color(red: 0.42, green: 0.96, blue: 0.58))
+            }
+            if meta.holes > 0 {
+                Text("Lỗ khảm: \(meta.gemIds.count)/\(meta.holes)")
+                    .font(.system(size: 8.2 * s, weight: .semibold))
+                    .foregroundColor(Color(red: 0.56, green: 0.95, blue: 1.0))
+                if !names.isEmpty {
+                    Text(names.joined(separator: " · "))
+                        .font(.system(size: 7.8 * s, weight: .medium))
+                        .foregroundColor(Color(red: 1.0, green: 0.92, blue: 0.45))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
     }
@@ -2331,7 +2339,7 @@ struct QuartermasterDualShopView: View {
 
                 Spacer(minLength: 4.0 * s)
 
-                if socketMeta.holes > 0 {
+                if socketMeta.hasAnyBadge {
                     SocketPipsRow(meta: socketMeta, scale: s)
                         .padding(.trailing, isEquipped ? 7.0 * s : 2.0 * s)
                 }

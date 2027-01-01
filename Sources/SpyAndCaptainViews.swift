@@ -583,7 +583,7 @@ struct CaptainDailyQuestView: View {
                             .foregroundColor(Color.white)
                             .lineLimit(1)
                         Spacer()
-                        ClassicActionPillButton(title: "Tập luyện (+EXP)", bgColor: Color(red: 0.22, green: 0.78, blue: 0.44), textColor: Color.white, scale: s * 0.90) {
+                        ClassicActionPillButton(title: "Tập luyện (\(inventory.remainingDailyDrills)/\(PlayerInventoryStore.maxDailyDrills))", bgColor: Color(red: 0.22, green: 0.78, blue: 0.44), textColor: Color.white, scale: s * 0.90, disabled: inventory.remainingDailyDrills <= 0) {
                             statusText = inventory.completeTrainingDrill()
                         }
                         ClassicActionPillButton(title: "Làm mới ngày", bgColor: Color(red: 0.25, green: 0.45, blue: 0.72), textColor: Color.white, scale: s * 0.90) {
@@ -793,7 +793,7 @@ struct CaptainLuckyWheelView: View {
 
                             if recentResults.isEmpty {
                                 Spacer()
-                                Text("Chưa có lượt quay nào.\nMỗi lượt quay nhận thêm +80 EXP quân hàm!")
+                                Text("Chưa có lượt quay nào.\nMỗi lượt quay nhận thêm +40 EXP quân hàm!")
                                     .font(.system(size: 9.2 * s, weight: .semibold))
                                     .foregroundColor(Color.white.opacity(0.75))
                                     .multilineTextAlignment(.center)
@@ -919,10 +919,10 @@ struct CaptainPassView: View {
                             .lineLimit(1)
                         Spacer()
                         if !pass.isActive {
-                            ClassicActionPillButton(title: "Thẻ tuần (90 ngọc)", scale: s * 0.88) {
+                            ClassicActionPillButton(title: "Thẻ tuần (350 ngọc)", scale: s * 0.88) {
                                 statusText = inventory.activatePass(isMonthly: false).message
                             }
-                            ClassicActionPillButton(title: "Thẻ tháng (250 ngọc)", bgColor: Color(red: 1.0, green: 0.50, blue: 0.14), textColor: Color.white, scale: s * 0.88) {
+                            ClassicActionPillButton(title: "Thẻ tháng (950 ngọc)", bgColor: Color(red: 1.0, green: 0.50, blue: 0.14), textColor: Color.white, scale: s * 0.88) {
                                 statusText = inventory.activatePass(isMonthly: true).message
                             }
                         }

@@ -208,7 +208,8 @@ struct TechMechanicWorkshopView: View {
         let ownChip = inventory.quantityOfItemInBag(487)
         let ownStone = inventory.quantityOfItemInBag(486)
         let ownCircuit = inventory.quantityOfItemInBag(488)
-        let finalRate = min(100, req.baseRate + (useTechStone && ownStone > 0 ? 20 : 0))
+        let finalRate = min(100.0, req.baseRate * (useTechStone && ownStone > 0 ? 1.2 : 1.0))
+        let rateText = PlayerInventoryStore.formatRatePct(finalRate)
 
         HStack(spacing: 8.0 * s) {
             slotBox(title: "Trang bị", item: eqDef, meta: eqDef != nil ? meta : nil, scale: s) { selectedEquip = nil }
@@ -223,7 +224,7 @@ struct TechMechanicWorkshopView: View {
                             .font(.system(size: 7.6 * s, weight: .bold))
                             .foregroundColor(equipGreen)
                     } else {
-                        Text("Nâng +\(curLv) → +\(curLv + 1) · Tỉ lệ \(finalRate)%")
+                        Text("Nâng +\(curLv) → +\(curLv + 1) · Tỉ lệ \(rateText)")
                             .font(.system(size: 7.6 * s, weight: .bold))
                             .foregroundColor(priceYellow)
                         Text("Phí: \(PlayerInventoryStore.formatCurrency(req.xuCost)) xu · +\((curLv + 1) * 5)% chỉ số")
@@ -256,7 +257,7 @@ struct TechMechanicWorkshopView: View {
                     .foregroundColor(Color(red: 0.62, green: 0.92, blue: 1.0))
                     .padding(.top, 2.0 * s)
                 HStack(spacing: 6.0 * s) {
-                    optionalTogglePill(itemId: 486, title: "Đá CN (+20%)", own: ownStone, isOn: useTechStone && ownStone > 0, scale: s) {
+                    optionalTogglePill(itemId: 486, title: "Đá CN (×1.2)", own: ownStone, isOn: useTechStone && ownStone > 0, scale: s) {
                         if ownStone > 0 { useTechStone.toggle() }
                     }
                     optionalTogglePill(itemId: 488, title: "Mạch bảo vệ", own: ownCircuit, isOn: useProtectCircuit && ownCircuit > 0, scale: s) {
@@ -292,7 +293,7 @@ struct TechMechanicWorkshopView: View {
         }()
 
         VStack(alignment: .leading, spacing: 5.0 * s) {
-            Text("Đồ gốc cấp V + 2 phôi cùng loại (+0, chưa ngọc) + 1 Đá công nghệ → Đồ Công Nghệ (phôi bộ nào ra bộ đó, giữ nguyên +cấp, lỗ, ngọc, Gen).")
+            Text("Đồ gốc cấp V + 2 phôi cùng loại (+0, chưa ngọc) + 3 Đá CN + 500.000 xu → Đồ Công Nghệ (tỉ lệ 25%; xịt giữ nguyên Đồ gốc, mất 2 phôi + nguyên liệu).")
                 .font(.system(size: 7.0 * s, weight: .semibold))
                 .foregroundColor(Color.white.opacity(0.90))
 
@@ -303,7 +304,7 @@ struct TechMechanicWorkshopView: View {
             }
 
             HStack(spacing: 6.0 * s) {
-                materialBadge(itemId: 486, label: "Đá CN", need: 1, own: ownStone, scale: s)
+                materialBadge(itemId: 486, label: "Đá CN", need: 3, own: ownStone, scale: s)
                 Spacer(minLength: 4.0)
                 if let out = previewOut {
                     HStack(spacing: 4.0 * s) {
@@ -317,7 +318,7 @@ struct TechMechanicWorkshopView: View {
                             .lineLimit(2)
                     }
                 } else {
-                    Text("Hỗ trợ: DELTA (4 món)\nSWAT / SAS (Quần, Áo, Balo)")
+                    Text("Hỗ trợ: DELTA & SAS (4 món)\nSWAT (Quần, Áo, Balo)")
                         .font(.system(size: 6.8 * s, weight: .semibold))
                         .foregroundColor(priceYellow)
                 }
@@ -389,7 +390,8 @@ struct TechMechanicWorkshopView: View {
         let meta = enhanceEquip.map { inventory.socketMeta(for: $0) } ?? .empty
         let ownTemplate = inventory.quantityOfItemInBag(578)
         let ownSuper = inventory.quantityOfItemInBag(579)
-        let rate = 55 + (useSuperStone && ownSuper > 0 ? 25 : 0)
+        let rate: Double = 30.0 * (useSuperStone && ownSuper > 0 ? 1.2 : 1.0)
+        let rateText = PlayerInventoryStore.formatRatePct(rate)
 
         VStack(alignment: .leading, spacing: 5.0 * s) {
             HStack(spacing: 8.0 * s) {
@@ -402,7 +404,7 @@ struct TechMechanicWorkshopView: View {
                         Text(meta.enhanceRank.isEmpty ? "Chưa tăng cường" : "Bậc hiện tại: \(meta.enhanceRank) (+\(meta.enhanceBonusPct)% gốc)")
                             .font(.system(size: 7.4 * s, weight: .bold))
                             .foregroundColor(meta.enhanceRank.isEmpty ? Color.white.opacity(0.75) : equipGreen)
-                        Text("Tỉ lệ thành công: \(rate)% (ngẫu nhiên bậc S..I)")
+                        Text("Tỉ lệ: \(rateText) · Phí 100.000 xu (bậc S cực hiếm 2%)")
                             .font(.system(size: 7.0 * s, weight: .semibold))
                             .foregroundColor(priceYellow)
                     } else {
@@ -416,7 +418,7 @@ struct TechMechanicWorkshopView: View {
 
             HStack(spacing: 8.0 * s) {
                 materialBadge(itemId: 578, label: "Mẫu TC", need: 1, own: ownTemplate, scale: s)
-                optionalTogglePill(itemId: 579, title: "Đá siêu cường (+25%)", own: ownSuper, isOn: useSuperStone && ownSuper > 0, scale: s) {
+                optionalTogglePill(itemId: 579, title: "Đá siêu cường (×1.2)", own: ownSuper, isOn: useSuperStone && ownSuper > 0, scale: s) {
                     if ownSuper > 0 { useSuperStone.toggle() }
                 }
             }
@@ -439,6 +441,7 @@ struct TechMechanicWorkshopView: View {
         let eqDef = genEquip.flatMap { inventory.itemDef(for: $0) }
         let meta = genEquip.map { inventory.socketMeta(for: $0) } ?? .empty
         let ownGen = inventory.quantityOfItemInBag(503)
+        let genReq = inventory.techGeneRequirement(currentCount: meta.techGenCount)
 
         VStack(alignment: .leading, spacing: 5.0 * s) {
             HStack(spacing: 8.0 * s) {
@@ -451,11 +454,17 @@ struct TechMechanicWorkshopView: View {
                         Text("Gen đã cấy: \(meta.techGenCount)/2 (+\(meta.techGenCount)% tất cả chỉ số)")
                             .font(.system(size: 7.4 * s, weight: .bold))
                             .foregroundColor(equipGreen)
-                        Text("Thành công 100% · Cấy xong không gỡ được.")
-                            .font(.system(size: 6.9 * s, weight: .semibold))
-                            .foregroundColor(Color.white.opacity(0.82))
+                        if meta.techGenCount >= 2 {
+                            Text("Đã đạt tối đa 2/2 Gen công nghệ.")
+                                .font(.system(size: 6.9 * s, weight: .semibold))
+                                .foregroundColor(priceYellow)
+                        } else {
+                            Text("Gen \(meta.techGenCount + 1): tỉ lệ \(genReq.rate)% · Phí \(PlayerInventoryStore.formatCurrency(genReq.xuCost)) xu · Xịt mất Gen.")
+                                .font(.system(size: 6.9 * s, weight: .semibold))
+                                .foregroundColor(priceYellow)
+                        }
                     } else {
-                        Text("Chọn Quần, Áo, Nón hoặc Balo bên phải để cấy Gen công nghệ (+1% tất cả chỉ số/gen, tối đa 2 gen/món).")
+                        Text("Chọn Quần, Áo, Nón hoặc Balo bên phải để cấy Gen (+1% tất cả chỉ số/gen; Gen 1: 40%, Gen 2: 20%).")
                             .font(.system(size: 7.2 * s, weight: .semibold))
                             .foregroundColor(Color.white.opacity(0.86))
                     }
