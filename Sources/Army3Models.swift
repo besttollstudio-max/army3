@@ -911,6 +911,7 @@ struct ItemStatOption: Hashable {
         case 13: return "Ngăn chứa +\(value)"
         case 14: return "Thời gian nạp đạn \(value)"
         case 18: return "Tất cả chỉ số +\(value)%"
+        case 26: return "Cự ly di chuyển +\(value)%"
         case 34: return "Giảm thời gian nạp đạn \(value)%"
         case 35: return "Xuyên giáp \(value)%"
         case 36: return "Hút máu \(value)% sát thương gây ra"
@@ -939,6 +940,7 @@ struct ItemStatOption: Hashable {
         case 13: return "Ngăn chứa -\(value)"
         case 14: return "Thời gian nạp đạn -\(value)"
         case 18: return "Tất cả chỉ số -\(value)%"
+        case 26: return "Cự ly di chuyển -\(value)%"
         default: return "-\(value)"
         }
     }
@@ -2268,6 +2270,7 @@ final class PlayerInventoryStore: ObservableObject {
         var weaponReload = 280
         var weaponBullets = 1
         var reloadReducePct = 0
+        var moveRangePct = 0
         var piercePct = 0
         var lifestealPct = 0
         var regenPct = 0
@@ -2300,6 +2303,8 @@ final class PlayerInventoryStore: ObservableObject {
                 case 11: pctBonus[5] += opt.value // Tốc độ +%
                 case 18:
                     for k in 0..<6 { pctBonus[k] += opt.value }
+                case 26:
+                    moveRangePct += opt.value
                 default: break
                 }
             }
@@ -2386,7 +2391,8 @@ final class PlayerInventoryStore: ObservableObject {
         let speedReloadReduce = min(0.40, Double(totalSpeed) * 0.0025)
         let afterSpeedReload = Double(weaponReload) * (1.0 - speedReloadReduce)
         let finalReload = max(100, Int((afterSpeedReload * (1.0 - Double(reloadReducePct) / 100.0)).rounded()))
-        let movePx = 60 + totalSpeed * 2
+        let baseMovePx = 45 + totalSpeed
+        let movePx = max(35, Int((Double(baseMovePx) * (1.0 + Double(moveRangePct) / 100.0)).rounded()))
         let psBase: Int = (totalHP / 30) + (totalAtk / 3) + (totalDef * 2)
         let psExtra: Int = totalLuck + totalTeam + (totalSpeed * 2) + (gauntletStoneCount * 40)
         let powerScore: Int = max(1, psBase + psExtra)
