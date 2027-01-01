@@ -859,44 +859,99 @@ private struct BattleWorldCanvas: View {
             let mapW = CGFloat(engine.mapDef.width)
             let mapH = CGFloat(engine.mapDef.height)
 
-            // 1. Hậu cảnh bản đồ chuẩn gốc 3 lớp parallax
-            context.fill(
-                Path(CGRect(origin: .zero, size: size)),
-                with: .linearGradient(
-                    Gradient(colors: [Color(red: 0.10, green: 0.30, blue: 0.56), Color(red: 0.34, green: 0.62, blue: 0.88)]),
-                    startPoint: CGPoint(x: 0.0, y: 0.0),
-                    endPoint: CGPoint(x: 0.0, y: size.height)
+            // 1. Hậu cảnh bản đồ chuẩn gốc (5 lớp nguyên bản b64..b60 + tuyết rơi cho Cầu băng bgId = 6)
+            let waterScreenY = (engine.waterY - viewMinY) * s
+
+            if bgId == 6 {
+                let x4Scale = 0.25 * s
+
+                context.fill(
+                    Path(CGRect(origin: .zero, size: size)),
+                    with: .linearGradient(
+                        Gradient(colors: [
+                            Color(red: 7.0 / 255.0, green: 86.0 / 255.0, blue: 165.0 / 255.0),
+                            Color(red: 126.0 / 255.0, green: 168.0 / 255.0, blue: 210.0 / 255.0),
+                            Color(red: 192.0 / 255.0, green: 205.0 / 255.0, blue: 231.0 / 255.0)
+                        ]),
+                        startPoint: CGPoint(x: 0.0, y: 0.0),
+                        endPoint: CGPoint(x: 0.0, y: max(size.height * 0.72, waterScreenY))
+                    )
                 )
-            )
-            if let sky = store.battleImage(named: "bg_\(bgId)_sky.jpg") {
-                context.draw(context.resolve(Image(uiImage: sky)), in: CGRect(origin: .zero, size: size))
-            }
-            if let mid = store.battleImage(named: "bg_\(bgId)_mid.png") {
-                let drawH = size.height * 0.88
-                let drawW = mid.size.width * (drawH / max(1.0, mid.size.height))
-                let off = (viewMinX * s * 0.22).truncatingRemainder(dividingBy: max(1.0, drawW))
-                var x = -off
-                if x > 0.0 { x -= drawW }
-                let resolved = context.resolve(Image(uiImage: mid))
-                while x < size.width + drawW {
-                    context.draw(resolved, in: CGRect(x: x, y: size.height - drawH, width: drawW + 1.0, height: drawH))
-                    x += drawW
+
+                func tileIceLayer(_ imgName: String, bottomY: CGFloat, parallax: CGFloat, scaleMul: CGFloat = 1.0, driftX: CGFloat = 0.0) {
+                    guard let img = store.battleImage(named: imgName) else { return }
+                    let drawW = img.size.width * x4Scale * scaleMul
+                    let drawH = img.size.height * x4Scale * scaleMul
+                    guard drawW > 2.0 && drawH > 2.0 else { return }
+                    let stepW = max(1.0, drawW - 0.8)
+                    let rawOff = (viewMinX * s * parallax + driftX).truncatingRemainder(dividingBy: stepW)
+                    let off = rawOff < 0.0 ? rawOff + stepW : rawOff
+                    var x = -off
+                    if x > 0.0 { x -= stepW }
+                    let resolved = context.resolve(Image(uiImage: img))
+                    while x < size.width + stepW {
+                        context.draw(resolved, in: CGRect(x: x, y: bottomY - drawH, width: drawW + 0.8, height: drawH))
+                        x += stepW
+                    }
                 }
-            }
-            if let near = store.battleImage(named: "bg_\(bgId)_near.png") {
-                let drawH = size.height * 0.72
-                let drawW = near.size.width * (drawH / max(1.0, near.size.height))
-                let off = (viewMinX * s * 0.42).truncatingRemainder(dividingBy: max(1.0, drawW))
-                var x = -off
-                if x > 0.0 { x -= drawW }
-                let resolved = context.resolve(Image(uiImage: near))
-                while x < size.width + drawW {
-                    context.draw(resolved, in: CGRect(x: x, y: size.height - drawH + 8.0, width: drawW + 1.0, height: drawH))
-                    x += drawW
+
+                // Tầng 1: Trời tuyết & mây mù xa (b64)
+                tileIceLayer("bg_6_4.png", bottomY: waterScreenY - 58.0 * s, parallax: 0.06, scaleMul: 1.55)
+                // Tầng 2: Dãy đỉnh núi tuyết xa (b63)
+                tileIceLayer("bg_6_3.png", bottomY: waterScreenY - 22.0 * s, parallax: 0.14, scaleMul: 1.25)
+                // Tầng 3: Rặng núi băng trung cảnh (b62)
+                tileIceLayer("bg_6_2.png", bottomY: waterScreenY - 12.0 * s, parallax: 0.24, scaleMul: 1.18)
+                // Tầng 4: Tảng đá băng nhọn sát mặt nước (b61)
+                tileIceLayer("bg_6_1.png", bottomY: waterScreenY + 3.0 * s, parallax: 0.36, scaleMul: 1.04)
+
+                // Tầng 5: Biển băng xanh thẫm + tảng băng trôi nổi (b60)
+                if waterScreenY < size.height {
+                    context.fill(
+                        Path(CGRect(x: 0.0, y: waterScreenY, width: size.width, height: max(0.0, size.height - waterScreenY))),
+                        with: .color(Color(red: 0.0 / 255.0, green: 66.0 / 255.0, blue: 120.0 / 255.0))
+                    )
+                    let seaH = 31.0 * s * 1.18
+                    tileIceLayer("bg_6_0.png", bottomY: waterScreenY + seaH, parallax: 0.46, scaleMul: 1.18, driftX: CGFloat(t * 4.0))
+                }
+            } else {
+                context.fill(
+                    Path(CGRect(origin: .zero, size: size)),
+                    with: .linearGradient(
+                        Gradient(colors: [Color(red: 0.10, green: 0.30, blue: 0.56), Color(red: 0.34, green: 0.62, blue: 0.88)]),
+                        startPoint: CGPoint(x: 0.0, y: 0.0),
+                        endPoint: CGPoint(x: 0.0, y: size.height)
+                    )
+                )
+                if let sky = store.battleImage(named: "bg_\(bgId)_sky.jpg") {
+                    context.draw(context.resolve(Image(uiImage: sky)), in: CGRect(origin: .zero, size: size))
+                }
+                if let mid = store.battleImage(named: "bg_\(bgId)_mid.png") {
+                    let drawH = size.height * 0.88
+                    let drawW = mid.size.width * (drawH / max(1.0, mid.size.height))
+                    let off = (viewMinX * s * 0.22).truncatingRemainder(dividingBy: max(1.0, drawW))
+                    var x = -off
+                    if x > 0.0 { x -= drawW }
+                    let resolved = context.resolve(Image(uiImage: mid))
+                    while x < size.width + drawW {
+                        context.draw(resolved, in: CGRect(x: x, y: size.height - drawH, width: drawW + 1.0, height: drawH))
+                        x += drawW
+                    }
+                }
+                if let near = store.battleImage(named: "bg_\(bgId)_near.png") {
+                    let drawH = size.height * 0.72
+                    let drawW = near.size.width * (drawH / max(1.0, near.size.height))
+                    let off = (viewMinX * s * 0.42).truncatingRemainder(dividingBy: max(1.0, drawW))
+                    var x = -off
+                    if x > 0.0 { x -= drawW }
+                    let resolved = context.resolve(Image(uiImage: near))
+                    while x < size.width + drawW {
+                        context.draw(resolved, in: CGRect(x: x, y: size.height - drawH + 8.0, width: drawW + 1.0, height: drawH))
+                        x += drawW
+                    }
                 }
             }
 
-            // 2. Địa hình phá đất thật
+            // 2. Địa hình phá đất thật (2x sắc nét)
             if let terrImg = engine.terrain.renderedImage {
                 let rect = CGRect(
                     x: -viewMinX * s,
@@ -908,8 +963,7 @@ private struct BattleWorldCanvas: View {
             }
 
             // 3. Mặt nước gốc đáy map
-            let waterScreenY = (engine.waterY - viewMinY) * s
-            if waterScreenY < size.height {
+            if bgId != 6 && waterScreenY < size.height {
                 context.fill(
                     Path(CGRect(x: 0.0, y: waterScreenY, width: size.width, height: max(0.0, size.height - waterScreenY))),
                     with: .color(Color(red: 0.05, green: 0.34, blue: 0.62).opacity(0.66))
@@ -923,6 +977,37 @@ private struct BattleWorldCanvas: View {
                     while wx < size.width + ww {
                         context.draw(resolved, in: CGRect(x: wx, y: waterScreenY - 4.0 * s, width: ww + 0.5, height: wh))
                         wx += ww
+                    }
+                }
+            }
+
+            // 3b. Tuyết rơi gốc (eff_tuyet1..3) trên bản đồ Cầu băng bgId = 6
+            if bgId == 6 && showEffects {
+                let snowImgs = [
+                    store.battleImage(named: "eff_tuyet1.png"),
+                    store.battleImage(named: "eff_tuyet2.png"),
+                    store.battleImage(named: "eff_tuyet3.png")
+                ].compactMap { $0 }
+                let flakeCount = 34
+                for idx in 0..<flakeCount {
+                    let speedY = 22.0 + Double(idx % 5) * 7.5
+                    let phaseY = Double((idx * 73) % 100) / 100.0
+                    let pyNorm = armyWrapUnit((t * speedY / Double(max(120.0, size.height))) + phaseY)
+                    let fy = CGFloat(pyNorm) * (size.height + 24.0) - 12.0
+                    let baseX = CGFloat((idx * 139 + 29) % 1000) / 1000.0 * (size.width + 60.0)
+                    let windDrift = CGFloat(t * (10.0 + Double(idx % 3) * 5.0)) + CGFloat(Foundation.sin(t * 1.4 + Double(idx))) * 10.0
+                    let rawX = (baseX + windDrift - viewMinX * s * 0.20).truncatingRemainder(dividingBy: size.width + 60.0)
+                    let fx = (rawX < 0.0 ? rawX + size.width + 60.0 : rawX) - 30.0
+                    if !snowImgs.isEmpty {
+                        let sImg = snowImgs[idx % snowImgs.count]
+                        let sz = max(2.8, min(6.5, sImg.size.width * 0.24 * s))
+                        context.drawLayer { layer in
+                            layer.opacity = 0.62 + 0.30 * Double(idx % 3) / 2.0
+                            layer.draw(layer.resolve(Image(uiImage: sImg)), in: CGRect(x: fx, y: fy, width: sz, height: sz))
+                        }
+                    } else {
+                        let r: CGFloat = (idx % 3 == 0 ? 2.2 : 1.5) * s
+                        context.fill(Path(ellipseIn: CGRect(x: fx, y: fy, width: r * 2.0, height: r * 2.0)), with: .color(Color.white.opacity(0.72)))
                     }
                 }
             }

@@ -4629,17 +4629,43 @@ final class Army3AssetStore {
                     )
                 )
             } else {
-                for alt in part.pi where alt.count == 3 && alt[0] != 0 {
-                    if let fallbackImg = spriteImage(forIconId: alt[0]) {
-                        layers.append(
-                            ArmySpriteLayer(
-                                image: fallbackImg,
-                                dx: CGFloat(cDx + alt[1]) * z,
-                                dy: CGFloat(cDy + alt[2]) * z,
-                                slot: entry.slot
+                var resolvedWalkFallback = false
+                if entry.slot == 1 && (6...9).contains(piIdx) {
+                    let mappedIdx: Int
+                    switch piIdx {
+                    case 6: mappedIdx = 0
+                    case 7: mappedIdx = 2
+                    case 8: mappedIdx = 1
+                    default: mappedIdx = 3
+                    }
+                    if mappedIdx < part.pi.count {
+                        let alt = part.pi[mappedIdx]
+                        if alt.count == 3 && alt[0] != 0, let fallbackImg = spriteImage(forIconId: alt[0]) {
+                            layers.append(
+                                ArmySpriteLayer(
+                                    image: fallbackImg,
+                                    dx: CGFloat(cDx + alt[1]) * z,
+                                    dy: CGFloat(cDy + alt[2]) * z,
+                                    slot: entry.slot
+                                )
                             )
-                        )
-                        break
+                            resolvedWalkFallback = true
+                        }
+                    }
+                }
+                if !resolvedWalkFallback {
+                    for alt in part.pi where alt.count == 3 && alt[0] != 0 {
+                        if let fallbackImg = spriteImage(forIconId: alt[0]) {
+                            layers.append(
+                                ArmySpriteLayer(
+                                    image: fallbackImg,
+                                    dx: CGFloat(cDx + alt[1]) * z,
+                                    dy: CGFloat(cDy + alt[2]) * z,
+                                    slot: entry.slot
+                                )
+                            )
+                            break
+                        }
                     }
                 }
             }

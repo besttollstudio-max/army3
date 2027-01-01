@@ -318,13 +318,16 @@ struct BattleWeaponBallistics {
 final class BattleTerrainBuffer {
     let width: Int
     let height: Int
-    private var pixels: [UInt8] // RGBA8888
+    private let renderScale: Int = 2
+    private var pixelW: Int { width * renderScale }
+    private var pixelH: Int { height * renderScale }
+    private var pixels: [UInt8] // RGBA8888 2x sắc nét
     private(set) var renderedImage: UIImage?
 
     init(map: BattleMapDef) {
         self.width = max(320, map.width)
         self.height = max(300, map.height)
-        self.pixels = [UInt8](repeating: 0, count: self.width * self.height * 4)
+        self.pixels = [UInt8](repeating: 0, count: (self.width * 2) * (self.height * 2) * 4)
         buildInitialTerrain(map: map)
     }
 
@@ -332,30 +335,34 @@ final class BattleTerrainBuffer {
         let store = Army3AssetStore.shared
         let cs = CGColorSpaceCreateDeviceRGB()
         let bitmapInfo = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue)
+        let pw = pixelW
+        let ph = pixelH
+        let rs = CGFloat(renderScale)
 
         pixels.withUnsafeMutableBytes { rawBuf in
             guard let basePtr = rawBuf.baseAddress,
                   let ctx = CGContext(
                       data: basePtr,
-                      width: width,
-                      height: height,
+                      width: pw,
+                      height: ph,
                       bitsPerComponent: 8,
-                      bytesPerRow: width * 4,
+                      bytesPerRow: pw * 4,
                       space: cs,
                       bitmapInfo: bitmapInfo.rawValue
                   ) else { return }
 
-            ctx.translateBy(x: 0.0, y: CGFloat(height))
+            ctx.interpolationQuality = .none
+            ctx.translateBy(x: 0.0, y: CGFloat(ph))
             ctx.scaleBy(x: 1.0, y: -1.0)
 
             for entry in map.bricks where entry.count >= 3 {
                 let bid = entry[0]
-                let bx = CGFloat(entry[1])
-                let by = CGFloat(entry[2])
+                let bx = CGFloat(entry[1]) * rs
+                let by = CGFloat(entry[2]) * rs
                 guard let img = store.battleImage(named: "brick_\(bid).png"),
                       let cg = img.cgImage else { continue }
-                let bw = CGFloat(cg.width) * 0.5
-                let bh = CGFloat(cg.height) * 0.5
+                let bw = CGFloat(cg.width)
+                let bh = CGFloat(cg.height)
                 ctx.saveGState()
                 ctx.translateBy(x: bx, y: by + bh)
                 ctx.scaleBy(x: 1.0, y: -1.0)
@@ -368,7 +375,9 @@ final class BattleTerrainBuffer {
 
     func isSolid(x: Int, y: Int) -> Bool {
         guard x >= 0 && x < width && y >= 0 && y < height else { return false }
-        let idx = (y * width + x) * 4 + 3
+        let px = x * renderScale
+        let py = y * renderScale
+        let idx = (py * pixelW + px) * 4 + 3
         return pixels[idx] > 42
     }
 
@@ -393,24 +402,28 @@ final class BattleTerrainBuffer {
     }
 
     func carveCrater(centerX: Int, centerY: Int, radius: Int) {
-        let r = max(6, radius)
-        let rRim = r + 3
+        let cx = centerX * renderScale
+        let cy = centerY * renderScale
+        let r = max(6, radius) * renderScale
+        let rRim = r + 3 * renderScale
         let rSq = r * r
         let rRimSq = rRim * rRim
+        let pw = pixelW
+        let ph = pixelH
 
-        let minX = max(0, centerX - rRim)
-        let maxX = min(width - 1, centerX + rRim)
-        let minY = max(0, centerY - rRim)
-        let maxY = min(height - 1, centerY + rRim)
+        let minX = max(0, cx - rRim)
+        let maxX = min(pw - 1, cx + rRim)
+        let minY = max(0, cy - rRim)
+        let maxY = min(ph - 1, cy + rRim)
         guard minX <= maxX && minY <= maxY else { return }
 
         var dirty = false
         for y in minY...maxY {
-            let dy = y - centerY
+            let dy = y - cy
             let dySq = dy * dy
-            let rowBase = y * width
+            let rowBase = y * pw
             for x in minX...maxX {
-                let dx = x - centerX
+                let dx = x - cx
                 let dSq = dx * dx + dySq
                 let idx = (rowBase + x) * 4
                 if dSq <= rSq {
@@ -439,12 +452,14 @@ final class BattleTerrainBuffer {
         guard let provider = CGDataProvider(data: data as CFData) else { return }
         let cs = CGColorSpaceCreateDeviceRGB()
         let bitmapInfo = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue)
+        let pw = pixelW
+        let ph = pixelH
         if let cg = CGImage(
-            width: width,
-            height: height,
+            width: pw,
+            height: ph,
             bitsPerComponent: 8,
             bitsPerPixel: 32,
-            bytesPerRow: width * 4,
+            bytesPerRow: pw * 4,
             space: cs,
             bitmapInfo: bitmapInfo,
             provider: provider,
@@ -725,7 +740,12 @@ final class ArmyBattleEngine: ObservableObject {
     private var lastTimestamp: CFTimeInterval = 0.0
     private weak var inventoryRef: PlayerInventoryStore?
 
-    var waterY: CGFloat { CGFloat(mapDef.height) - 18.0 }
+    var waterY: CGFloat {
+        if mapDef.id == 0 || mapDef.bgId == 6 {
+            return 434.0
+        }
+        return CGFloat(mapDef.height) - 18.0
+    }
 
     var activeFighter: BattleFighter? {
         guard activeFighterIndex >= 0 && activeFighterIndex < fighters.count else { return nil }
@@ -751,11 +771,11 @@ final class ArmyBattleEngine: ObservableObject {
         self.inventoryRef = inventory
 
         let maps = Army3AssetStore.shared.battleMaps
-        let fallbackMap = BattleMapDef(id: 11, name: "Cây cầu băng", bgId: 22, width: 800, height: 600, bricks: [], spawns: [[301, 378], [466, 378]])
+        let fallbackMap = BattleMapDef(id: 0, name: "Cầu băng", bgId: 6, width: 1050, height: 520, bricks: [], spawns: [[458, 378], [786, 378]])
         if let mid = request.mapId, let found = maps.first(where: { $0.id == mid }) {
             self.mapDef = found
         } else if request.mode == .training {
-            self.mapDef = maps.first(where: { $0.id == 11 }) ?? maps.first ?? fallbackMap
+            self.mapDef = maps.first(where: { $0.id == 0 }) ?? maps.first ?? fallbackMap
         } else {
             self.mapDef = maps.randomElement() ?? fallbackMap
         }
@@ -804,6 +824,7 @@ final class ArmyBattleEngine: ObservableObject {
         let sp0 = spawnPoint(index: 0)
         let startAngle = CGFloat(max(pBallistics.minAngleDeg, min(pBallistics.maxAngleDeg, 35)))
 
+        let trainingMoveCap = (mode == .training) ? max(160, sum.movePx) : max(55, sum.movePx)
         let playerFighter = BattleFighter(
             id: 0,
             name: pName,
@@ -814,7 +835,7 @@ final class ArmyBattleEngine: ObservableObject {
             ballistics: pBallistics,
             x: sp0.0,
             y: sp0.1,
-            facingRight: sp0.0 < CGFloat(mapDef.width) * 0.5,
+            facingRight: true,
             aimAngleDeg: startAngle,
             maxHP: max(1000, sum.maxHP),
             hp: max(1000, sum.maxHP),
@@ -823,8 +844,8 @@ final class ArmyBattleEngine: ObservableObject {
             luckPct: sum.luckPct,
             reloadTime: max(100, sum.reloadTime),
             reloadClock: 0,
-            maxMovePx: CGFloat(max(55, sum.movePx)),
-            moveLeftPx: CGFloat(max(55, sum.movePx)),
+            maxMovePx: CGFloat(trainingMoveCap),
+            moveLeftPx: CGFloat(trainingMoveCap),
             piercePct: sum.piercePct,
             lifestealPct: sum.lifestealPct,
             regenPct: sum.regenPct,
@@ -833,7 +854,8 @@ final class ArmyBattleEngine: ObservableObject {
 
         var list: [BattleFighter] = [playerFighter]
 
-        // Luyện tập 1v1 chuẩn gốc với Phiến quân (Nón IS I part 159 + Bộ Cảm Tử parts 177/178/180 + AT4 part 57)
+        // Chế độ Luyện tập solo: vào thẳng Cầu băng một mình (không thả Phiến quân / bot)
+        if mode != .training {
         let sp1 = spawnPoint(index: 1)
         var rebelLoadout = ArmyClassicLoadout(hairIndex: 1, outfitIndex: 0, weaponIndex: 0)
         rebelLoadout.hairRemoved = true
@@ -873,6 +895,7 @@ final class ArmyBattleEngine: ObservableObject {
             teamStat: 0
         )
         list.append(rebel)
+        }
 
         self.fighters = list
         self.cameraX = sp0.0
@@ -1121,7 +1144,7 @@ final class ArmyBattleEngine: ObservableObject {
         if moveInputDir != 0 && !isChargingShot {
             fighters[idx].facingRight = (moveInputDir > 0)
             if fighters[idx].moveLeftPx > 0.2 {
-                let speed: CGFloat = 58.0
+                let speed: CGFloat = 42.0
                 let step = CGFloat(moveInputDir) * speed * CGFloat(dt)
                 let targetX = min(CGFloat(mapDef.width - 18), max(18.0, fighters[idx].x + step))
                 let curX = Int(fighters[idx].x.rounded())
@@ -1129,12 +1152,12 @@ final class ArmyBattleEngine: ObservableObject {
                 let curY = Int(fighters[idx].y.rounded())
 
                 if newX != curX {
-                    if let nextGy = terrain.groundY(nearX: newX, startY: max(0, curY - 12)) {
+                    if let nextGy = terrain.groundY(nearX: newX, startY: max(0, curY - 14)) {
                         let climb = curY - nextGy
-                        if climb <= 10 {
+                        if climb <= 14 {
                             let moved = abs(targetX - fighters[idx].x)
                             fighters[idx].x = targetX
-                            if climb >= -10 {
+                            if climb >= -14 {
                                 fighters[idx].y = CGFloat(nextGy)
                             }
                             fighters[idx].moveLeftPx = max(0.0, fighters[idx].moveLeftPx - moved)
@@ -1179,7 +1202,8 @@ final class ArmyBattleEngine: ObservableObject {
     }
 
     private func updateFightersPhysics(dt: Double) {
-        let runFrames = [2, 3, 4, 5, 6]
+        // Hoạt ảnh ĐI BỘ chuẩn gốc Mobi Army 3 trong trận (charInfo 18..22: cầm súng ngang, bước chân đi từng nhịp)
+        let walkFrames = [18, 19, 20, 21, 22]
         for i in fighters.indices where fighters[i].isAlive {
             if fighters[i].recoilTimer > 0.0 {
                 fighters[i].recoilTimer = max(0.0, fighters[i].recoilTimer - dt)
@@ -1187,10 +1211,10 @@ final class ArmyBattleEngine: ObservableObject {
 
             if fighters[i].animState == .running {
                 fighters[i].animTimer += dt
-                let fIdx = Int(fighters[i].animTimer / 0.065) % runFrames.count
-                fighters[i].animCf = runFrames[fIdx]
+                let fIdx = Int(fighters[i].animTimer / 0.095) % walkFrames.count
+                fighters[i].animCf = walkFrames[fIdx]
                 fighters[i].skinRow = 1
-                fighters[i].skinCol = Int(fighters[i].animTimer * 13.0) % 8
+                fighters[i].skinCol = Int(fighters[i].animTimer * 9.0) % 8
             } else {
                 fighters[i].animTimer += dt
                 fighters[i].animCf = Int(fighters[i].animTimer / 0.55) % 2
@@ -1225,8 +1249,6 @@ final class ArmyBattleEngine: ObservableObject {
             }
 
             if fighters[i].y >= waterY {
-                fighters[i].hp = 0
-                fighters[i].isAlive = false
                 explosions.append(BattleExplosionVFX(
                     x: fighters[i].x,
                     y: waterY - 8.0,
@@ -1237,10 +1259,23 @@ final class ArmyBattleEngine: ObservableObject {
                     isFeatherBurst: false,
                     isOrangeElectric: false
                 ))
-                addFloatingText(x: fighters[i].x, y: waterY - 34.0, text: "Rơi nước!", color: Color.cyan)
-                if fighters[i].team == 1 { playerKills += 1 }
-                else if fighters[i].isPlayer { playerDeaths += 1 }
-                checkBattleVictoryOrDefeat()
+                if mode == .training && fighters[i].isPlayer {
+                    let sp = spawnPoint(index: 0)
+                    fighters[i].x = sp.0
+                    fighters[i].y = sp.1
+                    fighters[i].vy = 0.0
+                    fighters[i].hp = fighters[i].maxHP
+                    fighters[i].moveLeftPx = fighters[i].maxMovePx
+                    fighters[i].animState = .idle
+                    addFloatingText(x: sp.0, y: sp.1 - 36.0, text: "Hồi sinh trên cầu", color: Color.cyan)
+                } else {
+                    fighters[i].hp = 0
+                    fighters[i].isAlive = false
+                    addFloatingText(x: fighters[i].x, y: waterY - 34.0, text: "Rơi nước!", color: Color.cyan)
+                    if fighters[i].team == 1 { playerKills += 1 }
+                    else if fighters[i].isPlayer { playerDeaths += 1 }
+                    checkBattleVictoryOrDefeat()
+                }
             }
         }
     }
@@ -2300,6 +2335,7 @@ final class ArmyBattleEngine: ObservableObject {
 
     @discardableResult
     private func checkBattleVictoryOrDefeat() -> Bool {
+        if mode == .training { return false }
         guard battleResult == nil else { return true }
         let team0Alive = fighters.contains(where: { $0.team == 0 && $0.isAlive })
         let team1Alive = fighters.contains(where: { $0.team == 1 && $0.isAlive })
