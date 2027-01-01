@@ -1687,16 +1687,11 @@ final class PlayerInventoryStore: ObservableObject {
 
     var lobbyThemeShortLabel: String {
         switch lobbyThemeMode {
-        case 1: return "Tết
-Sáng"
-        case 2: return "Tết
-Chiều"
-        case 3: return "Tết
-Đêm"
-        case 4: return "Sảnh
-Công Nghệ"
-        default: return "Tết
-Tự động"
+        case 1: return "Tết\nSáng"
+        case 2: return "Tết\nChiều"
+        case 3: return "Tết\nĐêm"
+        case 4: return "Sảnh\nCông Nghệ"
+        default: return "Tết\nTự động"
         }
     }
 

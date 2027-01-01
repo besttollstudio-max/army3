@@ -432,6 +432,7 @@ struct BattleQueuedShot {
     let powerRatio: CGFloat
     let styleOverride: BattleBulletStyle?
     let damageScale: Double
+    let isPow: Bool
 }
 
 struct BattleItemSlotState: Identifiable {
@@ -840,6 +841,7 @@ final class ArmyBattleEngine: ObservableObject {
         fighters[idx].pendingItemOverride = nil
 
         let angle = fighters[idx].aimAngleDeg
+        let firedWithPow = fighters[idx].powArmed
         var delayAcc = 0.0
 
         for volley in 0..<mult {
@@ -865,7 +867,8 @@ final class ArmyBattleEngine: ObservableObject {
                         angleDeg: angle + spread,
                         powerRatio: powerRatio,
                         styleOverride: style,
-                        damageScale: ovr == 228 ? 0.65 : (ovr == 238 || ovr == 240 ? 0.50 : 1.25)
+                        damageScale: ovr == 228 ? 0.65 : (ovr == 238 || ovr == 240 ? 0.50 : 1.25),
+                        isPow: firedWithPow
                     ))
                     delayAcc += dStep
                 }
@@ -881,7 +884,8 @@ final class ArmyBattleEngine: ObservableObject {
                         angleDeg: angle + spread,
                         powerRatio: powerRatio,
                         styleOverride: nil,
-                        damageScale: perBulletDmgScale
+                        damageScale: perBulletDmgScale,
+                        isPow: firedWithPow
                     ))
                     delayAcc += b.shotDelaySec
                 }
@@ -901,7 +905,7 @@ final class ArmyBattleEngine: ObservableObject {
 
     private func spawnProjectile(from shot: BattleQueuedShot) {
         guard let shooter = fighters.first(where: { $0.id == shot.shooterId }) else { return }
-        let isPow = shooter.powArmed
+        let isPow = shot.isPow
         let dir: CGFloat = shooter.facingRight ? 1.0 : -1.0
         let rad = Double(shot.angleDeg) * Double.pi / 180.0
         let speed = Self.minLaunchSpeed + (Self.maxLaunchSpeed - Self.minLaunchSpeed) * shot.powerRatio
@@ -1060,7 +1064,8 @@ final class ArmyBattleEngine: ObservableObject {
                     angleDeg: s.angleDeg,
                     powerRatio: s.powerRatio,
                     styleOverride: s.styleOverride,
-                    damageScale: s.damageScale
+                    damageScale: s.damageScale,
+                    isPow: s.isPow
                 ))
             }
         }
@@ -1172,7 +1177,7 @@ final class ArmyBattleEngine: ObservableObject {
         for i in fighters.indices where fighters[i].isAlive {
             let cx = fighters[i].x
             let cy = fighters[i].y - 16.0
-            let dist = hypot(cx - p.x, cy - p.y)
+            let dist = CGFloat(Foundation.hypot(Double(cx - p.x), Double(cy - p.y)))
             guard dist <= blastR else { continue }
 
             // Vô hình (item 253) không nhận sát thương
@@ -1373,8 +1378,6 @@ final class ArmyBattleEngine: ObservableObject {
         let facingRight = (target.x >= shooter.x)
         fighters[idx].facingRight = facingRight
         let dir: CGFloat = facingRight ? 1.0 : -1.0
-        let dx = abs(target.x - shooter.x)
-        let dy = (target.y - 16.0) - (shooter.y - 26.0) // +y is downward
 
         // Giải góc & lực parabol tìm đường đạn chạm sát mục tiêu nhất (có bù gió)
         let b = shooter.ballistics
@@ -1404,7 +1407,7 @@ final class ArmyBattleEngine: ObservableObject {
                     svy += g * 0.08
                     sx += svx * 0.08
                     sy += svy * 0.08
-                    let d = hypot(sx - target.x, sy - (target.y - 16.0))
+                    let d = CGFloat(Foundation.hypot(Double(sx - target.x), Double(sy - (target.y - 16.0))))
                     if d < minD { minD = d }
                     if terrain.isSolid(x: Int(sx), y: Int(sy)) || sy > waterY { break }
                 }
