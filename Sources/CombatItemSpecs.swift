@@ -256,6 +256,18 @@ enum CombatItemRegistry {
                 projectileAssetKey: "", effectAssetKey: "sao", holeMaskKey: "", statusBadge: "Full POW"
             ),
             CombatItemBattleSpec(
+                itemId: 297, deliveryKind: .instantSelfBuff,
+                visualFormLabel: "Giảm 20% thời gian nạp đạn trong 3 phát bắn kế tiếp",
+                bundleBuyCount: 2, maxPerMatch: 1, projectileCount: 0, turnDuration: 3, craterRadiusX1: 0,
+                projectileAssetKey: "", effectAssetKey: "Eff", holeMaskKey: "", statusBadge: "Nạp -20%"
+            ),
+            CombatItemBattleSpec(
+                itemId: 434, deliveryKind: .lobbyConsumable,
+                visualFormLabel: "Dùng ngoài sảnh · Kích hoạt x5 EXP trong 24 giờ (cộng dồn x2 thành x7)",
+                bundleBuyCount: 1, maxPerMatch: 0, projectileCount: 0, turnDuration: 0, craterRadiusX1: 0,
+                projectileAssetKey: "", effectAssetKey: "", holeMaskKey: "", statusBadge: "x5 EXP"
+            ),
+            CombatItemBattleSpec(
                 itemId: 298, deliveryKind: .instantSelfBuff,
                 visualFormLabel: "Đạn bỏ qua mọi lớp phòng thủ trong 3 phát bắn kế tiếp",
                 bundleBuyCount: 2, maxPerMatch: 1, projectileCount: 0, turnDuration: 3, craterRadiusX1: 0,

@@ -7,6 +7,7 @@ enum TechMechanicTab: String, CaseIterable, Equatable, Identifiable {
     case chuyenHoa = "chuyenhoa"
     case tangCuong = "tangcuong"
     case cayGen = "caygen"
+    case nanoHoa = "nanohoa"
 
     var id: String { rawValue }
 
@@ -17,6 +18,7 @@ enum TechMechanicTab: String, CaseIterable, Equatable, Identifiable {
         case .chuyenHoa: return "Chuyển\nhóa"
         case .tangCuong: return "Tăng\ncường"
         case .cayGen: return "Cấy\nGen"
+        case .nanoHoa: return "Nano\nhóa"
         }
     }
 
@@ -27,6 +29,7 @@ enum TechMechanicTab: String, CaseIterable, Equatable, Identifiable {
         case .chuyenHoa: return "CHUYỂN HÓA CÔNG NGHỆ"
         case .tangCuong: return "TĂNG CƯỜNG TRANG BỊ"
         case .cayGen: return "CẤY GEN CÔNG NGHỆ"
+        case .nanoHoa: return "NANO HÓA TRANG BỊ"
         }
     }
 }
@@ -53,6 +56,8 @@ struct TechMechanicWorkshopView: View {
     @State private var useSuperStone: Bool = false
 
     @State private var genEquip: EquipmentRef? = nil
+    @State private var nanoEquip: EquipmentRef? = nil
+    @State private var useNanoStone: Bool = false
 
     @State private var classicAlertMessage: String? = nil
     @State private var isPresented: Bool = false
@@ -161,6 +166,7 @@ struct TechMechanicWorkshopView: View {
                     case .chuyenHoa: transferTabContent(scale: s)
                     case .tangCuong: enhanceTabContent(scale: s)
                     case .cayGen: geneTabContent(scale: s)
+                    case .nanoHoa: nanoTabContent(scale: s)
                     }
                 }
                 .padding(.horizontal, 8.0 * s)
@@ -488,6 +494,63 @@ struct TechMechanicWorkshopView: View {
     }
 
     @ViewBuilder
+    private func nanoTabContent(scale s: CGFloat) -> some View {
+        let eqDef = nanoEquip.flatMap { inventory.itemDef(for: $0) }
+        let meta = nanoEquip.map { inventory.socketMeta(for: $0) } ?? .empty
+        let outDef = eqDef.flatMap { inventory.nanoEvolutionOutput(techItem: $0) }
+        let ownSample = inventory.quantityOfItemInBag(669)
+        let ownCore = inventory.quantityOfItemInBag(670)
+        let ownStone = inventory.quantityOfItemInBag(486)
+        let activeStone = useNanoStone && ownStone > 0
+        let finalRate = min(100.0, 35.0 * (activeStone ? 1.2 : 1.0))
+
+        VStack(alignment: .leading, spacing: 5.0 * s) {
+            HStack(spacing: 8.0 * s) {
+                slotBox(title: "Đồ CN", item: eqDef, meta: eqDef != nil ? meta : nil, scale: s) { nanoEquip = nil }
+                Text("→")
+                    .font(.system(size: 13.0 * s, weight: .heavy))
+                    .foregroundColor(priceYellow)
+                slotBox(title: "Giáp Nano", item: outDef, meta: outDef != nil ? meta : nil, scale: s) {}
+                Spacer(minLength: 0.0)
+            }
+
+            if let out = outDef {
+                Text("Kết quả: \(out.name) (×1.5 chỉ số Đồ Công Nghệ, giữ nguyên +\(meta.techLevel), lỗ, ngọc, Tăng cường, Gen).")
+                    .font(.system(size: 7.0 * s, weight: .bold))
+                    .foregroundColor(equipGreen)
+            } else {
+                Text("Chọn 1 món Đồ Công Nghệ (Quần, Áo, Nón hoặc Balo) ở hành trang bên phải để tiến hóa lên Giáp Nano.")
+                    .font(.system(size: 7.1 * s, weight: .semibold))
+                    .foregroundColor(Color.white.opacity(0.86))
+            }
+
+            HStack(spacing: 6.0 * s) {
+                materialBadge(itemId: 669, label: "Mẫu Nano", need: 1, own: ownSample, scale: s)
+                materialBadge(itemId: 670, label: "Lõi Nano", need: 10, own: ownCore, scale: s)
+            }
+
+            optionalTogglePill(itemId: 486, title: "Đá CN (×1.2)", own: ownStone, isOn: activeStone, scale: s) {
+                useNanoStone.toggle()
+            }
+
+            Text("Tỉ lệ: \(PlayerInventoryStore.formatRatePct(finalRate)) · Phí: 1.000.000 xu · Xịt giữ nguyên Đồ Công Nghệ.")
+                .font(.system(size: 6.9 * s, weight: .bold))
+                .foregroundColor(priceYellow)
+        }
+        .padding(7.0 * s)
+        .background(RoundedRectangle(cornerRadius: 6.0 * s).fill(slotCardBg))
+
+        ClassicDrawerGoldButton(title: "Nano hóa trang bị", width: 138.0 * s, height: 27.0 * s, scale: s) {
+            guard let eq = nanoEquip else {
+                classicAlertMessage = "Chọn 1 món Đồ Công Nghệ ở hành trang bên phải."
+                return
+            }
+            let res = inventory.nanoEvolve(target: eq, useTechStone: activeStone)
+            classicAlertMessage = res.message
+        }
+    }
+
+    @ViewBuilder
     private func rightInventoryPickerPanel(width: CGFloat, scale s: CGFloat) -> some View {
         VStack(spacing: 0.0) {
             HStack {
@@ -545,6 +608,7 @@ struct TechMechanicWorkshopView: View {
         case .vuotBac: return (1...4).contains(item.itype) && item.tier == 5 && !item.isTechGear && !item.isTechEdgeGear
         case .chuyenHoa: return (1...5).contains(item.itype) && !item.isFullBodySkin
         case .tangCuong, .cayGen: return (1...4).contains(item.itype)
+        case .nanoHoa: return item.isTechGear
         }
     }
 
@@ -558,6 +622,7 @@ struct TechMechanicWorkshopView: View {
         case .chuyenHoa: return transferSource == ref || transferTarget == ref
         case .tangCuong: return enhanceEquip == ref
         case .cayGen: return genEquip == ref
+        case .nanoHoa: return nanoEquip == ref
         }
     }
 
@@ -606,6 +671,8 @@ struct TechMechanicWorkshopView: View {
             enhanceEquip = ref
         case .cayGen:
             genEquip = ref
+        case .nanoHoa:
+            nanoEquip = ref
         }
     }
 
@@ -618,6 +685,7 @@ struct TechMechanicWorkshopView: View {
         transferTarget = nil
         enhanceEquip = nil
         genEquip = nil
+        nanoEquip = nil
     }
 
     @ViewBuilder

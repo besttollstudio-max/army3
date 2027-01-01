@@ -226,6 +226,9 @@ struct NPCDialogOverlay: View {
                         waveTile(index: 5, title: "Cấy Gen\ncông nghệ", scale: s) {
                             closeWithAnimation(delay: 0.14) { onOpenTechWorkshop(.cayGen) }
                         }
+                        waveTile(index: 6, title: "Nano hóa\ntrang bị", scale: s) {
+                            closeWithAnimation(delay: 0.14) { onOpenTechWorkshop(.nanoHoa) }
+                        }
                     }
                 } else if npc.id == 6 {
                     HStack(spacing: 5.0 * s) {
@@ -1367,6 +1370,8 @@ struct QuartermasterDualShopView: View {
     @State private var classicAlertMessage: String? = nil
     @State private var pendingConfirm: PendingConfirmModal? = nil
     @State private var pendingNumberInput: PendingNumberInputModal? = nil
+    @State private var pendingTextPrompt: (itemId: Int, entryId: UUID, title: String, placeholder: String)? = nil
+    @State private var promptInputText: String = ""
 
     // Trạng thái chuẩn $Qxe: Ô phá hủy (tối đa 50 loại) & Thùng rác (20 món / 24 giờ)
     @State private var destroyQueue: [DestroyQueueItem] = []
@@ -1433,6 +1438,7 @@ struct QuartermasterDualShopView: View {
         case .blackMarket:
             return [
                 ("bm_hiem", "Hàng\nHiếm"),
+                ("bm_ria",  "Rìa\nCN"),
                 ("bm_sung", "Súng\n40k/Noel"),
                 ("bm_toc", "Tóc\nHiếm"),
                 ("bm_skin", "Skin")
@@ -1450,9 +1456,9 @@ struct QuartermasterDualShopView: View {
         guard mode != .phaHuy && mode != .nangCap else { return [] }
         let all = Army3AssetStore.shared.data?.shopCatalog ?? []
         if mode == .tienSiShop {
-            // Cửa hàng NPC Tiến sĩ: Búa, Đá may mắn, Bảo hiểm, 5 Đá sao, Đá thiên hà V-VI, 6 Đá vô cực
+            // Cửa hàng NPC Tiến sĩ: Búa, Đá may mắn, Bảo hiểm, 5 Đá sao, Đá thiên hà I-VI (VII-X ghép lên), 6 Đá vô cực
             return all.filter {
-                $0.isHammer || $0.isLuckStone || $0.isInsurance || $0.isStarStone || $0.isGalaxyStone || $0.isInfinityStone
+                $0.isHammer || $0.isLuckStone || $0.isInsurance || $0.isStarStone || ($0.isGalaxyStone && $0.tier <= 6) || $0.isInfinityStone
             }
         }
         if mode == .techPartsShop {
@@ -1463,6 +1469,8 @@ struct QuartermasterDualShopView: View {
             switch selectedTabKey {
             case "bm_hiem":
                 return all.filter { $0.category == "choden" }
+            case "bm_ria":
+                return all.filter { $0.isTechEdgeGear }
             case "bm_sung":
                 let psIds: Set<Int> = [114, 124, 134, 144, 154, 164, 174, 184, 194, 204]
                 return all.filter { (635...644).contains($0.id) || (694...703).contains($0.id) || psIds.contains($0.id) }
@@ -1572,6 +1580,49 @@ struct QuartermasterDualShopView: View {
                                 pendingNumberInput = nil
                             }
                         )
+                    }
+                    if let prompt = pendingTextPrompt {
+                        ZStack {
+                            Color.black.opacity(0.62)
+                                .ignoresSafeArea(.all)
+                                .onTapGesture { pendingTextPrompt = nil }
+                            VStack(spacing: 8.0 * s) {
+                                Text(prompt.title)
+                                    .font(.system(size: 11.2 * s, weight: .heavy, design: .rounded))
+                                    .foregroundColor(priceYellow)
+                                TextField(prompt.placeholder, text: $promptInputText)
+                                    .font(.system(size: 10.5 * s, weight: .bold))
+                                    .foregroundColor(Color.white)
+                                    .padding(.horizontal, 10.0 * s)
+                                    .padding(.vertical, 7.0 * s)
+                                    .background(RoundedRectangle(cornerRadius: 6.0 * s).fill(Color.black.opacity(0.45)))
+                                    .overlay(RoundedRectangle(cornerRadius: 6.0 * s).stroke(Color.cyan, lineWidth: 1.2))
+                                HStack(spacing: 10.0 * s) {
+                                    ClassicDrawerGoldButton(title: "Xác nhận", width: 88.0 * s, height: 26.0 * s, scale: s) {
+                                        let text = promptInputText
+                                        let p = prompt
+                                        pendingTextPrompt = nil
+                                        if p.itemId == 647 {
+                                            let res = inventory.renamePlayer(to: text, usingEntryId: p.entryId)
+                                            if res.ok && inventory.bagEntries.first(where: { $0.id == p.entryId }) == nil {
+                                                expandedBagSlotIndex = nil
+                                            }
+                                            classicAlertMessage = res.message
+                                        } else if p.itemId == 501 {
+                                            let res = inventory.setExclusiveAnnouncement(text)
+                                            classicAlertMessage = res.message
+                                        }
+                                    }
+                                    ClassicDrawerGoldButton(title: "Hủy", width: 70.0 * s, height: 26.0 * s, scale: s) {
+                                        pendingTextPrompt = nil
+                                    }
+                                }
+                            }
+                            .padding(14.0 * s)
+                            .frame(width: 260.0 * s)
+                            .background(RoundedRectangle(cornerRadius: 9.0 * s).fill(headerNavy))
+                            .overlay(RoundedRectangle(cornerRadius: 9.0 * s).stroke(subBarCyan, lineWidth: 1.6))
+                        }
                     }
                     if let confirmModal = pendingConfirm {
                         ArmyClassicConfirmDialog(
@@ -2225,6 +2276,16 @@ struct QuartermasterDualShopView: View {
                     ClassicDrawerGoldButton(title: "Sử dụng", width: 58.0 * s, height: 24.5 * s, scale: s) {
                         if !inventory.meetsLevelRequirement(for: item) {
                             classicAlertMessage = "Cần đạt cấp \(item.requiredLevel) để dùng \(item.name)."
+                            return
+                        }
+                        if item.id == 647 {
+                            promptInputText = inventory.customPlayerName
+                            pendingTextPrompt = (647, entry.id, "ĐỔI TÊN NHÂN VẬT (1-20 KÝ TỰ)", "Nhập tên mới...")
+                            return
+                        }
+                        if item.id == 501 {
+                            promptInputText = inventory.exclusiveAnnouncement
+                            pendingTextPrompt = (501, entry.id, "THÔNG BÁO ĐỘC QUYỀN (KHÔNG MẤT THẺ)", "Nhập câu thoại hiển thị trên sảnh...")
                             return
                         }
                         let msg = inventory.useItem(entry: entry)

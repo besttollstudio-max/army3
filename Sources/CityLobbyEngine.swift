@@ -75,7 +75,7 @@ final class CityLobbyEngine: ObservableObject {
     @Published var frameTick: UInt64 = 0
     @Published var targetedNPCId: Int? = nil
 
-    let playerName: String
+    var playerName: String
     var loadout: ArmyClassicLoadout
 
     // Xuất phát gần Quân nhu (cột 9.5) để vừa vào sảnh là thấy ngay Quân nhu & cả dãy NPC!

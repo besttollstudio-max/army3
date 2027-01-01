@@ -213,6 +213,38 @@ struct ArmyBattleView: View {
                     showEffects: inventory.effectsEnabled
                 )
 
+                // Hiệu ứng Bom mù (item 244): che tầm nhìn chiến trường trong 5 lượt nhưng vẫn giữ HUD điều khiển rõ
+                if let pFighter = engine.fighters.first(where: { $0.isPlayer }), pFighter.blindTurns > 0 {
+                    ZStack {
+                        Color.black.opacity(0.76)
+                        if let smokeFrames = Optional(Army3AssetStore.shared.battleEffectFrames(named: "eff_blacksmoke.png", count: 4)),
+                           !smokeFrames.isEmpty {
+                            let fIdx = Int(engine.elapsedTime * 6.0) % smokeFrames.count
+                            HStack(spacing: 12.0 * s) {
+                                ForEach(0..<4, id: \.self) { k in
+                                    Image(uiImage: smokeFrames[(fIdx + k) % smokeFrames.count])
+                                        .resizable()
+                                        .scaledToFit()
+                                        .frame(width: 110.0 * s, height: 110.0 * s)
+                                        .opacity(0.45)
+                                }
+                            }
+                        }
+                        VStack {
+                            Text("BỊ MÙ · CÒN \(pFighter.blindTurns) LƯỢT")
+                                .font(.system(size: 11.0 * s, weight: .heavy, design: .rounded))
+                                .foregroundColor(Color(red: 1.0, green: 0.86, blue: 0.36))
+                                .padding(.horizontal, 12.0 * s)
+                                .padding(.vertical, 4.0 * s)
+                                .background(Capsule().fill(Color.black.opacity(0.78)))
+                                .overlay(Capsule().stroke(Color.gray.opacity(0.7), lineWidth: 1.0))
+                                .padding(.top, 54.0 * s)
+                            Spacer()
+                        }
+                    }
+                    .allowsHitTesting(false)
+                }
+
                 // Lớp kéo xem map mượt mà (bình thường thả tay ~1.25s tự lia về; chế độ Soi Map đứng yên)
                 Color.clear
                     .contentShape(Rectangle())
@@ -275,7 +307,17 @@ struct ArmyBattleView: View {
                 }
 
                 if showLeftDrawer {
+                    Color.black.opacity(0.28)
+                        .ignoresSafeArea(.all)
+                        .onTapGesture {
+                            withAnimation(.easeOut(duration: 0.15)) { showLeftDrawer = false }
+                        }
+                        .transition(.opacity)
+                        .zIndex(20)
+
                     battleLeftDrawerOverlay(scale: s, leadPad: leadPad, totalHeight: size.height)
+                        .transition(.move(edge: .leading))
+                        .zIndex(21)
                 }
 
                 if showExitConfirm {
@@ -538,7 +580,7 @@ struct ArmyBattleView: View {
         let aimDeg = Int((curPlayer?.aimAngleDeg ?? 45.0).rounded())
         let moveRatio = max(0.0, min(1.0, (curPlayer?.moveLeftPx ?? 0.0) / max(1.0, curPlayer?.maxMovePx ?? 60.0)))
         let powPct = Int((curPlayer?.powMeter ?? 0.0).rounded())
-        let powReady = (curPlayer?.powMeter ?? 0.0) >= 100.0
+        let powReady = (curPlayer?.powMeter ?? 0.0) >= 100.0 && !engine.powLockedThisTurn
         let powArmed = curPlayer?.powArmed ?? false
         let usesForce2 = curPlayer?.ballistics.usesForce2 ?? false
         let canMidFlightF2 = !engine.projectiles.isEmpty && engine.projectiles.contains(where: { ($0.isChickenPrimary || $0.isAxePrimary) && !$0.spawnedSecondary })
@@ -573,6 +615,33 @@ struct ArmyBattleView: View {
                     Spacer()
 
                     VStack(alignment: .trailing, spacing: 4.0 * s) {
+                        if engine.canTriggerGauntletSnap {
+                            Button(action: { engine.triggerGauntletSnap() }) {
+                                HStack(spacing: 4.0 * s) {
+                                    Image(systemName: "sparkles")
+                                        .font(.system(size: 10.0 * s, weight: .heavy))
+                                    Text("BÚNG TAY")
+                                        .font(.system(size: 8.8 * s, weight: .heavy, design: .rounded))
+                                }
+                                .foregroundColor(Color(red: 0.16, green: 0.05, blue: 0.0))
+                                .padding(.horizontal, 9.0 * s)
+                                .padding(.vertical, 4.0 * s)
+                                .background(
+                                    Capsule()
+                                        .fill(
+                                            LinearGradient(
+                                                colors: [Color(red: 1.0, green: 0.92, blue: 0.34), Color(red: 1.0, green: 0.62, blue: 0.14)],
+                                                startPoint: .topLeading,
+                                                endPoint: .bottomTrailing
+                                            )
+                                        )
+                                )
+                                .overlay(Capsule().stroke(Color.white.opacity(0.90), lineWidth: 1.2))
+                                .shadow(color: Color.yellow.opacity(0.65), radius: 5.0)
+                            }
+                            .buttonStyle(.plain)
+                        }
+
                         if usesForce2 {
                             HStack(spacing: 4.0 * s) {
                                 Button(action: { engine.force2TickValue = max(4, engine.force2TickValue - 1); engine.recomputeAimPreview() }) {
@@ -1038,23 +1107,34 @@ struct ArmyBattleView: View {
 
         HStack(spacing: 5.0 * s) {
             ForEach(0..<slotCount, id: \.self) { idx in
-                if idx < engine.itemSlots.count {
+                if idx < engine.itemSlots.count,
+                   (!engine.itemSlots[idx].used || (!engine.itemSlots[idx].isGun && engine.canGauntletReuseItem)) {
                     let slot = engine.itemSlots[idx]
+                    let isReuse = slot.used
+                    let locked = !canAct || engine.usedItemThisTurn
                     Button(action: {
                         engine.useBaloItem(slotId: slot.id)
                     }) {
                         ZStack {
                             RoundedRectangle(cornerRadius: 3.5 * s)
-                                .fill(Color(red: 0.03, green: 0.14, blue: 0.28).opacity(slot.used ? 0.35 : 0.72))
+                                .fill(isReuse ? Color(red: 0.36, green: 0.22, blue: 0.02).opacity(0.84) : Color(red: 0.03, green: 0.14, blue: 0.28).opacity(locked ? 0.42 : 0.74))
                             RoundedRectangle(cornerRadius: 3.5 * s)
-                                .stroke(slot.used ? Color.white.opacity(0.30) : Color.white.opacity(0.88), lineWidth: 1.1)
+                                .stroke(isReuse ? Color(red: 1.0, green: 0.88, blue: 0.24) : (locked ? Color.white.opacity(0.38) : Color.white.opacity(0.90)), lineWidth: isReuse ? 1.5 : 1.1)
                             AuthenticScaledItemIcon(iconId: slot.iconId, isGun: slot.isGun, scale: s * (slot.isGun ? 0.62 : 0.78))
-                                .opacity(slot.used ? 0.22 : 1.0)
+                                .opacity(locked ? 0.42 : (isReuse ? 0.92 : 1.0))
+                            if isReuse {
+                                Text("↻")
+                                    .font(.system(size: 8.5 * s, weight: .heavy))
+                                    .foregroundColor(Color.yellow)
+                                    .shadow(color: .black, radius: 1.0)
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                                    .padding(1.5 * s)
+                            }
                         }
                         .frame(width: boxSz, height: boxSz)
                     }
                     .buttonStyle(.plain)
-                    .disabled(!canAct || slot.used)
+                    .disabled(locked)
                 } else {
                     RoundedRectangle(cornerRadius: 3.5 * s)
                         .fill(Color(red: 0.03, green: 0.14, blue: 0.28).opacity(0.32))
@@ -1068,23 +1148,18 @@ struct ArmyBattleView: View {
         }
     }
 
-    /// Bảng trượt bên trái chuẩn gốc Mobi Army 3 (2 tab Ba lô / Chức Năng · Đúng số ô theo cấp Balo · Hỗ trợ đổi súng phụ)
+    /// Bảng trượt bên trái gọn chuẩn gốc Mobi Army 3 (2 tab Ba lô / Chức Năng · Đúng số ô theo cấp Balo · Mỗi lượt dùng 1 item)
     @ViewBuilder
     private func battleLeftDrawerOverlay(scale s: CGFloat, leadPad: CGFloat, totalHeight: CGFloat) -> some View {
         let store = Army3AssetStore.shared
-        let drawerW = min(244.0 * s, 275.0)
+        let drawerW = min(184.0 * s, 206.0)
         let slotCap = max(2, min(5, engine.maxBaloSlots))
+        let remainingItems = engine.itemSlots.filter { !$0.used }.count
 
-        ZStack(alignment: .leading) {
-            Color.black.opacity(0.35)
-                .ignoresSafeArea(.all)
-                .onTapGesture {
-                    withAnimation(.easeOut(duration: 0.16)) { showLeftDrawer = false }
-                }
-
+        HStack(spacing: 0.0) {
             VStack(spacing: 0.0) {
-                // Hàng 2 tab: Ba lô | Chức Năng (chuẩn ảnh gốc)
-                HStack(spacing: 12.0 * s) {
+                // Hàng 2 tab: Ba lô | Chức Năng (gọn chuẩn gốc)
+                HStack(spacing: 8.0 * s) {
                     drawerTabButton(title: "Ba lô", isSelected: leftDrawerTab == 0, scale: s) {
                         leftDrawerTab = 0
                     }
@@ -1092,17 +1167,19 @@ struct ArmyBattleView: View {
                         leftDrawerTab = 1
                     }
                 }
-                .padding(.vertical, 8.0 * s)
-                .padding(.horizontal, 10.0 * s)
+                .padding(.vertical, 6.0 * s)
+                .padding(.horizontal, 8.0 * s)
                 .frame(maxWidth: .infinity)
                 .background(Color(red: 0.01, green: 0.25, blue: 0.48))
 
                 // Dải tiêu đề xanh sáng
-                Text(leftDrawerTab == 0 ? "Chọn một vật phẩm (\(engine.itemSlots.count)/\(slotCap) ô)" : "Chức năng trận đấu")
-                    .font(.system(size: 10.2 * s, weight: .heavy, design: .rounded))
-                    .foregroundColor(Color.white)
+                Text(leftDrawerTab == 0
+                     ? (engine.usedItemThisTurn ? "Đã dùng item lượt này" : "Chọn vật phẩm (\(remainingItems)/\(slotCap))")
+                     : "Chức năng")
+                    .font(.system(size: 9.0 * s, weight: .heavy, design: .rounded))
+                    .foregroundColor(engine.usedItemThisTurn && leftDrawerTab == 0 ? Color(red: 1.0, green: 0.92, blue: 0.42) : Color.white)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6.0 * s)
+                    .padding(.vertical, 4.5 * s)
                     .background(Color(red: 0.05, green: 0.62, blue: 0.90))
 
                 // Thân danh sách nền xanh dương sáng
@@ -1110,41 +1187,44 @@ struct ArmyBattleView: View {
                     VStack(spacing: 0.0) {
                         if leftDrawerTab == 0 {
                             ForEach(0..<slotCap, id: \.self) { idx in
-                                if idx < engine.itemSlots.count {
+                                if idx < engine.itemSlots.count,
+                                   (!engine.itemSlots[idx].used || (!engine.itemSlots[idx].isGun && engine.canGauntletReuseItem)) {
                                     let slot = engine.itemSlots[idx]
+                                    let locked = !engine.isPlayerTurnInteractive || engine.usedItemThisTurn
                                     Button(action: {
                                         engine.useBaloItem(slotId: slot.id)
                                         withAnimation(.easeOut(duration: 0.14)) { showLeftDrawer = false }
                                     }) {
-                                        HStack(spacing: 10.0 * s) {
+                                        HStack(spacing: 7.0 * s) {
                                             ZStack {
-                                                AuthenticScaledItemIcon(iconId: slot.iconId, isGun: slot.isGun, scale: s * (slot.isGun ? 0.85 : 0.92))
+                                                AuthenticScaledItemIcon(iconId: slot.iconId, isGun: slot.isGun, scale: s * (slot.isGun ? 0.72 : 0.78))
                                             }
-                                            .frame(width: 48.0 * s, height: 28.0 * s)
+                                            .frame(width: 36.0 * s, height: 22.0 * s)
+                                            .opacity(locked ? 0.45 : 1.0)
 
-                                            VStack(alignment: .leading, spacing: 1.5 * s) {
+                                            VStack(alignment: .leading, spacing: 1.0 * s) {
                                                 Text(slot.name)
-                                                    .font(.system(size: 10.6 * s, weight: .heavy, design: .rounded))
-                                                    .foregroundColor(slot.used ? Color.black.opacity(0.42) : Color(red: 0.08, green: 0.18, blue: 0.28))
+                                                    .font(.system(size: 9.2 * s, weight: .heavy, design: .rounded))
+                                                    .foregroundColor(locked ? Color.black.opacity(0.42) : Color(red: 0.06, green: 0.16, blue: 0.26))
                                                     .lineLimit(1)
                                                 if slot.isGun {
-                                                    Text("Bấm để đổi súng")
-                                                        .font(.system(size: 7.8 * s, weight: .bold))
+                                                    Text("Đổi súng")
+                                                        .font(.system(size: 7.2 * s, weight: .bold))
                                                         .foregroundColor(Color(red: 0.02, green: 0.36, blue: 0.62))
                                                 } else if slot.used {
-                                                    Text("Đã sử dụng")
-                                                        .font(.system(size: 7.8 * s, weight: .bold))
-                                                        .foregroundColor(Color.black.opacity(0.40))
+                                                    Text("Găng 4 đá · Tái dùng")
+                                                        .font(.system(size: 7.2 * s, weight: .heavy))
+                                                        .foregroundColor(Color(red: 0.68, green: 0.36, blue: 0.0))
                                                 }
                                             }
                                             Spacer()
                                         }
-                                        .padding(.horizontal, 10.0 * s)
-                                        .padding(.vertical, 8.0 * s)
+                                        .padding(.horizontal, 8.0 * s)
+                                        .padding(.vertical, 6.0 * s)
                                         .background(idx % 2 == 0 ? Color.white.opacity(0.42) : Color.white.opacity(0.24))
                                     }
                                     .buttonStyle(.plain)
-                                    .disabled(!engine.isPlayerTurnInteractive || slot.used)
+                                    .disabled(locked)
                                 } else {
                                     HStack(spacing: 10.0 * s) {
                                         RoundedRectangle(cornerRadius: 4.0 * s)
@@ -1244,19 +1324,19 @@ struct ArmyBattleView: View {
                 alignment: .trailing
             )
             .shadow(color: Color.black.opacity(0.55), radius: 8.0, x: 3.0)
+            Spacer(minLength: 0.0)
         }
-        .transition(.move(edge: .leading).combined(with: .opacity))
     }
 
     @ViewBuilder
     private func drawerTabButton(title: String, isSelected: Bool, scale s: CGFloat, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 9.6 * s, weight: .heavy, design: .rounded))
+                .font(.system(size: 8.6 * s, weight: .heavy, design: .rounded))
                 .multilineTextAlignment(.center)
                 .foregroundColor(Color(red: 0.16, green: 0.09, blue: 0.02))
                 .frame(maxWidth: .infinity)
-                .frame(height: 30.0 * s)
+                .frame(height: 25.0 * s)
                 .background(
                     RoundedRectangle(cornerRadius: 7.5 * s, style: .continuous)
                         .fill(
@@ -1982,31 +2062,71 @@ private struct BattleWorldCanvas: View {
                 }
 
                 if f.frozenTurns > 0 {
-                    let iceRect = CGRect(x: fx - 14.0 * s, y: fy - 34.0 * s, width: 28.0 * s, height: 34.0 * s)
-                    context.fill(Path(roundedRect: iceRect, cornerRadius: 5.0 * s), with: .color(Color.cyan.opacity(0.32)))
-                    context.stroke(Path(roundedRect: iceRect, cornerRadius: 5.0 * s), with: .color(Color.white.opacity(0.85)), lineWidth: 1.2)
+                    let iceRect = CGRect(x: fx - 18.0 * s, y: fy - 38.0 * s, width: 36.0 * s, height: 38.0 * s)
+                    if let iceImg = store.battleImage(named: "eff_dongbang.png") {
+                        context.drawLayer { layer in
+                            layer.opacity = 0.78
+                            layer.draw(layer.resolve(Image(uiImage: iceImg)), in: iceRect)
+                        }
+                    } else {
+                        context.fill(Path(roundedRect: iceRect, cornerRadius: 5.0 * s), with: .color(Color.cyan.opacity(0.32)))
+                        context.stroke(Path(roundedRect: iceRect, cornerRadius: 5.0 * s), with: .color(Color.white.opacity(0.85)), lineWidth: 1.2)
+                    }
+                }
+                if f.webbedTurns > 0 {
+                    let webRect = CGRect(x: fx - 17.0 * s, y: fy - 32.0 * s, width: 34.0 * s, height: 32.0 * s)
+                    if let webImg = store.battleImage(named: "hole_mangnhen.png") {
+                        context.drawLayer { layer in
+                            layer.opacity = 0.88
+                            layer.draw(layer.resolve(Image(uiImage: webImg)), in: webRect)
+                        }
+                    } else {
+                        context.stroke(Path(ellipseIn: webRect), with: .color(Color.white.opacity(0.75)), lineWidth: 1.2)
+                    }
                 }
             }
 
-            // 5b. Vùng Vòi rồng & Bom hẹn giờ đang gài trên sân
+            // 5b. Vùng Vòi rồng (eff_locxoay 3f), Đám mây Khí độc (eff_khoidoc 5f) & Bom hẹn giờ đang gài trên sân
             if engine.vortexTurnsLeft > 0 {
                 let vx = (engine.vortexCenterX - viewMinX) * s
-                let vW = 76.0 * s
-                let vRect = CGRect(x: vx - vW * 0.5, y: 0.0, width: vW, height: size.height)
-                context.fill(
-                    Path(vRect),
-                    with: .linearGradient(
-                        Gradient(colors: [Color.cyan.opacity(0.02), Color.cyan.opacity(0.16), Color.cyan.opacity(0.02)]),
-                        startPoint: CGPoint(x: vRect.minX, y: vRect.midY),
-                        endPoint: CGPoint(x: vRect.maxX, y: vRect.midY)
-                    )
-                )
+                let vFrames = store.battleEffectFrames(named: "eff_locxoay.png", count: 3)
+                if !vFrames.isEmpty {
+                    let fIdx = Int(t * 10.0) % vFrames.count
+                    let vW = 68.0 * s
+                    let vH = size.height * 0.82
+                    context.drawLayer { layer in
+                        layer.opacity = 0.58
+                        layer.draw(layer.resolve(Image(uiImage: vFrames[fIdx])), in: CGRect(x: vx - vW * 0.5, y: size.height - vH, width: vW, height: vH))
+                    }
+                } else {
+                    let vW = 76.0 * s
+                    let vRect = CGRect(x: vx - vW * 0.5, y: 0.0, width: vW, height: size.height)
+                    context.fill(Path(vRect), with: .color(Color.cyan.opacity(0.14)))
+                }
+            }
+            if !engine.poisonZones.isEmpty {
+                let pFrames = store.battleEffectFrames(named: "eff_khoidoc.png", count: 5)
+                let pIdx = pFrames.isEmpty ? 0 : (Int(t * 8.0) % pFrames.count)
+                for pz in engine.poisonZones {
+                    let px = (pz.x - viewMinX) * s
+                    let py = (pz.y - viewMinY) * s
+                    let pr = pz.radius * s
+                    if !pFrames.isEmpty {
+                        context.drawLayer { layer in
+                            layer.opacity = 0.66
+                            layer.draw(layer.resolve(Image(uiImage: pFrames[pIdx])), in: CGRect(x: px - pr, y: py - pr * 0.85, width: pr * 2.0, height: pr * 1.7))
+                        }
+                    } else {
+                        context.fill(Path(ellipseIn: CGRect(x: px - pr, y: py - pr * 0.7, width: pr * 2.0, height: pr * 1.4)), with: .color(Color.green.opacity(0.28)))
+                    }
+                }
             }
             for tb in engine.timeBombs {
                 let bx = (tb.x - viewMinX) * s
                 let by = (tb.y - viewMinY) * s
                 let bSz = 16.0 * s
-                if let bImg = store.battleImage(named: "bull_bomb.png") {
+                let bombFrames = store.battleEffectFrames(named: "bull_bomb.png", count: 2)
+                if let bImg = bombFrames.isEmpty ? store.battleImage(named: "bull_bomb.png") : bombFrames[Int(t * 6.0) % bombFrames.count] {
                     context.draw(context.resolve(Image(uiImage: bImg)), in: CGRect(x: bx - bSz * 0.5, y: by - bSz * 0.8, width: bSz, height: bSz))
                 }
                 let cdTxt = Text("\(tb.turnsLeft)")
@@ -2052,9 +2172,14 @@ private struct BattleWorldCanvas: View {
                 }
 
                 if let bImg = bulletImg {
-                    let imgScale: CGFloat = p.isCaptainShield ? 0.30 : 0.28
-                    let bw = max(p.isCaptainShield ? 18.0 : 10.0, min(28.0, bImg.size.width * imgScale)) * s
-                    let bh = max(p.isCaptainShield ? 17.0 : 10.0, min(28.0, bImg.size.height * imgScale)) * s
+                    let rawW = max(1.0, bImg.size.width)
+                    let rawH = max(1.0, bImg.size.height)
+                    let imgScale: CGFloat = p.isCaptainShield ? 0.30 : (p.spriteName == "bull_dan.png" ? 0.65 : 0.28)
+                    let maxDim: CGFloat = (p.isLaserBeam || p.laserInBeamPhase) ? 34.0 : 28.0
+                    let minDim: CGFloat = p.isCaptainShield ? 18.0 : (p.spriteName == "bull_dan.png" ? 8.0 : 11.0)
+                    let fitRatio = min(maxDim / max(rawW, rawH), max(imgScale, minDim / max(rawW, rawH)))
+                    let bw = rawW * fitRatio * s
+                    let bh = rawH * fitRatio * s
                     if p.isCaptainShield {
                         let spinR = max(bw, bh) * 0.56
                         context.stroke(
@@ -2256,6 +2381,13 @@ private struct BattleWorldCanvas: View {
         if p.style == .goldenMonkey, let ban = store.bananaProjectileAssets(), !ban.spinFrames.isEmpty {
             let idx = Int(p.age * 18.0) % ban.spinFrames.count
             return ban.spinFrames[idx]
+        }
+        if p.spriteFrames > 1 {
+            let frames = store.battleEffectFrames(named: p.spriteName, count: p.spriteFrames)
+            if !frames.isEmpty {
+                let idx = Int(p.age * 14.0) % frames.count
+                return frames[idx]
+            }
         }
         return store.battleImage(named: p.spriteName)
     }

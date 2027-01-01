@@ -90,6 +90,28 @@ struct CityLobbyView: View {
                     handleWorldTap(at: location, viewMinX: viewMinX, worldScale: s, floorScreenY: floorScreenY)
                 }
 
+                // 2b. Dải Thông báo độc quyền khi sở hữu Thẻ thông báo độc quyền (501)
+                if !isFullPanelOpen && !inventory.exclusiveAnnouncement.isEmpty && inventory.quantityOfItemInBag(501) > 0 {
+                    VStack {
+                        HStack(spacing: 6.0 * uiScale) {
+                            Image(systemName: "megaphone.fill")
+                                .font(.system(size: 9.5 * uiScale, weight: .heavy))
+                                .foregroundColor(Color(red: 1.0, green: 0.90, blue: 0.25))
+                            Text("[\(inventory.resolvedPlayerName(fallback: playerName))] \(inventory.exclusiveAnnouncement)")
+                                .font(.system(size: 9.5 * uiScale, weight: .heavy, design: .rounded))
+                                .foregroundColor(Color(red: 1.0, green: 0.95, blue: 0.65))
+                                .lineLimit(1)
+                        }
+                        .padding(.horizontal, 12.0 * uiScale)
+                        .padding(.vertical, 4.0 * uiScale)
+                        .background(Capsule().fill(Color.black.opacity(0.62)))
+                        .overlay(Capsule().stroke(Color(red: 1.0, green: 0.84, blue: 0.24), lineWidth: 1.1))
+                        .padding(.top, 8.0 * uiScale)
+                        Spacer()
+                    }
+                    .allowsHitTesting(false)
+                }
+
                 // 3. Nút mũi tên vàng góc trên trái chuẩn video gốc (ẩn khi đang mở bảng)
                 if !isFullPanelOpen {
                     LobbyTopLeftControlsView(
@@ -145,9 +167,13 @@ struct CityLobbyView: View {
         .ignoresSafeArea(.all)
         .onAppear {
             engine.loadout = inventory.loadout
+            engine.playerName = inventory.resolvedPlayerName(fallback: playerName)
             engine.start()
         }
         .onDisappear { engine.stop() }
+        .onChange(of: inventory.customPlayerName) { _ in
+            engine.playerName = inventory.resolvedPlayerName(fallback: playerName)
+        }
         .onChange(of: inventory.loadout) { newLoadout in
             let switchedSkin = (newLoadout.fullBodySkinId != engine.loadout.fullBodySkinId)
             engine.loadout = newLoadout
@@ -290,7 +316,7 @@ struct CityLobbyView: View {
     private func profileAndMenuLayer(trailPad: CGFloat) -> some View {
         if showCharacterProfile {
             CharacterProfileView(
-                playerName: playerName,
+                playerName: inventory.resolvedPlayerName(fallback: playerName),
                 inventory: inventory,
                 onOpenPotential: {
                     showCharacterProfile = false
@@ -349,7 +375,7 @@ struct CityLobbyView: View {
         if let req = activeBattleRequest {
             ArmyBattleView(
                 request: req,
-                playerName: playerName,
+                playerName: inventory.resolvedPlayerName(fallback: playerName),
                 inventory: inventory,
                 onExit: {
                     activeBattleRequest = nil

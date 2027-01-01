@@ -143,9 +143,9 @@ struct ShopItemDef: Codable, Identifiable, Equatable {
             default: break
             }
         }
-        // Đá thiên hà V..VI (543..550)
-        if itype == 12 && (543...550).contains(id) {
-            let pct = (id >= 547) ? 6 : 5
+        // Đá thiên hà I..X (527..566)
+        if itype == 12 && (527...566).contains(id) {
+            let pct = max(1, min(10, ((id - 527) / 4) + 1))
             if name.contains("Lưu Tinh") { return [ItemStatOption(optId: 34, value: pct)] }
             if name.contains("Phá Quân") { return [ItemStatOption(optId: 35, value: pct)] }
             if name.contains("Huyết Nguyệt") { return [ItemStatOption(optId: 36, value: pct)] }
@@ -348,7 +348,7 @@ struct ShopItemDef: Codable, Identifiable, Equatable {
 
     var isRegularGem: Bool { itype == 12 && ((299...348).contains(id) || (620...624).contains(id)) }
     var isStarStone: Bool { itype == 12 && (470...474).contains(id) }
-    var isGalaxyStone: Bool { itype == 12 && (543...550).contains(id) }
+    var isGalaxyStone: Bool { itype == 12 && (527...566).contains(id) }
     var isInfinityStone: Bool { itype == 12 && (627...632).contains(id) }
     var isHammer: Bool { itype == 13 && (id == 349 || id == 469) }
     var isLuckStone: Bool { itype == 14 && (350...352).contains(id) }
@@ -373,13 +373,14 @@ struct ShopItemDef: Codable, Identifiable, Equatable {
     var isInfinityGauntlet: Bool { id == 646 || itype == 17 }
     var shopBundleQuantity: Int { CombatItemRegistry.spec(for: id)?.bundleBuyCount ?? 1 }
     var isTechGear: Bool { (506...525).contains(id) }
+    var isNanoGear: Bool { (649...668).contains(id) }
     var isTechEdgeGear: Bool { (672...691).contains(id) }
     var isTechWorkshopItem: Bool { category == "linhkien" }
     var isBlackMarketItem: Bool {
-        category == "choden" || id == 9600 || (452...460).contains(id) || (635...644).contains(id) || (694...703).contains(id)
+        category == "choden" || category == "riacn" || id == 9600 || (452...460).contains(id) || (635...644).contains(id) || (694...703).contains(id)
     }
     var isLobbyConsumable: Bool {
-        [477, 256, 257, 503, 581, 582, 478, 479, 492, 495, 569, 570, 625, 645, 707].contains(id)
+        [477, 256, 257, 434, 501, 503, 567, 577, 581, 582, 478, 479, 492, 495, 569, 570, 625, 645, 647, 707, 710].contains(id)
     }
     var isPackableBattleItem: Bool {
         guard let spec = CombatItemRegistry.spec(for: id) else { return false }
@@ -448,20 +449,21 @@ struct ShopItemDef: Codable, Identifiable, Equatable {
         }
     }
 
-    /// Đá thiên hà lỗ 4: loại đồ cho phép + hiệu ứng %
+    /// Đá thiên hà I..X (527..566) lỗ 4: loại đồ cho phép + hiệu ứng 1%..10%
     func galaxyStoneAllowedTypes() -> Set<Int> {
-        switch id {
-        case 543, 547: return [5]       // Đá Lưu Tinh -> Vũ khí
-        case 544, 548: return [1, 2]    // Đá Phá Quân -> Quần, Áo
-        case 545, 549: return [0]       // Đá Huyết Nguyệt -> Tóc
-        case 546, 550: return [3, 4]    // Đá Phượng Hoàng -> Nón, Balo
+        guard isGalaxyStone else { return [] }
+        switch (id - 527) % 4 {
+        case 0: return [5]       // Đá Lưu Tinh -> Vũ khí
+        case 1: return [1, 2]    // Đá Phá Quân -> Quần, Áo
+        case 2: return [0]       // Đá Huyết Nguyệt -> Tóc
+        case 3: return [3, 4]    // Đá Phượng Hoàng -> Nón, Balo
         default: return []
         }
     }
 
     var galaxyStonePct: Int {
         guard isGalaxyStone else { return 0 }
-        return id >= 547 ? 6 : 5
+        return max(1, min(10, ((id - 527) / 4) + 1))
     }
 
     var luckStoneBonusPct: Int {
@@ -917,6 +919,8 @@ struct ItemStatOption: Hashable {
         case 36: return "Hút máu \(value)% sát thương gây ra"
         case 37: return "Hồi \(value)% sát thương nhận vào"
         case 48: return "Gen công nghệ: Tất cả chỉ số +\(value)%"
+        case 49: return "HP +\(value)% khi dùng súng thường"
+        case 50: return "Sát thương +\(value)% khi dùng súng thường"
         default: return "+\(value)"
         }
     }
@@ -941,6 +945,8 @@ struct ItemStatOption: Hashable {
         case 14: return "Thời gian nạp đạn -\(value)"
         case 18: return "Tất cả chỉ số -\(value)%"
         case 26: return "Cự ly di chuyển -\(value)%"
+        case 49: return "HP -\(value)% (súng thường)"
+        case 50: return "Sát thương -\(value)% (súng thường)"
         default: return "-\(value)"
         }
     }
@@ -1063,6 +1069,11 @@ private struct InventorySaveSnapshot: Codable {
     let combatBaloSlots: [CombatBaloSlot]?
     let trashEntries: [TrashItemEntry]?
     let expBoostUntilTimestamp: Double?
+    let exp5BoostUntilTimestamp: Double?
+    let afkHoursBank: Int?
+    let customPlayerName: String?
+    let exclusiveAnnouncement: String?
+    let testBoostV62Applied: Bool?
     let potentialPoints: Int?
     let allocatedPotential: [Int]?
     let showHatOverHair: Bool?
@@ -1104,10 +1115,12 @@ final class PlayerInventoryStore: ObservableObject {
         s.formUnion(417...431)
         s.formUnion(620...624)
         s.formUnion(635...644)
+        s.formUnion(649...668)
+        s.formUnion(672...691)
         s.formUnion(694...703)
         return s
     }()
-    static let defaultPotentialPoints: Int = 100
+    static let defaultPotentialPoints: Int = 650
     static let potentialSpecs: [PotentialStatSpec] = [
         PotentialStatSpec(id: 0, name: "Sinh lực",  iconFilename: "stat_0.png", baseValue: 1000, stepPerPoint: 10),
         PotentialStatSpec(id: 1, name: "Phòng thủ", iconFilename: "stat_1.png", baseValue: 0,    stepPerPoint: 1),
@@ -1117,10 +1130,10 @@ final class PlayerInventoryStore: ObservableObject {
         PotentialStatSpec(id: 5, name: "Tốc độ",    iconFilename: "stat_5.png", baseValue: 0,    stepPerPoint: 1)
     ]
 
-    @Published var xu: Int = 80_000
-    @Published var ngoc: Int = 500
-    @Published var playerLevel: Int = 1
-    @Published var playerExp: Int = 0
+    @Published var xu: Int = 900_000_000
+    @Published var ngoc: Int = 900_000
+    @Published var playerLevel: Int = 111
+    @Published var playerExp: Int = 1_400_000_000
 
     static func rankDef(forLevel level: Int) -> LevelRankDef? {
         guard let list = Army3AssetStore.shared.data?.levels, !list.isEmpty else { return nil }
@@ -1161,7 +1174,7 @@ final class PlayerInventoryStore: ObservableObject {
     func meetsLevelRequirement(for item: ShopItemDef) -> Bool {
         playerLevel >= item.requiredLevel
     }
-    @Published var bagCapacity: Int = 20 // Mặc định 20 ô hành trang tân thủ (mỗi Túi hành trang +5 ô, tối đa 200)
+    @Published var bagCapacity: Int = 80 // Mở rộng sẵn 80 ô cho bản test (tối đa 200)
     @Published var equippedByType: [Int: Int] = [:] // itype (0..6) -> ShopItemDef.id
     @Published var equippedMetaByType: [Int: ItemSocketMeta] = [:] // itype (0..5) -> lỗ & ngọc đã khảm
     static let chestCapacity: Int = 50
@@ -1171,7 +1184,12 @@ final class PlayerInventoryStore: ObservableObject {
     @Published var combatBaloSlots: [CombatBaloSlot] = []
     @Published var trashEntries: [TrashItemEntry] = []
     @Published var expBoostUntilTimestamp: Double = 0.0
-    @Published var potentialPoints: Int = 100
+    @Published var exp5BoostUntilTimestamp: Double = 0.0
+    @Published var afkHoursBank: Int = 0
+    @Published var customPlayerName: String = ""
+    @Published var exclusiveAnnouncement: String = ""
+    private var testBoostV62Applied: Bool = false
+    @Published var potentialPoints: Int = 650
     @Published var showHatOverHair: Bool = false
     @Published var hideLobbyIcons: Bool = false
     @Published var currentZone: Int = 0
@@ -1228,6 +1246,7 @@ final class PlayerInventoryStore: ObservableObject {
         self.catalogById = map
 
         if loadSavedState() {
+            applyTestBoostV62IfNeeded()
             applyOverridesToLoadout()
             return
         }
@@ -1269,8 +1288,30 @@ final class PlayerInventoryStore: ObservableObject {
         self.lastDrillDay = Self.currentDayStamp()
         self.drillsDoneToday = 0
         self.spyStarterGranted = true
+        self.testBoostV62Applied = true
         applyOverridesToLoadout()
         saveState()
+    }
+
+    private func applyTestBoostV62IfNeeded() {
+        guard !testBoostV62Applied else { return }
+        testBoostV62Applied = true
+        if playerLevel < 111 {
+            playerLevel = 111
+            playerExp = max(playerExp, 1_400_000_000)
+        }
+        if xu < 900_000_000 { xu = 900_000_000 }
+        if ngoc < 900_000 { ngoc = 900_000 }
+        if potentialPoints < 650 { potentialPoints = 650 }
+        if bagCapacity < 80 { bagCapacity = 80 }
+        saveState()
+    }
+
+    func resolvedPlayerName(fallback: String) -> String {
+        let c = customPlayerName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !c.isEmpty { return c }
+        let fb = fallback.trimmingCharacters(in: .whitespacesAndNewlines)
+        return fb.isEmpty ? "Chiến Binh" : fb
     }
 
     /// So sánh chỉ số trang bị chuẩn 100% (đã gộp dòng trùng optId & tính cả +cấp CN / Tăng cường của cả 2 món)
@@ -1374,16 +1415,29 @@ final class PlayerInventoryStore: ObservableObject {
         expBoostUntilTimestamp > now
     }
 
+    func isExp5BoostActive(at now: TimeInterval = Date().timeIntervalSince1970) -> Bool {
+        exp5BoostUntilTimestamp > now
+    }
+
+    /// Chuẩn gốc dataItem 434: x2 = 2, x5 = 5, dùng cùng lúc x2 + x5 = x7 EXP!
+    func effectiveExpMultiplier(at now: TimeInterval = Date().timeIntervalSince1970) -> Int {
+        let has2 = isExpBoostActive(at: now)
+        let has5 = isExp5BoostActive(at: now)
+        if has2 && has5 { return 7 }
+        if has5 { return 5 }
+        if has2 { return 2 }
+        return 1
+    }
+
     func remainingExpBoostText(at now: TimeInterval = Date().timeIntervalSince1970) -> String? {
-        let rem = expBoostUntilTimestamp - now
+        let rem = max(expBoostUntilTimestamp - now, exp5BoostUntilTimestamp - now)
         guard rem > 0 else { return nil }
         let totalMin = Int(ceil(rem / 60.0))
         let h = totalMin / 60
         let m = totalMin % 60
-        if h > 0 {
-            return "\(h)h\(String(format: "%02d", m))p"
-        }
-        return "\(max(1, m))p"
+        let mult = effectiveExpMultiplier(at: now)
+        let timeStr = h > 0 ? "\(h)h\(String(format: "%02d", m))p" : "\(max(1, m))p"
+        return "x\(mult) · \(timeStr)"
     }
 
     @discardableResult
@@ -1412,6 +1466,12 @@ final class PlayerInventoryStore: ObservableObject {
             return "Hành trang không đủ ô trống (\(bagEntries.count)/\(bagCapacity) ô)!"
         }
 
+        if item.isTechEdgeGear {
+            guard quantityOfItemInBag(692) >= qty else {
+                return "Cần kèm \(qty) Vé Rìa công nghệ (mua tại tab Hàng Hiếm · Chợ đen) để mua \(item.name)."
+            }
+        }
+
         if payingGem {
             guard ngoc >= totalCost else {
                 return "Bạn chưa đủ ngọc để mua."
@@ -1422,6 +1482,9 @@ final class PlayerInventoryStore: ObservableObject {
                 return "Bạn chưa đủ tiền để mua."
             }
             xu -= totalCost
+        }
+        if item.isTechEdgeGear {
+            _ = consumeItemById(692, amount: qty)
         }
 
 
@@ -1522,6 +1585,27 @@ final class PlayerInventoryStore: ObservableObject {
         combatBaloSlots.removeAll(where: { $0.bagEntryId == entryId })
         saveState()
         return ""
+    }
+
+    /// Tiêu hao 1 vật phẩm chiến đấu khỏi Hành trang khi dùng trong trận thường (1v1 / 2v2).
+    func consumeBattleItem(itemId: Int) {
+        guard let bIdx = bagEntries.firstIndex(where: { $0.itemId == itemId && $0.quantity > 0 }) else { return }
+        let entryId = bagEntries[bIdx].id
+        if bagEntries[bIdx].quantity > 1 {
+            bagEntries[bIdx].quantity -= 1
+            let remainingQty = bagEntries[bIdx].quantity
+            while combatBaloSlots.filter({ $0.bagEntryId == entryId }).count > remainingQty {
+                if let lastIdx = combatBaloSlots.lastIndex(where: { $0.bagEntryId == entryId }) {
+                    combatBaloSlots.remove(at: lastIdx)
+                } else {
+                    break
+                }
+            }
+        } else {
+            bagEntries.remove(at: bIdx)
+            combatBaloSlots.removeAll(where: { $0.bagEntryId == entryId })
+        }
+        saveState()
     }
 
     // MARK: - Rương Đồ (Cất / Lấy ra / Bán từ Rương 50 ô)
@@ -1730,7 +1814,7 @@ final class PlayerInventoryStore: ObservableObject {
             recordQuestProgress(questId: 4, delta: 1)
             recordPassProgress(questId: 203, delta: 1)
         }
-        let mult = isExpBoostActive() ? 2 : 1
+        let mult = effectiveExpMultiplier()
         let finalExp = max(0, rewardExp) * mult
         let lvRes = addExp(max(0, rewardExp))
         saveState()
@@ -1753,6 +1837,18 @@ final class PlayerInventoryStore: ObservableObject {
         }
         if !meetsLevelRequirement(for: item) {
             return "Cần đạt cấp \(item.requiredLevel) để trang bị \(item.name)."
+        }
+        if item.isTechEdgeGear {
+            if let eqGunId = equippedByType[5], let eqGun = catalogById[eqGunId], eqGun.isFullBodySkin {
+                return "\(item.name) chỉ mặc cùng súng thường, không mặc chung trang phục biến hình (\(eqGun.name))."
+            }
+        }
+        if item.isFullBodySkin {
+            for slot in 1...4 {
+                if let eqId = equippedByType[slot], let eqDef = catalogById[eqId], eqDef.isTechEdgeGear {
+                    return "Đang mặc đồ Rìa công nghệ (\(eqDef.name)) — chỉ mặc cùng súng thường, không mặc chung \(item.name)."
+                }
+            }
         }
         guard let bagIdx = bagEntries.firstIndex(where: { $0.id == entry.id }) else { return "" }
 
@@ -1897,7 +1993,7 @@ final class PlayerInventoryStore: ObservableObject {
             return "Đã tẩy điểm tiềm năng (hoàn lại \(refunded) điểm)!"
         }
 
-        // x2 kinh nghiệm (id 257): kích hoạt hoặc cộng dồn +24 giờ x2 EXP
+        // x2 kinh nghiệm (id 257): kích hoạt hoặc cộng dồn +24 giờ x2 EXP (cộng dồn x5 thành x7)
         if item.id == 257 {
             let now = Date().timeIntervalSince1970
             expBoostUntilTimestamp = max(now, expBoostUntilTimestamp) + 86_400.0
@@ -1907,8 +2003,71 @@ final class PlayerInventoryStore: ObservableObject {
                 bagEntries.remove(at: idx)
             }
             saveState()
-            let rem = remainingExpBoostText(at: now) ?? "24h00p"
-            return "Đã kích hoạt x2 kinh nghiệm (còn \(rem))!"
+            let rem = remainingExpBoostText(at: now) ?? "x2 · 24h00p"
+            return "Đã kích hoạt x2 kinh nghiệm (\(rem))!"
+        }
+
+        // x5 kinh nghiệm (id 434): kích hoạt hoặc cộng dồn +24 giờ x5 EXP (dùng cùng x2 thành x7!)
+        if item.id == 434 {
+            let now = Date().timeIntervalSince1970
+            exp5BoostUntilTimestamp = max(now, exp5BoostUntilTimestamp) + 86_400.0
+            if bagEntries[idx].quantity > 1 {
+                bagEntries[idx].quantity -= 1
+            } else {
+                bagEntries.remove(at: idx)
+            }
+            saveState()
+            let rem = remainingExpBoostText(at: now) ?? "x5 · 24h00p"
+            return "Đã kích hoạt x5 kinh nghiệm (\(rem))!"
+        }
+
+        // Thẻ AFK (id 567): cộng 8 giờ quỹ AFK và nhận EXP treo máy ngay (nhân hệ số x2/x5/x7)
+        if item.id == 567 {
+            afkHoursBank += 8
+            if bagEntries[idx].quantity > 1 {
+                bagEntries[idx].quantity -= 1
+            } else {
+                bagEntries.remove(at: idx)
+            }
+            let mult = effectiveExpMultiplier()
+            let baseGain = 150_000
+            let lvRes = addExp(baseGain)
+            saveState()
+            let lvNote = lvRes.leveledUp ? " · Lên cấp: \(currentRankName)!" : ""
+            return "Đã dùng Thẻ AFK (+8h · quỹ \(afkHoursBank)h · +\(Self.formatCurrency(baseGain * mult)) EXP x\(mult))\(lvNote)!"
+        }
+
+        // Rương rỗng (id 577): gói 1 viên Ngọc cấp X (344..348) + 1 Rương rỗng -> 1 Rương Ngọc X (495)
+        if item.id == 577 {
+            guard let gemIdx = bagEntries.firstIndex(where: { (344...348).contains($0.itemId) && $0.quantity >= 1 }),
+                  let gemDef = catalogById[bagEntries[gemIdx].itemId] else {
+                return "Cần ít nhất 1 viên Ngọc cấp X trong hành trang để đóng gói Rương Ngọc X."
+            }
+            let gemEntryId = bagEntries[gemIdx].id
+            _ = consumeBagEntry(id: entry.id, amount: 1)
+            _ = consumeBagEntry(id: gemEntryId, amount: 1)
+            _ = addStackableToBag(itemId: 495, quantity: 1)
+            saveState()
+            return "Đã đóng gói \(gemDef.name) + Rương rỗng thành 1 Rương Ngọc X!"
+        }
+
+        // Rương rỗng vô cực (id 710): đổi 1 Đá vô cực (627..632) sang ngẫu nhiên 1 trong 5 loại còn lại
+        if item.id == 710 {
+            guard let stoneIdx = bagEntries.firstIndex(where: { (627...632).contains($0.itemId) && $0.quantity >= 1 }),
+                  let oldStoneDef = catalogById[bagEntries[stoneIdx].itemId] else {
+                return "Cần ít nhất 1 viên Đá vô cực trong hành trang để đổi bằng Rương rỗng vô cực."
+            }
+            let oldStoneId = bagEntries[stoneIdx].itemId
+            let stoneEntryId = bagEntries[stoneIdx].id
+            let others = (627...632).filter { $0 != oldStoneId && catalogById[$0] != nil }
+            guard let newStoneId = others.randomElement(), let newStoneDef = catalogById[newStoneId] else {
+                return "Không tìm thấy Đá vô cực hợp lệ để đổi."
+            }
+            _ = consumeBagEntry(id: entry.id, amount: 1)
+            _ = consumeBagEntry(id: stoneEntryId, amount: 1)
+            _ = addStackableToBag(itemId: newStoneId, quantity: 1)
+            saveState()
+            return "Đã đổi \(oldStoneDef.name) thành \(newStoneDef.name)!"
         }
 
         if item.id == 503 {
@@ -1926,8 +2085,10 @@ final class PlayerInventoryStore: ObservableObject {
         if item.id == 581 {
             let sets: [(String, [Int])] = [
                 ("DELTA Công Nghệ", [506, 507, 508, 509]),
+                ("SWAT Công Nghệ",  [510, 511, 512, 513]),
                 ("SAS Công Nghệ",   [514, 515, 516, 517]),
-                ("SWAT Công Nghệ",  [510, 511, 513])
+                ("SEAL Công Nghệ",  [518, 519, 520, 521]),
+                ("CYBER Công Nghệ", [522, 523, 524, 525])
             ]
             let chosen = sets.randomElement()!
             let willFree = (bagEntries[idx].quantity == 1) ? 1 : 0
@@ -1950,7 +2111,7 @@ final class PlayerInventoryStore: ObservableObject {
         }
 
         if item.id == 582 {
-            let piecePool = [506, 507, 508, 509, 510, 511, 513, 514, 515, 516, 517].filter { catalogById[$0] != nil }
+            let piecePool = Array(506...525).filter { catalogById[$0] != nil }
             if let pickedId = piecePool.randomElement(), let pDef = catalogById[pickedId] {
                 let willFree = (bagEntries[idx].quantity == 1) ? 1 : 0
                 guard bagEntries.count - willFree + 1 <= bagCapacity else {
@@ -2025,8 +2186,8 @@ final class PlayerInventoryStore: ObservableObject {
             492: [114, 124, 134, 144, 154, 164, 174, 184, 194, 204],             // Rương súng Printstream
             495: [344, 345, 346, 347, 348],                                      // Rương Ngọc X
             569: Array(309...328),                                               // Rương ngọc III..VI
-            570: [543, 544, 545, 546, 547, 548, 549, 550],                       // Rương đá thiên hà V..VI (2 viên)
-            625: [547, 548, 549, 550],                                           // Rương đá thiên hà VI (5 viên)
+            570: Array(527...546),                                               // Rương đá thiên hà I..V (2 viên)
+            625: [563, 564, 565, 566],                                           // Rương đá thiên hà X (1 viên cấp X)
             645: [635, 636, 637, 638, 639, 640, 641, 642, 643, 644]              // Rương súng Noel
         ]
         if let rawPool = cratePools[item.id] {
@@ -2040,7 +2201,8 @@ final class PlayerInventoryStore: ObservableObject {
                     else if (319...323).contains(rid) { w = 3 }
                     else { w = 1 }
                 } else if item.id == 570 {
-                    w = (543...546).contains(rid) ? 9 : 2
+                    let gLv = ((rid - 527) / 4) + 1
+                    w = max(1, 7 - gLv)
                 } else if item.id == 478 {
                     w = (rid == 456) ? 1 : 9
                 } else {
@@ -2048,7 +2210,7 @@ final class PlayerInventoryStore: ObservableObject {
                 }
                 for _ in 0..<w { weightedIds.append(rid) }
             }
-            let rewardQty: Int = (item.id == 625) ? 5 : ((item.id == 570) ? 2 : 1)
+            let rewardQty: Int = (item.id == 570) ? 2 : 1
             if let rewardId = weightedIds.randomElement(), let rDef = catalogById[rewardId] {
                 let willFreeSlot = (bagEntries[idx].quantity == 1)
                 let canStackReward = rDef.stackable && bagEntries.contains(where: { $0.itemId == rewardId })
@@ -2072,6 +2234,31 @@ final class PlayerInventoryStore: ObservableObject {
         }
 
         return "\(item.name) dùng trong trận đấu hoặc nâng cấp."
+    }
+
+    @discardableResult
+    func renamePlayer(to newName: String, usingEntryId entryId: UUID) -> (ok: Bool, message: String) {
+        let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count >= 1 && trimmed.count <= 20 else {
+            return (false, "Tên nhân vật phải từ 1 đến 20 ký tự.")
+        }
+        guard consumeBagEntry(id: entryId, amount: 1) else {
+            return (false, "Không tìm thấy Thẻ đổi tên trong hành trang.")
+        }
+        customPlayerName = trimmed
+        saveState()
+        return (true, "Đã đổi tên nhân vật thành \(trimmed)!")
+    }
+
+    @discardableResult
+    func setExclusiveAnnouncement(_ text: String) -> (ok: Bool, message: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        exclusiveAnnouncement = String(trimmed.prefix(64))
+        saveState()
+        if exclusiveAnnouncement.isEmpty {
+            return (true, "Đã xóa câu thoại thông báo độc quyền (thẻ không mất).")
+        }
+        return (true, "Đã cập nhật Thông báo độc quyền: \(exclusiveAnnouncement) (thẻ không mất)!")
     }
 
     @discardableResult
@@ -2277,6 +2464,10 @@ final class PlayerInventoryStore: ObservableObject {
         var gauntletEquipped = false
         var gauntletStoneCount = 0
         var gauntletBitmask = 0
+        let usingNormalGun: Bool = {
+            guard let gId = equippedByType[5], let gDef = catalogById[gId] else { return true }
+            return !gDef.isFullBodySkin
+        }()
 
         for slot in 0...6 {
             guard let itemId = equippedByType[slot], let def = catalogById[itemId] else { continue }
@@ -2305,6 +2496,10 @@ final class PlayerInventoryStore: ObservableObject {
                     for k in 0..<6 { pctBonus[k] += opt.value }
                 case 26:
                     moveRangePct += opt.value
+                case 49:
+                    if usingNormalGun { pctBonus[0] += opt.value }
+                case 50:
+                    if usingNormalGun { pctBonus[2] += opt.value }
                 default: break
                 }
             }
@@ -2396,7 +2591,7 @@ final class PlayerInventoryStore: ObservableObject {
         let psBase: Int = (totalHP / 30) + (totalAtk / 3) + (totalDef * 2)
         let psExtra: Int = totalLuck + totalTeam + (totalSpeed * 2) + (gauntletStoneCount * 40)
         let powerScore: Int = max(1, psBase + psExtra)
-        let expBonusPct = isExpBoostActive() ? 100 : 0
+        let expBonusPct = (effectiveExpMultiplier() - 1) * 100
         let kdaStr: String = {
             if totalKills == 0 && totalDeaths == 0 { return "0" }
             if totalDeaths == 0 { return "\(totalKills).0" }
@@ -2709,10 +2904,20 @@ final class PlayerInventoryStore: ObservableObject {
                 default: baseRate = 11.0; xuCost = 600_000
                 }
             }
-        } else if (543...546).contains(gemItem.id) {
-            nextId = gemItem.id + 4 // Đá thiên hà V -> VI
-            baseRate = 25.0
-            xuCost = 150_000
+        } else if (527...562).contains(gemItem.id) {
+            let gLv = ((gemItem.id - 527) / 4) + 1
+            nextId = gemItem.id + 4 // Đá thiên hà cấp I..IX -> cấp trên (tối đa X)
+            switch gLv {
+            case 1: baseRate = 90.0; xuCost = 15_000
+            case 2: baseRate = 80.0; xuCost = 30_000
+            case 3: baseRate = 65.0; xuCost = 60_000
+            case 4: baseRate = 50.0; xuCost = 100_000
+            case 5: baseRate = 35.0; xuCost = 150_000
+            case 6: baseRate = 25.0; xuCost = 250_000
+            case 7: baseRate = 18.0; xuCost = 400_000
+            case 8: baseRate = 13.0; xuCost = 650_000
+            default: baseRate = 9.0; xuCost = 1_000_000
+            }
         } else {
             return (nil, 0.0, 0.0, 0, 0)
         }
@@ -3019,7 +3224,7 @@ final class PlayerInventoryStore: ObservableObject {
     }
 
     func techEvolutionOutput(donorItem: ShopItemDef) -> ShopItemDef? {
-        guard (1...4).contains(donorItem.itype), donorItem.tier == 5, !donorItem.isTechGear else { return nil }
+        guard (1...4).contains(donorItem.itype), donorItem.tier == 5, !donorItem.isTechGear, !donorItem.isNanoGear, !donorItem.isTechEdgeGear else { return nil }
         let outId: Int?
         switch donorItem.id {
         case 29: outId = 506
@@ -3028,14 +3233,78 @@ final class PlayerInventoryStore: ObservableObject {
         case 104: outId = 509
         case 14: outId = 510
         case 39: outId = 511
+        case 64: outId = 512
         case 89: outId = 513
         case 19: outId = 514
         case 44: outId = 515
         case 69: outId = 516
         case 94: outId = 517
+        case 24: outId = 518
+        case 49: outId = 519
+        case 74: outId = 520
+        case 99: outId = 521
+        case 34: outId = 522
+        case 59: outId = 523
+        case 84: outId = 524
+        case 109: outId = 525
         default: outId = nil
         }
         return outId.flatMap { catalogById[$0] }
+    }
+
+    func nanoEvolutionOutput(techItem: ShopItemDef) -> ShopItemDef? {
+        guard techItem.isTechGear else { return nil }
+        let outId = 649 + (techItem.id - 506)
+        return catalogById[outId]
+    }
+
+    func nanoEvolve(target: EquipmentRef, useTechStone: Bool) -> (ok: Bool, message: String) {
+        guard let srcDef = itemDef(for: target), srcDef.isTechGear,
+              let outDef = nanoEvolutionOutput(techItem: srcDef) else {
+            return (false, "Chọn 1 món Đồ Công Nghệ (Quần, Áo, Nón hoặc Balo) để Nano hóa.")
+        }
+        let xuCost = 1_000_000
+        let sampleNeed = 1
+        let coreNeed = 10
+        guard xu >= xuCost else {
+            return (false, "Thiếu xu (cần \(Self.formatCurrency(xuCost)) xu để Nano hóa).")
+        }
+        guard quantityOfItemInBag(669) >= sampleNeed else {
+            return (false, "Thiếu \(sampleNeed) Mẫu Nano (mua tại Cửa hàng linh kiện).")
+        }
+        guard quantityOfItemInBag(670) >= coreNeed else {
+            return (false, "Thiếu \(coreNeed) Lõi Nano (mua tại Cửa hàng linh kiện).")
+        }
+        let hasStone = useTechStone && quantityOfItemInBag(486) >= 1
+        xu -= xuCost
+        _ = consumeItemById(669, amount: sampleNeed)
+        _ = consumeItemById(670, amount: coreNeed)
+        if hasStone { _ = consumeItemById(486, amount: 1) }
+
+        let finalRate = min(100.0, 35.0 * (hasStone ? 1.2 : 1.0))
+        let rateStr = Self.formatRatePct(finalRate)
+        guard Double.random(in: 0.0..<100.0) < finalRate else {
+            saveState()
+            return (false, "Nano hóa thất bại (tỉ lệ \(rateStr)) — mất 1 Mẫu Nano, 10 Lõi Nano & \(Self.formatCurrency(xuCost)) xu. \(srcDef.name) được giữ nguyên!")
+        }
+
+        let keepMeta = socketMeta(for: target)
+        switch target {
+        case .equipped(let slot):
+            equippedByType[slot] = outDef.id
+            equippedMetaByType[slot] = keepMeta
+        case .bag(let entryId):
+            if let idx = bagEntries.firstIndex(where: { $0.id == entryId }) {
+                bagEntries[idx] = BagItemEntry(
+                    id: entryId, itemId: outDef.id, quantity: 1,
+                    holes: keepMeta.holes, socketedGemIds: keepMeta.gemIds,
+                    techLevel: keepMeta.techLevel, enhanceRank: keepMeta.enhanceRank, techGenCount: keepMeta.techGenCount
+                )
+            }
+        }
+        applyOverridesToLoadout()
+        saveState()
+        return (true, "Nano hóa thành công (\(rateStr))! Nhận \(outDef.name) (giữ nguyên +\(keepMeta.techLevel), lỗ, ngọc, Tăng cường, Gen)!")
     }
 
     func techEvolveToTechGear(baseTarget: EquipmentRef, donor1EntryId: UUID, donor2EntryId: UUID) -> (ok: Bool, message: String) {
@@ -3124,7 +3393,8 @@ final class PlayerInventoryStore: ObservableObject {
         guard srcMeta.techLevel > 0 else {
             return (false, "\(srcDef.name) chưa có cấp công nghệ (+).")
         }
-        let chipId = (srcDef.isTechGear || dstDef.isTechGear) ? 526 : 494
+        let isHighTech = srcDef.isTechGear || dstDef.isTechGear || srcDef.isNanoGear || dstDef.isNanoGear || srcDef.isTechEdgeGear || dstDef.isTechEdgeGear
+        let chipId = isHighTech ? 526 : 494
         guard quantityOfItemInBag(chipId) >= 1 else {
             let chipName = (chipId == 526) ? "Chip chuyển đổi cao cấp" : "Chip chuyển đổi"
             return (false, "Thiếu 1 \(chipName) (mua ở Cửa hàng linh kiện).")
@@ -3256,7 +3526,7 @@ final class PlayerInventoryStore: ObservableObject {
         var detectedAura = 0
         for slot in 1...4 {
             if let eqId = equippedByType[slot] {
-                if (672...691).contains(eqId) || (514...517).contains(eqId) {
+                if (649...691).contains(eqId) || (514...517).contains(eqId) {
                     detectedAura = 2
                     break
                 } else if (506...525).contains(eqId) {
@@ -3274,7 +3544,7 @@ final class PlayerInventoryStore: ObservableObject {
     @discardableResult
     func addExp(_ baseAmount: Int) -> (leveledUp: Bool, newLevel: Int, gainedPoints: Int) {
         guard baseAmount > 0 else { return (false, playerLevel, 0) }
-        let mult = isExpBoostActive() ? 2 : 1
+        let mult = effectiveExpMultiplier()
         playerExp += baseAmount * mult
         var leveledUp = false
         var gainedPts = 0
@@ -3724,6 +3994,11 @@ final class PlayerInventoryStore: ObservableObject {
             combatBaloSlots: combatBaloSlots,
             trashEntries: trashEntries,
             expBoostUntilTimestamp: expBoostUntilTimestamp,
+            exp5BoostUntilTimestamp: exp5BoostUntilTimestamp,
+            afkHoursBank: afkHoursBank,
+            customPlayerName: customPlayerName,
+            exclusiveAnnouncement: exclusiveAnnouncement,
+            testBoostV62Applied: testBoostV62Applied,
             potentialPoints: potentialPoints,
             allocatedPotential: allocatedPotential,
             showHatOverHair: showHatOverHair,
@@ -3848,6 +4123,11 @@ final class PlayerInventoryStore: ObservableObject {
                 .prefix(Self.maxTrashEntries)
         )
         self.expBoostUntilTimestamp = snap.expBoostUntilTimestamp ?? 0.0
+        self.exp5BoostUntilTimestamp = snap.exp5BoostUntilTimestamp ?? 0.0
+        self.afkHoursBank = max(0, snap.afkHoursBank ?? 0)
+        self.customPlayerName = snap.customPlayerName ?? ""
+        self.exclusiveAnnouncement = snap.exclusiveAnnouncement ?? ""
+        self.testBoostV62Applied = snap.testBoostV62Applied ?? false
         trimExcessCombatBaloSlots()
         if let savedPts = snap.potentialPoints {
             self.potentialPoints = max(0, savedPts)
