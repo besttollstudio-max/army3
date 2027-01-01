@@ -998,7 +998,7 @@ private struct BattleWorldCanvas: View {
                 )
                 let hpCol = (f.team == 0) ? Color(red: 0.20, green: 0.92, blue: 0.36) : Color(red: 0.96, green: 0.24, blue: 0.22)
                 context.fill(
-                    Path(CGRect(x: fx - barW * 0.5 + 0.8, y: barY + 0.8, width: max(0.0, (barW - 1.6) * f.hpRatio), height: barH - 1.6)),
+                    Path(CGRect(x: fx - barW * 0.5 + 0.8, y: barY + 0.8, width: max(0.0, (barW - 1.6) * CGFloat(f.hpRatio)), height: barH - 1.6)),
                     with: .color(hpCol)
                 )
 

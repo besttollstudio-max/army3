@@ -2311,15 +2311,21 @@ final class ArmyBattleEngine: ObservableObject {
         let ngocGain = victory ? (difficulty == .hard ? 15 : 8) : 0
         let expGain = victory ? Int(Double(450) * mult) : 100
 
-        let out = inventoryRef?.recordBattleOutcome(
-            isTraining: (mode == .training),
-            victory: victory,
-            kills: playerKills,
-            deaths: playerDeaths,
-            rewardXu: xuGain,
-            rewardNgoc: ngocGain,
-            rewardExp: expGain
-        ) ?? (false, inventoryRef?.playerLevel ?? 1, expGain)
+        let (didLevelUp, nextLevel, finalExpGain): (Bool, Int, Int) = {
+            if let inv = inventoryRef {
+                let res = inv.recordBattleOutcome(
+                    isTraining: (mode == .training),
+                    victory: victory,
+                    kills: playerKills,
+                    deaths: playerDeaths,
+                    rewardXu: xuGain,
+                    rewardNgoc: ngocGain,
+                    rewardExp: expGain
+                )
+                return (res.leveledUp, res.newLevel, res.finalExp)
+            }
+            return (false, 1, expGain)
+        }()
 
         battleResult = BattleResultSummary(
             victory: victory,
@@ -2331,9 +2337,9 @@ final class ArmyBattleEngine: ObservableObject {
             damageDealt: playerDamageDealt,
             rewardXu: xuGain,
             rewardNgoc: ngocGain,
-            rewardExp: out.finalExp,
-            leveledUp: out.leveledUp,
-            newLevel: out.newLevel
+            rewardExp: finalExpGain,
+            leveledUp: didLevelUp,
+            newLevel: nextLevel
         )
         return true
     }
