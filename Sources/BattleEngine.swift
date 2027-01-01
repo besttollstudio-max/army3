@@ -3,10 +3,10 @@ import SwiftUI
 import UIKit
 import CoreGraphics
 
-// MARK: - Authentic Mobi Army 3 Fixed-Point Math ($q::$LQ, $q::$PD, $q::$qD, $Cb::$pp)
+// MARK: - Authentic Mobi Army 3 Fixed-Point Math ($q::$LQ, $q::$PD, $q::$qD, M[944..959])
 
 enum Army3FixedMath {
-    /// Bảng sin[0..90] chuẩn gốc nhân 1024 (<< 10) trích trực tiếp từ GameLogic.dll.bytes ($q::$LQ)
+    /// Bảng sin[0..90] chuẩn gốc nhân 1024 (<< 10) trích trực tiếp từ GameLogic.dll
     static let sinTable: [Int] = [
         0, 18, 36, 54, 71, 89, 107, 125, 143, 160, 178, 195, 213, 230, 248, 265,
         282, 299, 316, 333, 350, 367, 384, 400, 416, 433, 449, 465, 481, 496, 512, 527,
@@ -47,6 +47,20 @@ enum Army3FixedMath {
         return sinTable[a - 270]
     }
 
+    /// Căn bậc hai số nguyên chuẩn M[959] trong GameLogic.dll
+    static func isqrt(_ n: Int) -> Int {
+        if n <= 0 { return 0 }
+        var x = n
+        var y = (x + 1) >> 1
+        while y < x {
+            x = y
+            y = (x + n / x) >> 1
+        }
+        return x
+    }
+
+    /// Chuẩn 100% M[948] trong GameLogic.dll:
+    /// 0° = Phải (dx>0, dy=0), 90° = Lên (dx=0, dy>0), 180° = Trái (dx<0, dy=0), 270° = Xuống (dx=0, dy<0)
     static func atan2Fixed(dx: Int, dy: Int) -> Int {
         if dx == 0 {
             if dy == 0 { return 0 }
@@ -66,7 +80,7 @@ enum Army3FixedMath {
         return fixAngle(ang)
     }
 
-    /// Góc bắn thế giới [0..359] chuẩn gốc: quay phải = localAngle (-45..90 -> 315..90), quay trái = 180 - localAngle (90..225)
+    /// Góc bắn thế giới [0..359] chuẩn gốc: quay phải = localAngle (-45..90 -> 315..90), quay trái = 180 - localAngle
     static func worldAngle(localAngle: Int, facingRight: Bool) -> Int {
         return fixAngle(facingRight ? localAngle : (180 - localAngle))
     }
@@ -88,7 +102,7 @@ enum Army3FixedMath {
 // MARK: - Battle Mode & Configuration
 
 enum BattleModeKind: String, Equatable {
-    case training      // Luyện tập 1v1 chuẩn gốc với Phiến quân
+    case training      // Khu luyện tập Cầu Băng (HD Ice Bridge + Trainer 3)
     case duel1v1       // Chiến đấu 1v1
     case team2v2       // Đấu đội 2v2
 
@@ -196,6 +210,14 @@ struct BattleWeaponBallistics {
     let craterRadius: Int
     let spinsInFlight: Bool
     let isDarkOrangeChicken: Bool
+
+    var aimCircleSpriteName: String {
+        let span = maxAngleDeg - minAngleDeg
+        if span >= 120 { return "hud_circle_135.png" }
+        if span >= 85 { return "hud_circle_90.png" }
+        if span >= 68 { return "hud_circle_70.png" }
+        return "hud_circle_60.png"
+    }
 
     static func resolve(weaponItem: ShopItemDef?, equippedSkinId: Int?) -> BattleWeaponBallistics {
         if equippedSkinId == 9600 || weaponItem?.id == 9600 {
@@ -313,22 +335,36 @@ struct BattleWeaponBallistics {
     }
 }
 
-// MARK: - Destructible Terrain Buffer (1px x1 mask + dynamic CGImage)
+// MARK: - Destructible Terrain Buffer (2x HD Ice Bridge + Real Hole Crater Masks)
+
+private struct HoleMaskBitmap {
+    let width: Int
+    let height: Int
+    let carveFlags: [Bool]
+}
 
 final class BattleTerrainBuffer {
+    let mapDef: BattleMapDef
     let width: Int
     let height: Int
     private let renderScale: Int = 2
     private var pixelW: Int { width * renderScale }
     private var pixelH: Int { height * renderScale }
-    private var pixels: [UInt8] // RGBA8888 2x sắc nét
+    private var pixels: [UInt8]
+    private var holeMaskCache: [String: HoleMaskBitmap] = [:]
     private(set) var renderedImage: UIImage?
 
     init(map: BattleMapDef) {
+        self.mapDef = map
         self.width = max(320, map.width)
         self.height = max(300, map.height)
         self.pixels = [UInt8](repeating: 0, count: (self.width * 2) * (self.height * 2) * 4)
         buildInitialTerrain(map: map)
+    }
+
+    func reset() {
+        pixels = [UInt8](repeating: 0, count: pixelW * pixelH * 4)
+        buildInitialTerrain(map: mapDef)
     }
 
     private func buildInitialTerrain(map: BattleMapDef) {
@@ -351,10 +387,27 @@ final class BattleTerrainBuffer {
                       bitmapInfo: bitmapInfo.rawValue
                   ) else { return }
 
-            ctx.interpolationQuality = .none
+            ctx.interpolationQuality = .high
             ctx.translateBy(x: 0.0, y: CGFloat(ph))
             ctx.scaleBy(x: 1.0, y: -1.0)
 
+            // Map 0 (Cầu Băng Luyện Tập): dùng nguyên tấm cầu băng 3 vòm HD trong suốt (ice_bridge_transparent.png @ 2x)
+            if map.id == 0,
+               let bridgeImg = store.battleImage(named: "map_ice_bridge.png"),
+               let cg = bridgeImg.cgImage {
+                let bx: CGFloat = 77.0 * rs
+                let by: CGFloat = 326.0 * rs
+                let bw = CGFloat(cg.width)
+                let bh = CGFloat(cg.height)
+                ctx.saveGState()
+                ctx.translateBy(x: bx, y: by + bh)
+                ctx.scaleBy(x: 1.0, y: -1.0)
+                ctx.draw(cg, in: CGRect(x: 0.0, y: 0.0, width: bw, height: bh))
+                ctx.restoreGState()
+                return
+            }
+
+            ctx.interpolationQuality = .none
             for entry in map.bricks where entry.count >= 3 {
                 let bid = entry[0]
                 let bx = CGFloat(entry[1]) * rs
@@ -387,7 +440,7 @@ final class BattleTerrainBuffer {
         if isSolid(x: cx, y: sy) {
             var y = sy
             var steps = 0
-            while y > 0 && isSolid(x: cx, y: y - 1) && steps < 28 {
+            while y > 0 && isSolid(x: cx, y: y - 1) && steps < 32 {
                 y -= 1
                 steps += 1
             }
@@ -401,7 +454,136 @@ final class BattleTerrainBuffer {
         return nil
     }
 
-    func carveCrater(centerX: Int, centerY: Int, radius: Int) {
+    private func loadHoleMask(named filename: String) -> HoleMaskBitmap? {
+        if let cached = holeMaskCache[filename] { return cached }
+        guard let ui = Army3AssetStore.shared.battleImage(named: filename),
+              let cg = ui.cgImage else { return nil }
+        let mw = cg.width
+        let mh = cg.height
+        guard mw > 0, mh > 0 else { return nil }
+        var raw = [UInt8](repeating: 0, count: mw * mh * 4)
+        let cs = CGColorSpaceCreateDeviceRGB()
+        let info = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue)
+        raw.withUnsafeMutableBytes { ptr in
+            guard let base = ptr.baseAddress,
+                  let ctx = CGContext(
+                      data: base,
+                      width: mw,
+                      height: mh,
+                      bitsPerComponent: 8,
+                      bytesPerRow: mw * 4,
+                      space: cs,
+                      bitmapInfo: info.rawValue
+                  ) else { return }
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: mw, height: mh))
+        }
+        var flags = [Bool](repeating: false, count: mw * mh)
+        for i in 0..<(mw * mh) {
+            let r = raw[i * 4]
+            let g = raw[i * 4 + 1]
+            let b = raw[i * 4 + 2]
+            let a = raw[i * 4 + 3]
+            flags[i] = (a > 128 && r < 95 && g < 95 && b < 95)
+        }
+        let bmp = HoleMaskBitmap(width: mw, height: mh, carveFlags: flags)
+        holeMaskCache[filename] = bmp
+        return bmp
+    }
+
+    private func holeMaskFilename(forRadius radius: Int, itemId: Int?) -> String {
+        if let iid = itemId {
+            switch iid {
+            case 226, 250, 258: return "hole_h55x50.png"
+            case 227: return "hole_hgrenade.png"
+            case 231: return "hole_hrangcua.png"
+            case 242: return "hole_rangehole.png"
+            case 238: return "hole_rocket.png"
+            case 235, 245, 246: return "hole_h36x30.png"
+            default: break
+            }
+        }
+        if radius <= 14 { return "hole_h14x12.png" }
+        if radius <= 19 { return "hole_smallhole.png" }
+        if radius <= 23 { return "hole_rocket.png" }
+        if radius <= 28 { return "hole_h32x26.png" }
+        if radius <= 34 { return "hole_h36x30.png" }
+        if radius <= 40 { return "hole_h44x39.png" }
+        return "hole_h55x50.png"
+    }
+
+    func carveCrater(centerX: Int, centerY: Int, radius: Int, itemId: Int? = nil) {
+        let maskName = holeMaskFilename(forRadius: radius, itemId: itemId)
+        if let mask = loadHoleMask(named: maskName) {
+            carveWithMask(mask, centerX: centerX, centerY: centerY)
+            return
+        }
+        carveCircleFallback(centerX: centerX, centerY: centerY, radius: radius)
+    }
+
+    private func carveWithMask(_ mask: HoleMaskBitmap, centerX: Int, centerY: Int) {
+        let pw = pixelW
+        let ph = pixelH
+        let rs = renderScale
+        let halfW = mask.width / 2
+        let halfH = mask.height / 2
+        let cx2 = centerX * rs
+        let cy2 = centerY * rs
+        let mw2 = mask.width * rs
+        let mh2 = mask.height * rs
+        let startX = cx2 - halfW * rs
+        let startY = cy2 - halfH * rs
+
+        let minX = max(0, startX - 4)
+        let maxX = min(pw - 1, startX + mw2 + 3)
+        let minY = max(0, startY - 4)
+        let maxY = min(ph - 1, startY + mh2 + 3)
+        guard minX <= maxX && minY <= maxY else { return }
+
+        var dirty = false
+        for py in minY...maxY {
+            let my = (py - startY) / rs
+            let inY = (py >= startY && my >= 0 && my < mask.height)
+            let rowBase = py * pw
+            for px in minX...maxX {
+                let mx = (px - startX) / rs
+                let idx = (rowBase + px) * 4
+                guard pixels[idx + 3] > 0 else { continue }
+
+                let carved = inY && px >= startX && mx >= 0 && mx < mask.width && mask.carveFlags[my * mask.width + mx]
+                if carved {
+                    pixels[idx] = 0
+                    pixels[idx + 1] = 0
+                    pixels[idx + 2] = 0
+                    pixels[idx + 3] = 0
+                    dirty = true
+                } else {
+                    var nearHole = false
+                    for dy in stride(from: -3, through: 3, by: 2) {
+                        let ny = (py + dy - startY) / rs
+                        if py + dy < startY || ny < 0 || ny >= mask.height { continue }
+                        for dx in stride(from: -3, through: 3, by: 2) {
+                            let nx = (px + dx - startX) / rs
+                            if px + dx < startX || nx < 0 || nx >= mask.width { continue }
+                            if mask.carveFlags[ny * mask.width + nx] {
+                                nearHole = true
+                                break
+                            }
+                        }
+                        if nearHole { break }
+                    }
+                    if nearHole && pixels[idx + 3] > 50 {
+                        pixels[idx] = 10
+                        pixels[idx + 1] = 12
+                        pixels[idx + 2] = 16
+                        dirty = true
+                    }
+                }
+            }
+        }
+        if dirty { rebuildImage() }
+    }
+
+    private func carveCircleFallback(centerX: Int, centerY: Int, radius: Int) {
         let cx = centerX * renderScale
         let cy = centerY * renderScale
         let r = max(6, radius) * renderScale
@@ -434,17 +616,15 @@ final class BattleTerrainBuffer {
                         pixels[idx + 3] = 0
                         dirty = true
                     }
-                } else if dSq <= rRimSq && pixels[idx + 3] > 60 {
-                    pixels[idx] = UInt8(Int(pixels[idx]) * 45 / 100)
-                    pixels[idx + 1] = UInt8(Int(pixels[idx + 1]) * 40 / 100)
-                    pixels[idx + 2] = UInt8(Int(pixels[idx + 2]) * 38 / 100)
+                } else if dSq <= rRimSq && pixels[idx + 3] > 50 {
+                    pixels[idx] = 10
+                    pixels[idx + 1] = 12
+                    pixels[idx + 2] = 16
                     dirty = true
                 }
             }
         }
-        if dirty {
-            rebuildImage()
-        }
+        if dirty { rebuildImage() }
     }
 
     private func rebuildImage() {
@@ -486,7 +666,7 @@ struct BattleFighter: Identifiable {
     let id: Int
     let name: String
     let isPlayer: Bool
-    let team: Int // 0 = Player, 1 = Enemy
+    let team: Int
     var loadout: ArmyClassicLoadout
     let rankIconId: Int
     var ballistics: BattleWeaponBallistics
@@ -495,7 +675,7 @@ struct BattleFighter: Identifiable {
     var y: CGFloat
     var vy: CGFloat = 0.0
     var facingRight: Bool
-    var aimAngleDeg: CGFloat = 35.0 // góc cục bộ [minAngleDeg .. 90]
+    var aimAngleDeg: CGFloat = 45.0
 
     var maxHP: Int
     var hp: Int
@@ -511,10 +691,10 @@ struct BattleFighter: Identifiable {
     var regenPct: Int
     var teamStat: Int
 
-    var powMeter: Double = 0.0 // 0 .. 100
+    var powMeter: Double = 0.0
     var powArmed: Bool = false
     var isAlive: Bool = true
-    var lastShotForceInt: Int = 0 // 0..30 (nhớ lực phát trước)
+    var lastShotForceInt: Int = 0
     var lastShotPower: CGFloat { CGFloat(lastShotForceInt) / 30.0 }
 
     var pendingItemId: Int? = nil
@@ -561,7 +741,6 @@ struct BattleFighter: Identifiable {
         else if a < 55.0 { idx = 2 }
         else if a < 75.0 { idx = 3 }
         else { idx = 4 }
-        // Chuẩn dataPart/charInfo 30 frame: ngắm = 11..17 (0..6 -> 11,12,13,14,15,16,17), bắn giật = 23..29
         return (firing ? 23 : 11) + idx
     }
 }
@@ -597,7 +776,6 @@ struct BattleProjectile: Identifiable {
     let launchForce: Int
     let force2Tick: Int
 
-    // Fixed-point integer state (matching $Cb::$Op exactly!)
     var ix: Int
     var iy: Int
     var prevX: Int
@@ -615,7 +793,6 @@ struct BattleProjectile: Identifiable {
     var laserInBeamPhase: Bool = false
     var spawnedSecondary: Bool = false
 
-    // Interpolated render position
     var x: CGFloat
     var y: CGFloat
     var age: Double = 0.0
@@ -679,11 +856,12 @@ struct BattleResultSummary {
     let newLevel: Int
 }
 
-// MARK: - Battle Engine (100% Authentic Fixed-Point Physics + Live Aim Trajectory + CTB Turn Loop)
+// MARK: - Battle Engine (100% Authentic Wind M[1314]/M[1297], Fixed-Point Physics, Auto-Fire Force 30)
 
 final class ArmyBattleEngine: ObservableObject {
-    static let tickDuration: Double = 0.048 // ~20.8 ticks/s chuẩn tốc độ bay Mobi Army 3 gốc
+    static let tickDuration: Double = 0.048
     static let maxForceInt: Int = 30
+    static let turnTimeMax: Double = 30.0
 
     let mode: BattleModeKind
     let difficulty: BattleDifficulty
@@ -699,31 +877,38 @@ final class ArmyBattleEngine: ObservableObject {
     @Published var itemSlots: [BattleItemSlotState] = []
 
     @Published var activeFighterIndex: Int = 0
-    @Published var windX: Int = 0              // vector gió X chuẩn $Z::$RT
-    @Published var windY: Int = 0              // vector gió Y chuẩn $Z::$sT
-    @Published var windAngleDeg: Int = 0       // góc la bàn gió [0..359]
-    @Published var windPower: Int = 0          // cường độ gió hiển thị (0..110)
+    @Published var windX: Int = 0
+    @Published var windY: Int = 0
+    @Published var windAngleDeg: Int = 0
+    @Published var windPower: Int = 0
+    @Published var windDotOffsetX: CGFloat = 0.0
+    @Published var windDotOffsetY: CGFloat = 0.0
     @Published var windFreezeTurns: Int = 0
+
     @Published var turnNumber: Int = 1
+    @Published var turnTimeLeft: Int = 30
     @Published var turnBannerText: String = ""
     @Published var showTurnFlagBanner: Bool = false
+
     @Published var isChargingShot: Bool = false
-    @Published var chargePower: CGFloat = 0.0  // 0.0 ... 1.0
-    @Published var currentForceInt: Int = 0    // 0 ... 30
-    @Published var force2TickValue: Int = 15   // Lực 2 mặc định (Gà / Rìu)
-    @Published var showAimGuide: Bool = true   // Đường tia vàng căn góc (từ mod ipa.zip)
+    @Published var chargePower: CGFloat = 0.0
+    @Published var currentForceInt: Int = 0
+    @Published var force2TickValue: Int = 15
+    @Published var showAimGuide: Bool = true
     @Published var aimPaths: [BattleAimPath] = []
     @Published var aimHitLabel: String = ""
     @Published var cameraZoomedOut: Bool = false
-    @Published var cameraX: CGFloat = 400.0
-    @Published var cameraY: CGFloat = 300.0
+    @Published var cameraX: CGFloat = 420.0
+    @Published var cameraY: CGFloat = 330.0
+    @Published var trainingBotPassive: Bool = true
     @Published var battleResult: BattleResultSummary? = nil
 
-    var moveInputDir: Int = 0     // -1 left, 0 idle, +1 right
-    var angleInputDir: Int = 0    // -1 down, 0 idle, +1 up
-    private var chargeGoingUp: Bool = true
+    var moveInputDir: Int = 0
+    var angleInputDir: Int = 0
+    private var suppressChargeUntilRelease: Bool = false
     private var angleRepeatAccum: Double = 0.0
     private var simTickAccum: Double = 0.0
+    private var turnCountdownAccum: Double = ArmyBattleEngine.turnTimeMax
     private var queuedShots: [BattleQueuedShot] = []
     private var awaitingTurnAdvance: Bool = false
     private var turnAdvanceDelay: Double = 0.0
@@ -742,7 +927,7 @@ final class ArmyBattleEngine: ObservableObject {
 
     var waterY: CGFloat {
         if mapDef.id == 0 || mapDef.bgId == 6 {
-            return 434.0
+            return 424.0
         }
         return CGFloat(mapDef.height) - 18.0
     }
@@ -771,11 +956,19 @@ final class ArmyBattleEngine: ObservableObject {
         self.inventoryRef = inventory
 
         let maps = Army3AssetStore.shared.battleMaps
-        let fallbackMap = BattleMapDef(id: 0, name: "Cầu băng", bgId: 6, width: 1050, height: 520, bricks: [], spawns: [[458, 378], [786, 378]])
-        if let mid = request.mapId, let found = maps.first(where: { $0.id == mid }) {
+        let fallbackMap = BattleMapDef(
+            id: 0,
+            name: "Cầu băng",
+            bgId: 6,
+            width: 1120,
+            height: 520,
+            bricks: [],
+            spawns: [[420, 356], [700, 356], [150, 356], [960, 356]]
+        )
+        if request.mode == .training {
+            self.mapDef = maps.first(where: { $0.id == 0 }) ?? fallbackMap
+        } else if let mid = request.mapId, let found = maps.first(where: { $0.id == mid }) {
             self.mapDef = found
-        } else if request.mode == .training {
-            self.mapDef = maps.first(where: { $0.id == 0 }) ?? maps.first ?? fallbackMap
         } else {
             self.mapDef = maps.randomElement() ?? fallbackMap
         }
@@ -805,14 +998,14 @@ final class ArmyBattleEngine: ObservableObject {
 
     private func spawnPoint(index: Int) -> (CGFloat, CGFloat) {
         if index < mapDef.spawns.count && mapDef.spawns[index].count >= 2 {
-            let sx = max(36, min(mapDef.width - 36, mapDef.spawns[index][0]))
+            let sx = max(48, min(mapDef.width - 48, mapDef.spawns[index][0]))
             let sy = max(30, min(mapDef.height - 40, mapDef.spawns[index][1]))
-            let gy = terrain.groundY(nearX: sx, startY: max(0, sy - 36)) ?? sy
+            let gy = terrain.groundY(nearX: sx, startY: max(0, sy - 42)) ?? sy
             return (CGFloat(sx), CGFloat(gy))
         }
-        let frac: CGFloat = (index % 2 == 0) ? 0.25 : 0.75
+        let frac: CGFloat = (index % 2 == 0) ? 0.36 : 0.64
         let sx = Int(CGFloat(mapDef.width) * frac)
-        let gy = terrain.groundY(nearX: sx, startY: 30) ?? (mapDef.height - 140)
+        let gy = terrain.groundY(nearX: sx, startY: 30) ?? (mapDef.height - 150)
         return (CGFloat(sx), CGFloat(gy))
     }
 
@@ -822,9 +1015,9 @@ final class ArmyBattleEngine: ObservableObject {
         let pBallistics = BattleWeaponBallistics.resolve(weaponItem: weaponDef, equippedSkinId: inventory.loadout.equippedSkinItemId)
         let pName = playerName.isEmpty ? "Chiến Binh" : playerName
         let sp0 = spawnPoint(index: 0)
-        let startAngle = CGFloat(max(pBallistics.minAngleDeg, min(pBallistics.maxAngleDeg, 35)))
+        let startAngle = CGFloat(max(pBallistics.minAngleDeg, min(pBallistics.maxAngleDeg, 45)))
 
-        let trainingMoveCap = (mode == .training) ? max(160, sum.movePx) : max(55, sum.movePx)
+        let moveCap = (mode == .training) ? max(160, sum.movePx) : max(60, sum.movePx)
         let playerFighter = BattleFighter(
             id: 0,
             name: pName,
@@ -844,8 +1037,8 @@ final class ArmyBattleEngine: ObservableObject {
             luckPct: sum.luckPct,
             reloadTime: max(100, sum.reloadTime),
             reloadClock: 0,
-            maxMovePx: CGFloat(trainingMoveCap),
-            moveLeftPx: CGFloat(trainingMoveCap),
+            maxMovePx: CGFloat(moveCap),
+            moveLeftPx: CGFloat(moveCap),
             piercePct: sum.piercePct,
             lifestealPct: sum.lifestealPct,
             regenPct: sum.regenPct,
@@ -854,39 +1047,39 @@ final class ArmyBattleEngine: ObservableObject {
 
         var list: [BattleFighter] = [playerFighter]
 
-        // Chế độ Luyện tập solo: vào thẳng Cầu băng một mình (không thả Phiến quân / bot)
-        if mode != .training {
         let sp1 = spawnPoint(index: 1)
-        var rebelLoadout = ArmyClassicLoadout(hairIndex: 1, outfitIndex: 0, weaponIndex: 0)
-        rebelLoadout.hairRemoved = true
-        rebelLoadout.overrideHatPartId = 159
-        rebelLoadout.overrideLegPartId = 177
-        rebelLoadout.overrideBodyPartId = 178
-        rebelLoadout.overrideBagPartId = 180
-        rebelLoadout.overrideGunPartId = 57
+        var botLoadout = ArmyClassicLoadout(hairIndex: 1, outfitIndex: 1, weaponIndex: 0)
+        if mode != .training {
+            botLoadout.hairRemoved = true
+            botLoadout.overrideHatPartId = 159
+            botLoadout.overrideLegPartId = 177
+            botLoadout.overrideBodyPartId = 178
+            botLoadout.overrideBagPartId = 180
+            botLoadout.overrideGunPartId = 57
+        }
 
         let mult = difficulty.statMultiplier
-        let rebelHP = max(1000, Int(Double(sum.maxHP) * 0.85 * mult))
-        let rebelDmg = max(95, Int(Double(sum.damage) * 0.65 * mult))
-        let rebel = BattleFighter(
+        let botHP = (mode == .training) ? max(5000, sum.maxHP) : max(1000, Int(Double(sum.maxHP) * 0.85 * mult))
+        let botDmg = (mode == .training) ? max(60, Int(Double(sum.damage) * 0.25)) : max(95, Int(Double(sum.damage) * 0.65 * mult))
+        let bot = BattleFighter(
             id: 1,
-            name: "Phiến quân",
+            name: (mode == .training) ? "Trainer 3" : "Phiến quân",
             isPlayer: false,
             team: 1,
-            loadout: rebelLoadout,
+            loadout: botLoadout,
             rankIconId: 1300,
             ballistics: BattleWeaponBallistics.resolve(weaponItem: inventory.itemDef(forId: 110), equippedSkinId: nil),
             x: sp1.0,
             y: sp1.1,
             facingRight: sp1.0 < sp0.0,
-            aimAngleDeg: 45.0,
-            maxHP: rebelHP,
-            hp: rebelHP,
-            damage: rebelDmg,
-            defReductionPct: 8.0 * mult,
+            aimAngleDeg: 55.0,
+            maxHP: botHP,
+            hp: botHP,
+            damage: botDmg,
+            defReductionPct: (mode == .training) ? 5.0 : (8.0 * mult),
             luckPct: 6.0,
-            reloadTime: 300,
-            reloadClock: 300,
+            reloadTime: (mode == .training) ? max(100, sum.reloadTime) : 300,
+            reloadClock: 0,
             maxMovePx: 55.0,
             moveLeftPx: 55.0,
             piercePct: 0,
@@ -894,12 +1087,11 @@ final class ArmyBattleEngine: ObservableObject {
             regenPct: 0,
             teamStat: 0
         )
-        list.append(rebel)
-        }
+        list.append(bot)
 
         self.fighters = list
         self.cameraX = sp0.0
-        self.cameraY = sp0.1 - 30.0
+        self.cameraY = sp0.1 - 32.0
     }
 
     private func setupBaloItems(inventory: PlayerInventoryStore) {
@@ -908,9 +1100,8 @@ final class ArmyBattleEngine: ObservableObject {
             guard let def = inventory.itemDef(forId: s.itemId), def.isPackableBattleItem else { continue }
             slots.append(BattleItemSlotState(id: s.id, itemId: def.id, name: def.name, iconId: def.iconId, used: false))
         }
-        // Tặng sẵn 3 vật phẩm mẫu trong Luyện tập nếu người chơi chưa xếp Ba lô
         if slots.isEmpty {
-            let defaults = [220, 221, 222] // Cứu thương, Dịch chuyển, Bắn x2
+            let defaults = [220, 221, 222, 225, 226]
             for iid in defaults {
                 if let def = inventory.itemDef(forId: iid) {
                     slots.append(BattleItemSlotState(id: UUID(), itemId: def.id, name: def.name, iconId: def.iconId, used: false))
@@ -920,18 +1111,62 @@ final class ArmyBattleEngine: ObservableObject {
         self.itemSlots = slots
     }
 
-    // MARK: - Player Controls
+    // MARK: - Training Utilities
+
+    func rerollWindNow() {
+        windFreezeTurns = 0
+        let mag = Int.random(in: 10...95)
+        let ang = Int.random(in: 0..<360)
+        let wx = (mag * Army3FixedMath.cosFixed(ang)) >> 10
+        let wy = -((mag * Army3FixedMath.sinFixed(ang)) >> 10)
+        setWind(wx: wx, wy: wy)
+        lastAimCacheKey = 0
+        recomputeAimPreview()
+    }
+
+    func resetTrainingBridge() {
+        terrain.reset()
+        for i in fighters.indices {
+            let sp = spawnPoint(index: i)
+            fighters[i].x = sp.0
+            fighters[i].y = sp.1
+            fighters[i].vy = 0.0
+            fighters[i].hp = fighters[i].maxHP
+            fighters[i].isAlive = true
+            fighters[i].moveLeftPx = fighters[i].maxMovePx
+        }
+        lastAimCacheKey = 0
+        recomputeAimPreview()
+    }
+
+    func fillTrainingPow() {
+        guard let pIdx = fighters.firstIndex(where: { $0.isPlayer }) else { return }
+        fighters[pIdx].powMeter = 100.0
+        fighters[pIdx].powArmed = true
+        lastAimCacheKey = 0
+        recomputeAimPreview()
+    }
+
+    func toggleTrainingBotMode() {
+        trainingBotPassive.toggle()
+    }
+
+    // MARK: - Player Controls (Giữ nút bắn lên max 30 tự động nhả bắn ngay!)
 
     func beginChargeShot() {
-        guard isPlayerTurnInteractive, !isChargingShot else { return }
+        if !projectiles.isEmpty {
+            triggerMidFlightForce2()
+            return
+        }
+        guard isPlayerTurnInteractive, !isChargingShot, !suppressChargeUntilRelease else { return }
         isChargingShot = true
         chargePower = 0.0
         currentForceInt = 1
-        chargeGoingUp = true
         recomputeAimPreview(forceOverride: currentForceInt)
     }
 
     func releaseChargeShot() {
+        suppressChargeUntilRelease = false
         guard isChargingShot else { return }
         isChargingShot = false
         let forceInt = max(1, min(Self.maxForceInt, currentForceInt))
@@ -959,6 +1194,8 @@ final class ArmyBattleEngine: ObservableObject {
     func skipCurrentTurn() {
         guard isPlayerTurnInteractive else { return }
         isChargingShot = false
+        chargePower = 0.0
+        currentForceInt = 0
         addFloatingText(x: fighters[activeFighterIndex].x, y: fighters[activeFighterIndex].y - 54.0, text: "Bỏ lượt", color: Color.white)
         completeCurrentFighterAction(reloadFactor: 0.65)
     }
@@ -967,6 +1204,7 @@ final class ArmyBattleEngine: ObservableObject {
         guard isPlayerTurnInteractive else { return }
         guard fighters[activeFighterIndex].powMeter >= 100.0 else { return }
         fighters[activeFighterIndex].powArmed.toggle()
+        lastAimCacheKey = 0
         recomputeAimPreview()
     }
 
@@ -1003,7 +1241,9 @@ final class ArmyBattleEngine: ObservableObject {
               !itemSlots[sIdx].used else { return }
         let itemId = itemSlots[sIdx].itemId
         let fIdx = activeFighterIndex
-        itemSlots[sIdx].used = true
+        if mode != .training {
+            itemSlots[sIdx].used = true
+        }
 
         switch itemId {
         case 220:
@@ -1053,8 +1293,10 @@ final class ArmyBattleEngine: ObservableObject {
         case 258:
             let dmg = fighters[fIdx].hp
             triggerExplosion(x: fighters[fIdx].x, y: fighters[fIdx].y - 12.0, radius: 56, baseDamage: dmg, ownerId: fighters[fIdx].id, team: fighters[fIdx].team, spriteName: "eff_nuke.png", frameCount: 4, isFeather: false, isOrangeElec: false, includeSelf: true, itemId: 258)
-            fighters[fIdx].hp = 0
-            fighters[fIdx].isAlive = false
+            if mode != .training {
+                fighters[fIdx].hp = 0
+                fighters[fIdx].isAlive = false
+            }
             completeCurrentFighterAction(reloadFactor: 1.0)
             return
         default:
@@ -1107,6 +1349,7 @@ final class ArmyBattleEngine: ObservableObject {
         }
 
         if battleResult == nil {
+            updateTurnTimer(dt: dt)
             updatePlayerInput(dt: dt)
             updateFightersPhysics(dt: dt)
             updateFixedPointProjectiles(dt: dt)
@@ -1122,14 +1365,25 @@ final class ArmyBattleEngine: ObservableObject {
         frameTick &+= 1
     }
 
+    private func updateTurnTimer(dt: Double) {
+        guard isPlayerTurnInteractive, !isChargingShot else { return }
+        turnCountdownAccum = max(0.0, turnCountdownAccum - dt)
+        let sec = max(0, Int(ceil(turnCountdownAccum)))
+        if sec != turnTimeLeft {
+            turnTimeLeft = sec
+        }
+        if turnCountdownAccum <= 0.0 {
+            skipCurrentTurn()
+        }
+    }
+
     private func updatePlayerInput(dt: Double) {
         guard isPlayerTurnInteractive else { return }
         let idx = activeFighterIndex
 
-        // Điều chỉnh góc mượt (giữ Lên/Xuống tăng giảm chuẩn từng độ)
         if angleInputDir != 0 && !isChargingShot {
             angleRepeatAccum += dt
-            let stepInterval = 0.028
+            let stepInterval = 0.032
             while angleRepeatAccum >= stepInterval {
                 angleRepeatAccum -= stepInterval
                 let b = fighters[idx].ballistics
@@ -1140,11 +1394,10 @@ final class ArmyBattleEngine: ObservableObject {
             angleRepeatAccum = 0.0
         }
 
-        // Di chuyển Trái/Phải bám dốc địa hình + tiêu hao thanh thể lực
         if moveInputDir != 0 && !isChargingShot {
             fighters[idx].facingRight = (moveInputDir > 0)
             if fighters[idx].moveLeftPx > 0.2 {
-                let speed: CGFloat = 42.0
+                let speed: CGFloat = 46.0
                 let step = CGFloat(moveInputDir) * speed * CGFloat(dt)
                 let targetX = min(CGFloat(mapDef.width - 18), max(18.0, fighters[idx].x + step))
                 let curX = Int(fighters[idx].x.rounded())
@@ -1181,28 +1434,24 @@ final class ArmyBattleEngine: ObservableObject {
             fighters[idx].animState = .idle
         }
 
-        // Nạp lực thanh 0..30 (giữ nút bắn chạy tới 30 rồi quay đầu giống bản gốc!)
+        // Nạp lực thanh 0..30 — CHẠM FULL MAX 30 LÀ TỰ NHẢ BẮN ĐÚNG LỰC 30 NGAY!
         if isChargingShot {
-            let speed: CGFloat = 0.56 // ~1.78 giây để kéo 0 -> 30 (dễ căn từng vạch 1..30)
-            if chargeGoingUp {
-                chargePower += speed * CGFloat(dt)
-                if chargePower >= 1.0 {
-                    chargePower = 1.0
-                    chargeGoingUp = false
-                }
+            let speed: CGFloat = 0.60
+            chargePower += speed * CGFloat(dt)
+            if chargePower >= 1.0 {
+                chargePower = 1.0
+                currentForceInt = Self.maxForceInt
+                isChargingShot = false
+                suppressChargeUntilRelease = true
+                let f2 = max(3, min(28, force2TickValue))
+                fireActiveFighter(force: Self.maxForceInt, force2Tick: f2)
             } else {
-                chargePower -= speed * CGFloat(dt)
-                if chargePower <= 0.03 {
-                    chargePower = 0.03
-                    chargeGoingUp = true
-                }
+                currentForceInt = max(1, min(Self.maxForceInt - 1, Int((chargePower * CGFloat(Self.maxForceInt)).rounded())))
             }
-            currentForceInt = max(1, min(Self.maxForceInt, Int((chargePower * CGFloat(Self.maxForceInt)).rounded())))
         }
     }
 
     private func updateFightersPhysics(dt: Double) {
-        // Hoạt ảnh ĐI BỘ chuẩn gốc Mobi Army 3 trong trận (charInfo 18..22: cầm súng ngang, bước chân đi từng nhịp)
         let walkFrames = [18, 19, 20, 21, 22]
         for i in fighters.indices where fighters[i].isAlive {
             if fighters[i].recoilTimer > 0.0 {
@@ -1222,7 +1471,6 @@ final class ArmyBattleEngine: ObservableObject {
                 fighters[i].skinCol = Int(fighters[i].animTimer * 8.0) % 8
             }
 
-            // Rơi trọng lực khi bị phá mất đất dưới chân
             let fx = Int(fighters[i].x.rounded())
             let fy = Int(fighters[i].y.rounded())
             if !terrain.isSolid(x: fx, y: fy + 1) {
@@ -1254,20 +1502,21 @@ final class ArmyBattleEngine: ObservableObject {
                     y: waterY - 8.0,
                     radius: 34.0,
                     spriteName: "eff_waterBum.png",
-                    frameCount: 4,
-                    duration: 0.42,
+                    frameCount: 6,
+                    duration: 0.45,
                     isFeatherBurst: false,
                     isOrangeElectric: false
                 ))
-                if mode == .training && fighters[i].isPlayer {
-                    let sp = spawnPoint(index: 0)
+                if mode == .training {
+                    let sp = spawnPoint(index: fighters[i].isPlayer ? 0 : 1)
                     fighters[i].x = sp.0
                     fighters[i].y = sp.1
                     fighters[i].vy = 0.0
                     fighters[i].hp = fighters[i].maxHP
                     fighters[i].moveLeftPx = fighters[i].maxMovePx
                     fighters[i].animState = .idle
-                    addFloatingText(x: sp.0, y: sp.1 - 36.0, text: "Hồi sinh trên cầu", color: Color.cyan)
+                    let msg = fighters[i].isPlayer ? "Hồi sinh trên cầu" : "\(fighters[i].name) hồi sinh"
+                    addFloatingText(x: sp.0, y: sp.1 - 36.0, text: msg, color: Color.cyan)
                 } else {
                     fighters[i].hp = 0
                     fighters[i].isAlive = false
@@ -1324,7 +1573,6 @@ final class ArmyBattleEngine: ObservableObject {
             } else {
                 let totalCount = usePow ? b.powBulletsPerShot : b.bulletsPerShot
                 if b.spreadAngles.count > 1 && b.shotDelayTicks == 0 {
-                    // Bắn chùm (MG42, Chuối)
                     let perScale = (totalCount <= 3) ? 0.44 : 0.34
                     let spreads: [Int]
                     if usePow && b.gunIndex == 2 {
@@ -1345,7 +1593,6 @@ final class ArmyBattleEngine: ObservableObject {
                         ))
                     }
                 } else {
-                    // Bắn đơn hoặc liên thanh cách nhau shotDelayTicks (AT, K98, Hoa cải, Cối, Gà, Boomerang, Rìu, Lazer)
                     let perScale: Double
                     switch totalCount {
                     case 1: perScale = 1.0
@@ -1370,7 +1617,6 @@ final class ArmyBattleEngine: ObservableObject {
             }
         }
 
-        // Bắn ngay các viên delayTicks == 0
         flushQueuedShots()
         awaitingTurnAdvance = true
         turnAdvanceDelay = 0.55
@@ -1419,7 +1665,6 @@ final class ArmyBattleEngine: ObservableObject {
             return
         }
 
-        // Vũ khí thường / POW chuẩn 100% $Cb::$op, $Cb::$Pp, $Cb::$qp
         let isLaserPow = b.isLaser && shot.isPow
         let launchForce = b.isLaser ? (shot.force + 5) : shot.force
         let muzzle = Army3FixedMath.muzzlePoint(footX: fx, footY: fy, worldAngle: shot.worldAngle, isLaserPow: isLaserPow)
@@ -1475,7 +1720,6 @@ final class ArmyBattleEngine: ObservableObject {
     }
 
     private func makeAxeSplit(from parent: BattleProjectile) -> [BattleProjectile] {
-        // Chuẩn $Cb::$hp IL_030b..03d3: góc phản xạ đối xứng + lệch [-15, 0, +15], tốc độ force1/2 (>> 11)
         let f = fighters.first(where: { $0.id == parent.ownerId })
         let fx = Int((f?.x ?? CGFloat(parent.originX)).rounded())
         let fy = Int((f?.y ?? CGFloat(parent.originY)).rounded())
@@ -1524,7 +1768,6 @@ final class ArmyBattleEngine: ObservableObject {
             stepAllProjectilesOneTick()
         }
 
-        // Nội suy mượt 60 FPS giữa prev -> current
         let frac = CGFloat(min(1.0, max(0.0, simTickAccum / Self.tickDuration)))
         for i in projectiles.indices {
             let p = projectiles[i]
@@ -1543,17 +1786,15 @@ final class ArmyBattleEngine: ObservableObject {
             p.prevY = p.iy
             p.tickCount += 1
 
-            // Gà tự thả trứng tại tick force2 - 1 (nếu người chơi chưa bấm tách sớm)
             if p.isChickenPrimary && !p.spawnedSecondary && p.force2Tick > 0 && p.tickCount == p.force2Tick {
                 p.spawnedSecondary = true
                 extraSpawns.append(makeChickenEgg(from: p))
             }
 
-            // Rìu tự tách 3 tại tick force2
             if p.isAxePrimary && !p.spawnedSecondary && p.force2Tick > 0 && p.tickCount == p.force2Tick {
                 p.spawnedSecondary = true
                 extraSpawns.append(contentsOf: makeAxeSplit(from: p))
-                continue // rìu mẹ biến mất thay bằng 3 rìu con chuẩn $Cb::$hp
+                continue
             }
 
             let stepX: Int
@@ -1569,7 +1810,6 @@ final class ArmyBattleEngine: ObservableObject {
             let nx = p.ix + stepX
             let ny = p.iy + stepY
 
-            // Quét Bresenham từng pixel ($Cb::$rp)
             let hit = bresenhamCollision(
                 ownerId: p.ownerId,
                 x0: p.ix, y0: p.iy,
@@ -1593,23 +1833,20 @@ final class ArmyBattleEngine: ObservableObject {
             p.trail.append(CGPoint(x: CGFloat(nx), y: CGFloat(ny)))
             if p.trail.count > 22 { p.trail.removeFirst() }
 
-            // Kiểm tra biên bản đồ (Gà có biên ngang mở rộng 500px chuẩn $Cb::$op)
             let marginX = (p.bulletType == 19) ? 500 : 100
             if p.ix < -marginX || p.ix > mapDef.width + marginX || p.iy > mapDef.height + 100 || p.iy < -2 * mapDef.height || p.tickCount >= 220 {
                 continue
             }
 
-            // Rơi xuống nước
             if CGFloat(p.iy) >= waterY {
                 explosions.append(BattleExplosionVFX(
                     x: CGFloat(p.ix), y: waterY - 6.0, radius: 26.0,
-                    spriteName: "eff_waterBum.png", frameCount: 4, duration: 0.36,
+                    spriteName: "eff_waterBum.png", frameCount: 6, duration: 0.40,
                     isFeatherBurst: false, isOrangeElectric: false
                 ))
                 continue
             }
 
-            // Cập nhật vận tốc theo đúng tích phân số nguyên % 100 của $Cb::$Op!
             if !p.isLaserBeam && !p.laserInBeamPhase {
                 let ax = (windX * p.windScale) / 100
                 let ay = (windY * p.windScale) / 100
@@ -1635,7 +1872,6 @@ final class ArmyBattleEngine: ObservableObject {
 
                 if p.vy > 0 {
                     p.pastApex = true
-                    // Lazer thường chuyển sang bắn tia thẳng khi đạt đỉnh (chuẩn $Cb::$Pp!)
                     if p.isLaserPrimary {
                         let ddx = p.ix - p.originX
                         let ddy = p.iy - p.originY
@@ -1652,7 +1888,6 @@ final class ArmyBattleEngine: ObservableObject {
                     }
                 }
 
-                // Boomerang quay đầu sau đỉnh chuẩn $Cb::$Op IL_015c..0198
                 if p.isBoomerang {
                     if p.boomerangStage == -1 {
                         if p.pastApex { p.boomerangStage = 0 }
@@ -1672,7 +1907,6 @@ final class ArmyBattleEngine: ObservableObject {
         projectiles = survivors + extraSpawns
     }
 
-    /// Quét từng pixel Bresenham chuẩn 100% $Cb::$rp
     private func bresenhamCollision(
         ownerId: Int,
         x0: Int, y0: Int,
@@ -1732,7 +1966,6 @@ final class ArmyBattleEngine: ObservableObject {
     }
 
     private func handleProjectileImpact(_ p: BattleProjectile, impactX: CGFloat, impactY: CGFloat, extraSpawns: inout [BattleProjectile]) {
-        // Dịch chuyển tức thời
         if p.style == .itemTeleport {
             if let oIdx = fighters.firstIndex(where: { $0.id == p.ownerId && $0.isAlive }) {
                 let tx = max(24.0, min(CGFloat(mapDef.width - 24), impactX))
@@ -1748,7 +1981,6 @@ final class ArmyBattleEngine: ObservableObject {
             return
         }
 
-        // Oanh tạc từ trên trời (B52 / Mưa sao băng / Mưa đạn / Laze trời)
         if let iid = p.itemId, [228, 235, 240, 241].contains(iid) {
             let count = (iid == 235) ? 1 : 5
             let spacing: Int = (iid == 235) ? 0 : 24
@@ -1793,7 +2025,7 @@ final class ArmyBattleEngine: ObservableObject {
         includeSelf: Bool, itemId: Int?
     ) {
         if radius > 0 {
-            terrain.carveCrater(centerX: Int(x.rounded()), centerY: Int(y.rounded()), radius: radius)
+            terrain.carveCrater(centerX: Int(x.rounded()), centerY: Int(y.rounded()), radius: radius, itemId: itemId)
         }
         explosions.append(BattleExplosionVFX(
             x: x, y: y, radius: CGFloat(max(18, radius)),
@@ -1852,9 +2084,18 @@ final class ArmyBattleEngine: ObservableObject {
             )
 
             if fighters[i].hp <= 0 {
-                fighters[i].isAlive = false
-                if fighters[i].team == 1 { playerKills += 1 }
-                else if fighters[i].isPlayer { playerDeaths += 1 }
+                if mode == .training {
+                    fighters[i].hp = fighters[i].maxHP
+                    let sp = spawnPoint(index: fighters[i].isPlayer ? 0 : 1)
+                    fighters[i].x = sp.0
+                    fighters[i].y = sp.1
+                    fighters[i].vy = 0.0
+                    addFloatingText(x: sp.0, y: sp.1 - 40.0, text: "\(fighters[i].name) hồi đầy máu", color: Color.cyan)
+                } else {
+                    fighters[i].isAlive = false
+                    if fighters[i].team == 1 { playerKills += 1 }
+                    else if fighters[i].isPlayer { playerDeaths += 1 }
+                }
             }
         }
 
@@ -1871,7 +2112,7 @@ final class ArmyBattleEngine: ObservableObject {
         checkBattleVictoryOrDefeat()
     }
 
-    // MARK: - Live Golden Trajectory Preview (100% Exact Mirror of $Cb::$hp / $Op / $Pp / $qp)
+    // MARK: - Live Golden Trajectory Preview (100% Exact Mirror of $Cb::$Op / $Pp / $qp)
 
     func recomputeAimPreview(forceOverride: Int? = nil) {
         guard showAimGuide, isPlayerTurnInteractive,
@@ -1939,7 +2180,6 @@ final class ArmyBattleEngine: ObservableObject {
                     if let hn = sim.hitName { bestHitLabel = "TRÚNG: \(hn)" }
                 }
 
-                // Đường rơi trứng Gà (bulletType == 19) tại tick force2 - 1
                 if b.bulletType == 19, let mainPts = paths.first?.points, mainPts.count > force2TickValue {
                     let dropPt = mainPts[max(0, force2TickValue - 1)]
                     let eggSim = simulateFromState(
@@ -1951,7 +2191,6 @@ final class ArmyBattleEngine: ObservableObject {
                     if let hn = eggSim.hitName { bestHitLabel = "TRÚNG: \(hn)" }
                 }
 
-                // Đường tách 3 Rìu (bulletType == 17) tại tick force2
                 if b.bulletType == 17, let mainPts = paths.first?.points, mainPts.count > force2TickValue + 1 {
                     let splitPt = mainPts[force2TickValue]
                     let sx0 = Int(splitPt.x), sy0 = Int(splitPt.y)
@@ -2137,7 +2376,7 @@ final class ArmyBattleEngine: ObservableObject {
         return (pts, nil, nil)
     }
 
-    // MARK: - Bot AI (Dùng đúng cùng bộ tích phân số nguyên gió 2D!)
+    // MARK: - Bot AI
 
     private func updateAI(dt: Double) {
         guard battleResult == nil,
@@ -2148,6 +2387,12 @@ final class ArmyBattleEngine: ObservableObject {
 
         let bot = fighters[activeFighterIndex]
         guard !bot.isPlayer && bot.isAlive && !aiHasFiredThisTurn else { return }
+
+        if mode == .training && trainingBotPassive {
+            aiHasFiredThisTurn = true
+            completeCurrentFighterAction(reloadFactor: 1.0)
+            return
+        }
 
         if bot.frozenTurns > 0 {
             aiHasFiredThisTurn = true
@@ -2205,13 +2450,20 @@ final class ArmyBattleEngine: ObservableObject {
         fireActiveFighter(force: finalForce, force2Tick: 14)
     }
 
-    // MARK: - Turn Order (CTB Reload Clock) & 2D Wind
+    // MARK: - Turn Order (CTB Reload Clock) & Authentic 2D Wind (M[1314] + M[1297])
 
     private func setWind(wx: Int, wy: Int) {
         self.windX = wx
         self.windY = wy
         self.windAngleDeg = (wx == 0 && wy == 0) ? 0 : Army3FixedMath.fixAngle(Army3FixedMath.atan2Fixed(dx: wx, dy: -wy))
-        self.windPower = Int(Foundation.sqrt(Double(wx * wx + wy * wy)).rounded())
+        self.windPower = Army3FixedMath.isqrt(wx * wx + wy * wy)
+        if wx == 0 && wy == 0 {
+            self.windDotOffsetX = 0.0
+            self.windDotOffsetY = 0.0
+        } else {
+            self.windDotOffsetX = CGFloat((12 * Army3FixedMath.cosFixed(self.windAngleDeg)) >> 10)
+            self.windDotOffsetY = CGFloat(-((12 * Army3FixedMath.sinFixed(self.windAngleDeg)) >> 10))
+        }
     }
 
     private func completeCurrentFighterAction(reloadFactor: Double) {
@@ -2258,20 +2510,20 @@ final class ArmyBattleEngine: ObservableObject {
 
         activeFighterIndex = nextIdx
         if !isFirstTurn { turnNumber += 1 }
+        turnCountdownAccum = Self.turnTimeMax
+        turnTimeLeft = Int(Self.turnTimeMax)
 
-        // Gió 2D ngẫu nhiên chuẩn Mobi Army 3 (góc 0..359°, lực gió 10..95)
         if windFreezeTurns > 0 {
             windFreezeTurns -= 1
             setWind(wx: 0, wy: 0)
         } else {
-            let mag = Int.random(in: 12...88)
+            let mag = (Int.random(in: 0..<10) == 0) ? Int.random(in: 0...10) : Int.random(in: 12...94)
             let ang = Int.random(in: 0..<360)
             let wx = (mag * Army3FixedMath.cosFixed(ang)) >> 10
             let wy = -((mag * Army3FixedMath.sinFixed(ang)) >> 10)
             setWind(wx: wx, wy: wy)
         }
 
-        // Hồi máu Phượng Hoàng, trừ độc & reset thể lực di chuyển
         if fighters[nextIdx].regenPct > 0 && fighters[nextIdx].damageTakenLastTurn > 0 {
             let heal = min(fighters[nextIdx].maxHP - fighters[nextIdx].hp, fighters[nextIdx].damageTakenLastTurn * fighters[nextIdx].regenPct / 100)
             if heal > 0 {
@@ -2287,12 +2539,16 @@ final class ArmyBattleEngine: ObservableObject {
             fighters[nextIdx].hp = max(0, fighters[nextIdx].hp - pDmg)
             addFloatingText(x: fighters[nextIdx].x, y: fighters[nextIdx].y - 46.0, text: "-\(pDmg) Độc", color: Color.green)
             if fighters[nextIdx].hp <= 0 {
-                fighters[nextIdx].isAlive = false
-                if fighters[nextIdx].team == 1 { playerKills += 1 }
-                else if fighters[nextIdx].isPlayer { playerDeaths += 1 }
-                if checkBattleVictoryOrDefeat() { return }
-                beginNextTurn(isFirstTurn: false)
-                return
+                if mode == .training {
+                    fighters[nextIdx].hp = fighters[nextIdx].maxHP
+                } else {
+                    fighters[nextIdx].isAlive = false
+                    if fighters[nextIdx].team == 1 { playerKills += 1 }
+                    else if fighters[nextIdx].isPlayer { playerDeaths += 1 }
+                    if checkBattleVictoryOrDefeat() { return }
+                    beginNextTurn(isFirstTurn: false)
+                    return
+                }
             }
         }
 
@@ -2308,7 +2564,7 @@ final class ArmyBattleEngine: ObservableObject {
         moveInputDir = 0
         angleInputDir = 0
         aiHasFiredThisTurn = false
-        aiThinkTimer = 0.85
+        aiThinkTimer = 0.75
         lastAimCacheKey = 0
 
         let cur = fighters[nextIdx]
@@ -2323,7 +2579,7 @@ final class ArmyBattleEngine: ObservableObject {
         if cur.isPlayer {
             turnBannerText = "Đến lượt bạn"
             showTurnFlagBanner = true
-            turnFlagTimer = 2.0
+            turnFlagTimer = 1.8
             recomputeAimPreview()
         } else {
             turnBannerText = "Lượt \(cur.name)"
@@ -2350,7 +2606,7 @@ final class ArmyBattleEngine: ObservableObject {
         let (didLevelUp, nextLevel, finalExpGain): (Bool, Int, Int) = {
             if let inv = inventoryRef {
                 let res = inv.recordBattleOutcome(
-                    isTraining: (mode == .training),
+                    isTraining: false,
                     victory: victory,
                     kills: playerKills,
                     deaths: playerDeaths,
@@ -2365,7 +2621,7 @@ final class ArmyBattleEngine: ObservableObject {
 
         battleResult = BattleResultSummary(
             victory: victory,
-            isTraining: (mode == .training),
+            isTraining: false,
             mapName: mapDef.name,
             turnsPlayed: turnNumber,
             kills: playerKills,
@@ -2388,7 +2644,7 @@ final class ArmyBattleEngine: ObservableObject {
             targetY = p.y
         } else if let cur = activeFighter {
             targetX = cur.x
-            targetY = cur.y - 36.0
+            targetY = cur.y - 26.0
         } else {
             targetX = CGFloat(mapDef.width) * 0.5
             targetY = CGFloat(mapDef.height) * 0.5

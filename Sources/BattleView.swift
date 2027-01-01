@@ -1,14 +1,14 @@
 import SwiftUI
 import UIKit
 
-// MARK: - 1. Bảng Chọn Bản Đồ Luyện Tập (2 map thường chuẩn gốc: Cây cầu băng & Hang đá 2)
+// MARK: - 1. Bảng Chọn Bản Đồ Chiến Đấu (Giữ tương thích với CityLobbyView cho chế độ 1v1 / 2v2)
 
 struct BattleMatchSetupModal: View {
     let mode: BattleModeKind
     let onLaunch: (BattleLaunchRequest) -> Void
     let onClose: () -> Void
 
-    @State private var selectedMapId: Int = 11 // Mặc định Cây cầu băng (#11)
+    @State private var selectedMapId: Int = 0
     @State private var selectedDifficulty: BattleDifficulty = .easy
 
     private let headerNavy = Color(red: 0.0 / 255.0, green: 64.0 / 255.0, blue: 114.0 / 255.0)
@@ -17,15 +17,15 @@ struct BattleMatchSetupModal: View {
     private let cardBg = Color(red: 25.0 / 255.0, green: 74.0 / 255.0, blue: 108.0 / 255.0)
     private let goldYellow = Color(red: 1.0, green: 0.90, blue: 0.25)
 
-    private var trainingMaps: [BattleMapDef] {
+    private var availableMaps: [BattleMapDef] {
         let all = Army3AssetStore.shared.battleMaps
-        let picked = all.filter { $0.id == 11 || $0.id == 37 }
+        let picked = all.filter { $0.id == 0 || $0.id == 37 }
         if !picked.isEmpty { return picked }
         return Array(all.prefix(2))
     }
 
     var body: some View {
-        let maps = trainingMaps
+        let maps = availableMaps
         GeometryReader { proxy in
             let s = min(max(proxy.size.height / 390.0, 0.78), 1.32)
             let w = min(proxy.size.width * 0.76, 440.0 * s)
@@ -38,7 +38,7 @@ struct BattleMatchSetupModal: View {
 
                 VStack(spacing: 0.0) {
                     HStack {
-                        Text("LUYỆN TẬP · MOBI ARMY 3")
+                        Text("\(mode.title.uppercased()) · MOBI ARMY 3")
                             .font(.system(size: 12.2 * s, weight: .heavy, design: .rounded))
                             .foregroundColor(goldYellow)
                         Spacer()
@@ -51,7 +51,7 @@ struct BattleMatchSetupModal: View {
                     .background(headerNavy)
 
                     HStack {
-                        Text("Chọn 1 trong 2 bản đồ chiến đấu chuẩn gốc (vật lý gió 2D · tia ngắm đạn rơi)")
+                        Text("Chọn bản đồ chiến đấu chuẩn gốc (vật lý gió 2D · phá đất mặt nạ hole)")
                             .font(.system(size: 8.4 * s, weight: .bold))
                             .foregroundColor(Color.white)
                             .lineLimit(1)
@@ -63,7 +63,7 @@ struct BattleMatchSetupModal: View {
 
                     VStack(spacing: 10.0 * s) {
                         HStack(spacing: 6.0 * s) {
-                            Text("Phiến quân:")
+                            Text("Độ khó:")
                                 .font(.system(size: 9.4 * s, weight: .heavy))
                                 .foregroundColor(goldYellow)
                             ForEach(BattleDifficulty.allCases) { diff in
@@ -98,8 +98,8 @@ struct BattleMatchSetupModal: View {
 
                         HStack {
                             Spacer()
-                            ClassicDrawerGoldButton(title: "Vào luyện tập!", width: 138.0 * s, height: 30.0 * s, scale: s) {
-                                onLaunch(BattleLaunchRequest(mode: .training, mapId: selectedMapId, difficulty: selectedDifficulty))
+                            ClassicDrawerGoldButton(title: "Vào trận!", width: 138.0 * s, height: 30.0 * s, scale: s) {
+                                onLaunch(BattleLaunchRequest(mode: mode, mapId: selectedMapId, difficulty: selectedDifficulty))
                             }
                             Spacer()
                         }
@@ -122,7 +122,7 @@ struct BattleMatchSetupModal: View {
     @ViewBuilder
     private func mapCard(map: BattleMapDef, scale s: CGFloat) -> some View {
         let isSel = (selectedMapId == map.id)
-        let desc = (map.id == 11) ? "Bản đồ tuyết · Cầu băng 2 tầng" : "Bản đồ đá cổ · Địa hình hang sâu"
+        let desc = (map.id == 0) ? "Cầu băng 3 vòm HD · Tuyết rơi" : "Địa hình đá cổ · Hang sâu"
         Button(action: { selectedMapId = map.id }) {
             VStack(alignment: .leading, spacing: 4.0 * s) {
                 HStack {
@@ -154,7 +154,7 @@ struct BattleMatchSetupModal: View {
     }
 }
 
-// MARK: - 2. Màn Chiến Đấu & Luyện Tập Mobi Army 3 Chuẩn HUD Gốc
+// MARK: - 2. Màn Luyện Tập & Chiến Đấu Mới Hoàn Toàn Chuẩn Demo Gốc Mobi Army 3
 
 struct ArmyBattleView: View {
     let request: BattleLaunchRequest
@@ -164,6 +164,7 @@ struct ArmyBattleView: View {
 
     @StateObject private var engine: ArmyBattleEngine
     @State private var showExitConfirm: Bool = false
+    @State private var showBaloTray: Bool = false
     @State private var activeDpadDir: Int = 0 // 0=none, 1=U, 2=D, 3=L, 4=R
 
     init(
@@ -182,16 +183,16 @@ struct ArmyBattleView: View {
     var body: some View {
         GeometryReader { proxy in
             let size = proxy.size
-            let s = min(max(size.height / 390.0, 0.78), 1.30)
-            let leadPad = max(proxy.safeAreaInsets.leading + 8.0, 14.0 * s)
-            let trailPad = max(proxy.safeAreaInsets.trailing + 8.0, 14.0 * s)
-            let bottomPad = max(proxy.safeAreaInsets.bottom + 4.0, 8.0 * s)
+            let s = min(max(size.height / 390.0, 0.78), 1.32)
+            let leadPad = max(proxy.safeAreaInsets.leading + 6.0, 12.0 * s)
+            let trailPad = max(proxy.safeAreaInsets.trailing + 6.0, 12.0 * s)
+            let bottomSafe = max(proxy.safeAreaInsets.bottom, 0.0)
 
             let mapW = CGFloat(engine.mapDef.width)
             let mapH = CGFloat(engine.mapDef.height)
             let fitZoom = min(size.width / max(1.0, mapW), size.height / max(1.0, mapH))
-            let normalZoom = max(size.height / 305.0, 0.98)
-            let worldScale = engine.cameraZoomedOut ? max(fitZoom, 0.58) : normalZoom
+            let normalZoom = max(size.height / 315.0, 1.02)
+            let worldScale = engine.cameraZoomedOut ? max(fitZoom, 0.56) : normalZoom
 
             let halfVisW = (size.width / worldScale) * 0.5
             let halfVisH = (size.height / worldScale) * 0.5
@@ -212,11 +213,17 @@ struct ArmyBattleView: View {
                 battleTopHUD(scale: s, leadPad: leadPad, trailPad: trailPad)
 
                 if engine.battleResult == nil {
-                    battleBottomControls(scale: s, leadPad: leadPad, trailPad: trailPad, bottomPad: bottomPad)
+                    battleControlsOverlay(
+                        scale: s,
+                        leadPad: leadPad,
+                        trailPad: trailPad,
+                        bottomSafe: bottomSafe,
+                        totalWidth: size.width
+                    )
                 }
 
                 if showExitConfirm {
-                    exitConfirmModal(scale: s)
+                    trainingMenuModal(scale: s)
                 }
 
                 if let res = engine.battleResult {
@@ -230,183 +237,258 @@ struct ArmyBattleView: View {
         .onDisappear { engine.stop() }
     }
 
-    // MARK: - Top HUD Chuẩn Gốc (12+ · Cờ Đến lượt bạn · La bàn gió 2D · Camera/Menu · Bảng CTB)
+    // MARK: - Top HUD Chuẩn Demo (Góc trái list1 · Giữa bảng gió wind0 + đồng hồ 29 · Góc phải function/chat + danh sách lượt)
 
     @ViewBuilder
     private func battleTopHUD(scale s: CGFloat, leadPad: CGFloat, trailPad: CGFloat) -> some View {
         let store = Army3AssetStore.shared
         VStack(spacing: 0.0) {
-            HStack(alignment: .top, spacing: 6.0 * s) {
-                // Trái: Nhãn 12+ + Cờ vàng "Đến lượt bạn"
-                VStack(alignment: .leading, spacing: 4.0 * s) {
-                    if let badge12 = store.battleImage(named: "hud_12plus.png") {
-                        Image(uiImage: badge12)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 22.0 * s, height: 22.0 * s)
-                    }
-                    if engine.showTurnFlagBanner {
-                        HStack(spacing: 4.0 * s) {
-                            if let turnImg = store.battleImage(named: "hud_turn.png") {
-                                Image(uiImage: turnImg)
-                                    .resizable()
-                                    .scaledToFit()
-                                    .frame(height: 15.0 * s)
-                            }
-                            Text("Đến lượt bạn")
-                                .font(.system(size: 9.6 * s, weight: .heavy))
-                                .foregroundColor(Color(red: 0.14, green: 0.08, blue: 0.0))
-                        }
-                        .padding(.horizontal, 8.0 * s)
-                        .padding(.vertical, 3.0 * s)
-                        .background(
-                            RoundedRectangle(cornerRadius: 4.0 * s)
-                                .fill(Color(red: 1.0, green: 0.86, blue: 0.22))
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 4.0 * s)
-                                .stroke(Color(red: 0.48, green: 0.26, blue: 0.02), lineWidth: 1.1)
-                        )
-                        .transition(.opacity)
-                    }
-                }
-                .frame(minWidth: 96.0 * s, alignment: .leading)
+            ZStack(alignment: .top) {
+                // Giữa trên: Bảng thông số lực gió (wind0 + wind2 + chấm đỏ wind3 rung nhẹ) & đồng hồ đếm ngược lượt
+                battleWindCompassHUD(scale: s)
+                    .padding(.top, 0.0)
 
-                Spacer(minLength: 4.0 * s)
-
-                // Giữa: La bàn gió 2D chuẩn gốc (wind0 + mũi tên wind2 xoay + góc gió / lực gió)
-                battleWindCompass(scale: s)
-
-                Spacer(minLength: 4.0 * s)
-
-                // Phải: Nút Camera + Nút Menu + Danh sách CTB nạp đạn
-                VStack(alignment: .trailing, spacing: 4.0 * s) {
-                    HStack(spacing: 5.0 * s) {
-                        Button(action: { engine.toggleCameraZoom() }) {
-                            ZStack {
-                                if let camImg = store.battleImage(named: "hud_iconcam.png") {
-                                    Image(uiImage: camImg)
-                                        .resizable()
-                                        .scaledToFit()
-                                        .frame(width: 24.0 * s, height: 20.0 * s)
-                                } else {
-                                    Image(systemName: engine.cameraZoomedOut ? "minus.magnifyingglass" : "plus.magnifyingglass")
-                                        .font(.system(size: 11.0 * s, weight: .bold))
-                                        .foregroundColor(Color.white)
-                                }
-                            }
-                            .padding(3.5 * s)
-                            .background(RoundedRectangle(cornerRadius: 5.0 * s).fill(engine.cameraZoomedOut ? Color.cyan.opacity(0.45) : Color.black.opacity(0.45)))
-                            .overlay(RoundedRectangle(cornerRadius: 5.0 * s).stroke(Color.white.opacity(0.4), lineWidth: 0.8))
-                        }
-                        .buttonStyle(.plain)
-
+                // Hai góc trái & phải sát mép trên
+                HStack(alignment: .top) {
+                    // Góc trên-trái: Nút khung xanh vát góc list1.png (mở menu Luyện tập / Thoát)
+                    VStack(alignment: .leading, spacing: 4.0 * s) {
                         Button(action: { showExitConfirm = true }) {
                             ZStack {
-                                if let menuImg = store.battleImage(named: "hud_iconmenu.png") {
-                                    Image(uiImage: menuImg)
+                                if let listImg = store.battleImage(named: "hud_list1.png") {
+                                    Image(uiImage: listImg)
                                         .resizable()
                                         .scaledToFit()
-                                        .frame(width: 20.0 * s, height: 18.0 * s)
+                                        .frame(width: 44.0 * s, height: 26.0 * s)
                                 } else {
-                                    Image(systemName: "line.3.horizontal")
-                                        .font(.system(size: 11.0 * s, weight: .bold))
-                                        .foregroundColor(Color.white)
+                                    RoundedRectangle(cornerRadius: 6.0 * s)
+                                        .fill(Color(red: 0.06, green: 0.34, blue: 0.62))
+                                        .frame(width: 44.0 * s, height: 26.0 * s)
                                 }
                             }
-                            .padding(4.5 * s)
-                            .background(RoundedRectangle(cornerRadius: 5.0 * s).fill(Color.black.opacity(0.50)))
-                            .overlay(RoundedRectangle(cornerRadius: 5.0 * s).stroke(Color.white.opacity(0.4), lineWidth: 0.8))
                         }
                         .buttonStyle(.plain)
-                    }
 
-                    // Hàng chờ CTB nạp đạn giống hệt góc phải video gốc
-                    VStack(alignment: .trailing, spacing: 2.0 * s) {
-                        let sortedAlive = engine.fighters.filter { $0.isAlive }.sorted(by: { $0.reloadClock < $1.reloadClock })
-                        ForEach(sortedAlive) { f in
-                            let isCur = (engine.activeFighter?.id == f.id)
-                            HStack(spacing: 4.0 * s) {
-                                Text(isCur ? "▸ \(f.name):" : "\(f.name):")
-                                    .font(.system(size: 8.6 * s, weight: .heavy))
-                                    .foregroundColor(f.team == 0 ? Color(red: 0.56, green: 0.96, blue: 1.0) : Color(red: 1.0, green: 0.52, blue: 0.44))
-                                Text("\(f.reloadClock)")
-                                    .font(.system(size: 8.8 * s, weight: .heavy, design: .monospaced))
-                                    .foregroundColor(isCur ? Color.yellow : Color.white)
+                        if engine.showTurnFlagBanner {
+                            HStack(spacing: 3.5 * s) {
+                                if let turnImg = store.battleImage(named: "hud_turn.png") {
+                                    Image(uiImage: turnImg)
+                                        .resizable()
+                                        .scaledToFit()
+                                        .frame(height: 13.0 * s)
+                                }
+                                Text("Đến lượt bạn")
+                                    .font(.system(size: 8.8 * s, weight: .heavy))
+                                    .foregroundColor(Color(red: 0.14, green: 0.08, blue: 0.0))
                             }
-                            .padding(.horizontal, 6.0 * s)
-                            .padding(.vertical, 1.8 * s)
-                            .background(RoundedRectangle(cornerRadius: 4.0 * s).fill(Color.black.opacity(isCur ? 0.65 : 0.42)))
+                            .padding(.horizontal, 7.0 * s)
+                            .padding(.vertical, 2.5 * s)
+                            .background(RoundedRectangle(cornerRadius: 4.0 * s).fill(Color(red: 1.0, green: 0.86, blue: 0.22)))
+                            .overlay(RoundedRectangle(cornerRadius: 4.0 * s).stroke(Color(red: 0.45, green: 0.24, blue: 0.02), lineWidth: 1.0))
+                            .padding(.leading, leadPad * 0.4)
                         }
                     }
+
+                    Spacer()
+
+                    // Góc trên-phải: Nút Chat/Balo (function.png + iconchat.png) + Bảng thứ tự lượt CTB
+                    VStack(alignment: .trailing, spacing: 5.0 * s) {
+                        Button(action: {
+                            withAnimation(.easeOut(duration: 0.16)) {
+                                showBaloTray.toggle()
+                            }
+                        }) {
+                            ZStack {
+                                if let fnImg = store.battleImage(named: "hud_function.png") {
+                                    Image(uiImage: fnImg)
+                                        .resizable()
+                                        .scaledToFit()
+                                        .frame(width: 44.0 * s, height: 26.0 * s)
+                                } else {
+                                    RoundedRectangle(cornerRadius: 6.0 * s)
+                                        .fill(Color(red: 0.06, green: 0.34, blue: 0.62))
+                                        .frame(width: 44.0 * s, height: 26.0 * s)
+                                }
+                                if let chatImg = store.battleImage(named: "hud_iconchat.png") {
+                                    Image(uiImage: chatImg)
+                                        .resizable()
+                                        .scaledToFit()
+                                        .frame(width: 19.0 * s, height: 16.0 * s)
+                                        .offset(x: 2.0 * s, y: -1.0 * s)
+                                }
+                            }
+                        }
+                        .buttonStyle(.plain)
+
+                        // Bảng lượt CTB chuẩn hình demo (mũi tên xanh turn.png + tên + đồng hồ nạp)
+                        VStack(alignment: .trailing, spacing: 2.5 * s) {
+                            let sortedAlive = engine.fighters.filter { $0.isAlive }.sorted(by: { $0.reloadClock < $1.reloadClock })
+                            ForEach(sortedAlive) { f in
+                                let isCur = (engine.activeFighter?.id == f.id)
+                                let nameColor: Color = f.team == 0
+                                    ? Color(red: 0.30, green: 0.92, blue: 1.0)
+                                    : Color(red: 1.0, green: 0.86, blue: 0.24)
+                                HStack(spacing: 4.0 * s) {
+                                    if isCur, let turnImg = store.battleImage(named: "hud_turn.png") {
+                                        Image(uiImage: turnImg)
+                                            .resizable()
+                                            .scaledToFit()
+                                            .frame(width: 9.0 * s, height: 12.0 * s)
+                                    }
+                                    Text("\(f.name):")
+                                        .font(.system(size: 10.2 * s, weight: .heavy, design: .rounded))
+                                        .foregroundColor(nameColor)
+                                        .shadow(color: Color.black.opacity(0.95), radius: 1.2, x: 0.8, y: 0.8)
+                                    Text("\(f.reloadClock)")
+                                        .font(.system(size: 10.2 * s, weight: .heavy, design: .monospaced))
+                                        .foregroundColor(Color.white)
+                                        .shadow(color: Color.black.opacity(0.95), radius: 1.2, x: 0.8, y: 0.8)
+                                        .frame(minWidth: 16.0 * s, alignment: .trailing)
+                                }
+                            }
+                        }
+                        .padding(.trailing, max(4.0, trailPad * 0.5))
+                    }
                 }
-                .frame(minWidth: 96.0 * s, alignment: .trailing)
             }
-            .padding(.leading, leadPad)
-            .padding(.trailing, trailPad)
-            .padding(.top, 5.0 * s)
+
+            // Khay Ba lô vật phẩm gọn gàng khi bấm nút góc trên-phải
+            if showBaloTray {
+                HStack(spacing: 6.0 * s) {
+                    Spacer()
+                    ForEach(engine.itemSlots) { slot in
+                        Button(action: {
+                            engine.useBaloItem(slotId: slot.id)
+                        }) {
+                            ZStack {
+                                if let boxImg = store.battleImage(named: "hud_box0.png") {
+                                    Image(uiImage: boxImg)
+                                        .resizable()
+                                        .scaledToFit()
+                                        .opacity(slot.used ? 0.35 : 0.96)
+                                } else {
+                                    RoundedRectangle(cornerRadius: 5.0 * s)
+                                        .fill(Color(red: 0.06, green: 0.28, blue: 0.48))
+                                }
+                                AuthenticScaledItemIcon(iconId: slot.iconId, isGun: false, scale: s * 0.82)
+                                    .opacity(slot.used ? 0.25 : 1.0)
+                            }
+                            .frame(width: 30.0 * s, height: 30.0 * s)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!engine.isPlayerTurnInteractive || slot.used)
+                    }
+
+                    Button(action: { engine.toggleAimGuide() }) {
+                        Text(engine.showAimGuide ? "Tia: Bật" : "Tia: Tắt")
+                            .font(.system(size: 8.2 * s, weight: .heavy))
+                            .foregroundColor(engine.showAimGuide ? Color(red: 0.16, green: 0.08, blue: 0.0) : Color.white)
+                            .padding(.horizontal, 8.0 * s)
+                            .padding(.vertical, 5.0 * s)
+                            .background(Capsule().fill(engine.showAimGuide ? Color(red: 1.0, green: 0.88, blue: 0.22) : Color.black.opacity(0.65)))
+                    }
+                    .buttonStyle(.plain)
+
+                    Button(action: { engine.toggleCameraZoom() }) {
+                        Text(engine.cameraZoomedOut ? "Zoom: Xa" : "Zoom: Gần")
+                            .font(.system(size: 8.2 * s, weight: .heavy))
+                            .foregroundColor(Color.white)
+                            .padding(.horizontal, 8.0 * s)
+                            .padding(.vertical, 5.0 * s)
+                            .background(Capsule().fill(Color(red: 0.08, green: 0.40, blue: 0.68)))
+                    }
+                    .buttonStyle(.plain)
+                    Spacer()
+                }
+                .padding(.vertical, 5.0 * s)
+                .background(Color.black.opacity(0.38))
+                .transition(.opacity)
+            }
 
             Spacer()
         }
     }
 
     @ViewBuilder
-    private func battleWindCompass(scale s: CGFloat) -> some View {
+    private func battleWindCompassHUD(scale s: CGFloat) -> some View {
         let store = Army3AssetStore.shared
-        let compassW = 104.0 * s
-        let compassH = 44.0 * s
-        ZStack {
-            if let frameImg = store.battleImage(named: "hud_wind0.png") {
-                Image(uiImage: frameImg)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: compassW, height: compassH)
-            } else {
-                Capsule()
-                    .fill(Color(red: 0.04, green: 0.16, blue: 0.28).opacity(0.88))
-                    .frame(width: compassW, height: 32.0 * s)
-            }
+        let compassW = 108.0 * s
+        let compassH = 49.0 * s
+        // Dao động rung chấm đỏ chuẩn M[1315] (biên độ nhẹ 0..1.4pt khi có gió)
+        let tremor = (engine.windPower > 0) ? CGFloat(Foundation.sin(engine.elapsedTime * 11.0)) * 1.1 * s : 0.0
+        let dotScale = 1.15 * s
+        let dotX = engine.windDotOffsetX * dotScale + tremor * 0.45
+        let dotY = engine.windDotOffsetY * dotScale + tremor * 0.45
 
-            HStack(spacing: 0.0) {
+        VStack(spacing: 1.5 * s) {
+            ZStack {
+                if let frameImg = store.battleImage(named: "hud_wind0.png") {
+                    Image(uiImage: frameImg)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: compassW, height: compassH)
+                } else {
+                    Capsule()
+                        .fill(Color(red: 0.05, green: 0.22, blue: 0.40).opacity(0.92))
+                        .frame(width: compassW, height: 34.0 * s)
+                }
+
+                // Ô trái: Cường độ gió màu vàng (windPower 0..100)
                 Text("\(engine.windPower)")
-                    .font(.system(size: 10.2 * s, weight: .heavy, design: .monospaced))
-                    .foregroundColor(engine.windFreezeTurns > 0 ? Color.cyan : Color(red: 1.0, green: 0.90, blue: 0.25))
-                    .frame(width: 32.0 * s, alignment: .center)
+                    .font(.system(size: 10.6 * s, weight: .heavy, design: .rounded))
+                    .foregroundColor(engine.windFreezeTurns > 0 ? Color.cyan : Color(red: 1.0, green: 0.90, blue: 0.16))
+                    .shadow(color: Color.black.opacity(0.95), radius: 1.0)
+                    .frame(width: 28.0 * s, alignment: .center)
+                    .offset(x: -36.0 * s, y: -13.5 * s)
 
+                // Mặt la bàn tròn cam giữa: vòng tâm wind2 + chấm đỏ wind3 chỉ hướng gió
                 ZStack {
-                    if let arrowImg = store.battleImage(named: "hud_wind2.png") {
-                        Image(uiImage: arrowImg)
+                    if let centerRing = store.battleImage(named: "hud_wind2.png") {
+                        Image(uiImage: centerRing)
                             .resizable()
                             .scaledToFit()
-                            .frame(width: 18.0 * s, height: 18.0 * s)
-                            .rotationEffect(.degrees(Double(-engine.windAngleDeg)))
-                            .opacity(engine.windPower == 0 ? 0.30 : 1.0)
-                    } else if let dotImg = store.battleImage(named: "hud_wind3.png") {
+                            .frame(width: 19.0 * s, height: 19.0 * s)
+                    }
+                    if engine.windPower > 0, let dotImg = store.battleImage(named: "hud_wind3.png") {
                         Image(uiImage: dotImg)
                             .resizable()
                             .scaledToFit()
-                            .frame(width: 10.0 * s, height: 10.0 * s)
+                            .frame(width: 8.8 * s, height: 8.8 * s)
+                            .offset(x: dotX, y: dotY)
                     }
                 }
-                .frame(width: 32.0 * s, height: 32.0 * s)
+                .offset(y: -1.0 * s)
 
-                Text("\(engine.windAngleDeg)°")
-                    .font(.system(size: 9.2 * s, weight: .heavy, design: .monospaced))
-                    .foregroundColor(Color.white)
-                    .frame(width: 34.0 * s, alignment: .center)
+                // Ô phải: Góc hướng gió màu đỏ (windAngleDeg 0..359)
+                Text("\(engine.windAngleDeg)")
+                    .font(.system(size: 10.6 * s, weight: .heavy, design: .rounded))
+                    .foregroundColor(Color(red: 1.0, green: 0.26, blue: 0.24))
+                    .shadow(color: Color.black.opacity(0.95), radius: 1.0)
+                    .frame(width: 28.0 * s, alignment: .center)
+                    .offset(x: 36.0 * s, y: -13.5 * s)
             }
-            .offset(y: -1.5 * s)
+            .frame(width: compassW, height: compassH)
+
+            // Đồng hồ đếm ngược lượt màu trắng ngay dưới la bàn (30..0)
+            Text("\(engine.turnTimeLeft)")
+                .font(.system(size: 11.4 * s, weight: .heavy, design: .rounded))
+                .foregroundColor(engine.turnTimeLeft <= 5 ? Color(red: 1.0, green: 0.35, blue: 0.28) : Color.white)
+                .shadow(color: Color.black.opacity(0.95), radius: 1.4, x: 0.8, y: 0.8)
         }
     }
 
-    // MARK: - Bottom Combat Controls Chuẩn Video Gốc
+    // MARK: - Cụm Nút Điều Khiển + Thanh Đáy Toàn Màn Hình Chuẩn Demo
 
     @ViewBuilder
-    private func battleBottomControls(scale s: CGFloat, leadPad: CGFloat, trailPad: CGFloat, bottomPad: CGFloat) -> some View {
-        let store = Army3AssetStore.shared
+    private func battleControlsOverlay(
+        scale s: CGFloat,
+        leadPad: CGFloat,
+        trailPad: CGFloat,
+        bottomSafe: CGFloat,
+        totalWidth: CGFloat
+    ) -> some View {
         let curPlayer = engine.fighters.first(where: { $0.isPlayer })
         let canAct = engine.isPlayerTurnInteractive
-        let aimDeg = Int((curPlayer?.aimAngleDeg ?? 35.0).rounded())
+        let aimDeg = Int((curPlayer?.aimAngleDeg ?? 45.0).rounded())
         let moveRatio = max(0.0, min(1.0, (curPlayer?.moveLeftPx ?? 0.0) / max(1.0, curPlayer?.maxMovePx ?? 60.0)))
         let powPct = Int((curPlayer?.powMeter ?? 0.0).rounded())
         let powReady = (curPlayer?.powMeter ?? 0.0) >= 100.0
@@ -414,306 +496,119 @@ struct ArmyBattleView: View {
         let usesForce2 = curPlayer?.ballistics.usesForce2 ?? false
         let canMidFlightF2 = !engine.projectiles.isEmpty && engine.projectiles.contains(where: { ($0.isChickenPrimary || $0.isAxePrimary) && !$0.spawnedSecondary })
 
-        VStack(spacing: 4.0 * s) {
+        VStack(spacing: 0.0) {
             Spacer()
 
-            HStack(alignment: .bottom, spacing: 8.0 * s) {
-                // Cụm trái: D-Pad 4 hướng gốc (hud_dpad) với số góc bắn ngay chính giữa tâm!
-                authenticBattleDPad(scale: s, aimDeg: aimDeg, enabled: canAct)
+            // Hàng điều khiển nổi phía trên thanh bar đáy
+            ZStack(alignment: .bottom) {
+                // Giữa đáy (ngay trên thanh bar): 2 nút hình thoi chỉnh góc phát sáng (angle0 vàng -> angle1 cyan)
+                HStack(spacing: 18.0 * s) {
+                    diamondAngleButton(isUp: true, scale: s, enabled: canAct)
+                    diamondAngleButton(isUp: false, scale: s, enabled: canAct)
+                }
+                .padding(.bottom, 3.0 * s)
 
-                // Cụm giữa: Dải vật phẩm + nút Tia ngắm / Lực 2 + Thanh thể lực + Thanh lực 30 vạch
-                VStack(spacing: 4.0 * s) {
-                    HStack(spacing: 5.0 * s) {
-                        // Ô Ba lô vật phẩm dùng hud_box0.png gốc
-                        ForEach(engine.itemSlots) { slot in
-                            Button(action: { engine.useBaloItem(slotId: slot.id) }) {
-                                ZStack {
-                                    if let boxImg = store.battleImage(named: "hud_box0.png") {
-                                        Image(uiImage: boxImg)
-                                            .resizable()
-                                            .scaledToFit()
-                                            .opacity(slot.used ? 0.35 : 0.95)
-                                    } else {
-                                        RoundedRectangle(cornerRadius: 5.0 * s)
-                                            .fill(Color(red: 0.08, green: 0.28, blue: 0.46).opacity(0.90))
-                                    }
-                                    AuthenticScaledItemIcon(iconId: slot.iconId, isGun: false, scale: s * 0.78)
-                                        .opacity(slot.used ? 0.25 : 1.0)
-                                }
-                                .frame(width: 29.0 * s, height: 29.0 * s)
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(!canAct || slot.used)
-                        }
+                // Hai cụm Trái (D-Pad 4 mũi tên cam) & Phải (Skip + Skill/POW có hiệu ứng lửa/sét + Nút Bắn tròn lớn)
+                HStack(alignment: .bottom) {
+                    authenticChevronDPad(scale: s, enabled: canAct)
+                        .padding(.leading, leadPad + 16.0 * s)
+                        .padding(.bottom, 6.0 * s)
 
-                        // Nút bật/tắt Tia ngắm quỹ đạo (tính từ công thức chuẩn gốc)
-                        Button(action: { engine.toggleAimGuide() }) {
-                            Text(engine.showAimGuide ? "Tia: Bật" : "Tia: Tắt")
-                                .font(.system(size: 8.0 * s, weight: .heavy))
-                                .foregroundColor(engine.showAimGuide ? Color(red: 0.16, green: 0.08, blue: 0.0) : Color.white)
-                                .padding(.horizontal, 7.0 * s)
-                                .padding(.vertical, 4.0 * s)
-                                .background(
-                                    Capsule().fill(engine.showAimGuide ? Color(red: 1.0, green: 0.88, blue: 0.22) : Color.black.opacity(0.52))
-                                )
-                                .overlay(Capsule().stroke(Color.white.opacity(0.45), lineWidth: 0.8))
-                        }
-                        .buttonStyle(.plain)
+                    Spacer()
 
-                        // Chỉnh nhanh Lực 2 nếu đang cầm Súng Gà / Rìu
+                    VStack(alignment: .trailing, spacing: 4.0 * s) {
                         if usesForce2 {
-                            HStack(spacing: 3.0 * s) {
+                            HStack(spacing: 4.0 * s) {
                                 Button(action: { engine.force2TickValue = max(4, engine.force2TickValue - 1); engine.recomputeAimPreview() }) {
                                     Text("-")
                                         .font(.system(size: 9.0 * s, weight: .heavy))
                                         .foregroundColor(Color.white)
-                                        .frame(width: 17.0 * s, height: 17.0 * s)
-                                        .background(Circle().fill(Color.black.opacity(0.6)))
+                                        .frame(width: 18.0 * s, height: 18.0 * s)
+                                        .background(Circle().fill(Color.black.opacity(0.65)))
                                 }
                                 .buttonStyle(.plain)
                                 Text("L2:\(engine.force2TickValue)")
-                                    .font(.system(size: 8.0 * s, weight: .heavy, design: .monospaced))
+                                    .font(.system(size: 8.4 * s, weight: .heavy, design: .monospaced))
                                     .foregroundColor(Color.yellow)
                                 Button(action: { engine.force2TickValue = min(26, engine.force2TickValue + 1); engine.recomputeAimPreview() }) {
                                     Text("+")
                                         .font(.system(size: 9.0 * s, weight: .heavy))
                                         .foregroundColor(Color.white)
-                                        .frame(width: 17.0 * s, height: 17.0 * s)
-                                        .background(Circle().fill(Color.black.opacity(0.6)))
+                                        .frame(width: 18.0 * s, height: 18.0 * s)
+                                        .background(Circle().fill(Color.black.opacity(0.65)))
                                 }
                                 .buttonStyle(.plain)
                             }
-                            .padding(.horizontal, 5.0 * s)
-                            .padding(.vertical, 2.0 * s)
-                            .background(Capsule().fill(Color.black.opacity(0.45)))
+                            .padding(.horizontal, 6.0 * s)
+                            .padding(.vertical, 2.5 * s)
+                            .background(Capsule().fill(Color.black.opacity(0.55)))
                         }
 
-                        if !engine.aimHitLabel.isEmpty && engine.showAimGuide {
-                            Text(engine.aimHitLabel)
-                                .font(.system(size: 8.2 * s, weight: .heavy))
-                                .foregroundColor(Color(red: 0.45, green: 1.0, blue: 0.52))
-                                .padding(.horizontal, 6.0 * s)
-                                .padding(.vertical, 3.0 * s)
-                                .background(Capsule().fill(Color.black.opacity(0.60)))
-                        }
+                        rightCombatCluster(
+                            scale: s,
+                            canAct: canAct,
+                            powPct: powPct,
+                            powReady: powReady,
+                            powArmed: powArmed,
+                            canMidFlightF2: canMidFlightF2
+                        )
                     }
-
-                    // Thanh thể lực di chuyển
-                    GeometryReader { g in
-                        ZStack(alignment: .leading) {
-                            RoundedRectangle(cornerRadius: 3.0 * s)
-                                .fill(Color.black.opacity(0.62))
-                            RoundedRectangle(cornerRadius: 2.5 * s)
-                                .fill(
-                                    LinearGradient(
-                                        colors: [Color(red: 0.24, green: 0.90, blue: 0.42), Color(red: 0.10, green: 0.65, blue: 0.28)],
-                                        startPoint: .top, endPoint: .bottom
-                                    )
-                                )
-                                .frame(width: max(0.0, (g.size.width - 2.0) * moveRatio))
-                                .padding(1.0)
-                        }
-                        .overlay(RoundedRectangle(cornerRadius: 3.0 * s).stroke(Color.white.opacity(0.45), lineWidth: 0.8))
-                    }
-                    .frame(height: 6.5 * s)
-
-                    // Thanh lực 30 vạch chuẩn gốc (kèm vạch nhớ phát trước + số 0/30)
-                    HStack(spacing: 5.0 * s) {
-                        ZStack {
-                            if let angImg = store.battleImage(named: "hud_angle0.png") {
-                                Image(uiImage: angImg)
-                                    .resizable()
-                                    .scaledToFit()
-                            } else {
-                                Circle().fill(Color.black.opacity(0.65))
-                            }
-                            Text("\(aimDeg)°")
-                                .font(.system(size: 8.4 * s, weight: .heavy, design: .monospaced))
-                                .foregroundColor(Color.yellow)
-                        }
-                        .frame(width: 24.0 * s, height: 24.0 * s)
-
-                        GeometryReader { g in
-                            let bw = g.size.width
-                            let bh = g.size.height
-                            let fillW = max(0.0, (bw - 2.0) * engine.chargePower)
-                            let lastP = curPlayer?.lastShotPower ?? 0.0
-                            ZStack(alignment: .leading) {
-                                RoundedRectangle(cornerRadius: 4.5 * s)
-                                    .fill(Color(red: 0.08, green: 0.10, blue: 0.14).opacity(0.86))
-
-                                RoundedRectangle(cornerRadius: 3.5 * s)
-                                    .fill(
-                                        LinearGradient(
-                                            colors: [Color(red: 1.0, green: 0.90, blue: 0.18), Color(red: 1.0, green: 0.44, blue: 0.08), Color(red: 0.92, green: 0.12, blue: 0.10)],
-                                            startPoint: .leading,
-                                            endPoint: .trailing
-                                        )
-                                    )
-                                    .frame(width: fillW)
-                                    .padding(1.0)
-
-                                // 3 vạch chia chuẩn 10 / 20 / 30 lực
-                                HStack(spacing: 0.0) {
-                                    ForEach(1..<3, id: \.self) { _ in
-                                        Spacer()
-                                        Rectangle()
-                                            .fill(Color.white.opacity(0.45))
-                                            .frame(width: 1.0, height: bh)
-                                    }
-                                    Spacer()
-                                }
-
-                                // Vạch nhớ lực phát bắn trước màu trắng-vàng nổi bật
-                                if lastP > 0.01 {
-                                    Rectangle()
-                                        .fill(Color.white)
-                                        .frame(width: 2.4, height: bh + 2.0)
-                                        .offset(x: max(0.0, (bw - 3.0) * lastP))
-                                }
-
-                                HStack {
-                                    Spacer()
-                                    let shownForce = engine.isChargingShot ? engine.currentForceInt : (curPlayer?.lastShotForceInt ?? 0)
-                                    Text("\(shownForce)/30")
-                                        .font(.system(size: 8.6 * s, weight: .heavy, design: .monospaced))
-                                        .foregroundColor(Color.white)
-                                        .shadow(color: .black, radius: 1.2)
-                                        .padding(.trailing, 5.0 * s)
-                                }
-                            }
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 4.5 * s)
-                                    .stroke(Color(red: 0.95, green: 0.80, blue: 0.30), lineWidth: 1.2)
-                            )
-                        }
-                        .frame(height: 18.0 * s)
-                    }
-                }
-                .frame(maxWidth: 320.0 * s)
-
-                // Cụm phải: POW + Skip + Nút Bắn tròn vàng gốc (hud_shotB)
-                VStack(alignment: .trailing, spacing: 5.0 * s) {
-                    HStack(spacing: 6.0 * s) {
-                        Button(action: { engine.togglePow() }) {
-                            ZStack {
-                                if let skillImg = store.battleImage(named: powArmed ? "hud_skill2.png" : "hud_skill.png") {
-                                    Image(uiImage: skillImg)
-                                        .resizable()
-                                        .scaledToFit()
-                                        .opacity(powReady ? 1.0 : 0.48)
-                                } else {
-                                    Circle().fill(powArmed ? Color.orange : Color.black.opacity(0.6))
-                                }
-                                Text(powReady ? "POW" : "\(powPct)%")
-                                    .font(.system(size: 7.4 * s, weight: .heavy))
-                                    .foregroundColor(Color.white)
-                                    .shadow(color: .black, radius: 1.0)
-                            }
-                            .frame(width: 31.0 * s, height: 31.0 * s)
-                            .overlay(
-                                Circle().stroke(powArmed ? Color.yellow : Color.clear, lineWidth: 1.8)
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(!canAct || !powReady)
-
-                        Button(action: { engine.skipCurrentTurn() }) {
-                            ZStack {
-                                if let skipImg = store.battleImage(named: "hud_skip.png") {
-                                    Image(uiImage: skipImg)
-                                        .resizable()
-                                        .scaledToFit()
-                                } else {
-                                    Circle().fill(Color.black.opacity(0.6))
-                                    Text("Bỏ").font(.system(size: 8.0 * s, weight: .bold)).foregroundColor(.white)
-                                }
-                            }
-                            .frame(width: 31.0 * s, height: 31.0 * s)
-                            .opacity(canAct ? 1.0 : 0.45)
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(!canAct)
-                    }
-
-                    // Nút Bắn tròn vàng gốc (giữ kéo lực -> thả bắn; bấm khi đạn Gà/Rìu đang bay -> kích Lực 2!)
-                    BattleHoldButton(
-                        onPress: {
-                            if canMidFlightF2 {
-                                engine.triggerMidFlightForce2()
-                            } else {
-                                engine.beginChargeShot()
-                            }
-                        },
-                        onRelease: {
-                            engine.releaseChargeShot()
-                        }
-                    ) { isDown in
-                        ZStack {
-                            if let shotImg = store.battleImage(named: isDown ? "hud_shot.png" : "hud_shotB.png")
-                                ?? store.battleImage(named: "hud_shotB.png")
-                                ?? store.battleImage(named: "hud_shot.png") {
-                                Image(uiImage: shotImg)
-                                    .resizable()
-                                    .scaledToFit()
-                            } else {
-                                Circle().fill(Color.orange)
-                            }
-                            if canMidFlightF2 {
-                                Text("LỰC 2")
-                                    .font(.system(size: 9.2 * s, weight: .heavy))
-                                    .foregroundColor(Color.white)
-                                    .shadow(color: .black, radius: 1.5)
-                            }
-                        }
-                        .frame(width: 66.0 * s, height: 66.0 * s)
-                        .scaleEffect(isDown ? 0.93 : 1.0)
-                        .opacity((canAct || canMidFlightF2) ? 1.0 : 0.48)
-                    }
-                    .disabled(!canAct && !canMidFlightF2)
+                    .padding(.trailing, trailPad + 14.0 * s)
+                    .padding(.bottom, 10.0 * s)
                 }
             }
-            .padding(.leading, leadPad)
-            .padding(.trailing, trailPad)
-            .padding(.bottom, bottomPad)
+
+            // Thanh thông số đáy toàn màn hình (Trái: Thể lực vàng · Giữa: Góc bắn angle.png · Phải: Thanh lực 0..30 mốc 10/20 + vạch đỏ nhớ lực)
+            authenticBottomBar(
+                scale: s,
+                totalWidth: totalWidth,
+                bottomSafe: bottomSafe,
+                moveRatio: moveRatio,
+                aimDeg: aimDeg,
+                lastShotPower: curPlayer?.lastShotPower ?? 0.0,
+                chargePower: engine.chargePower
+            )
         }
     }
 
     @ViewBuilder
-    private func authenticBattleDPad(scale s: CGFloat, aimDeg: Int, enabled: Bool) -> some View {
+    private func authenticChevronDPad(scale s: CGFloat, enabled: Bool) -> some View {
         let store = Army3AssetStore.shared
-        let padSize = 104.0 * s
-        let hitBtn = 34.0 * s
-        let dpadImgName: String = {
+        let padSize = 96.0 * s
+        let hitBtn = 32.0 * s
+        let pressedOverlayName: String? = {
             switch activeDpadDir {
             case 1: return "hud_dpad_u.png"
             case 2: return "hud_dpad_d.png"
             case 3: return "hud_dpad_l.png"
             case 4: return "hud_dpad_r.png"
-            default: return "hud_dpad.png"
+            default: return nil
             }
         }()
 
         ZStack {
-            if let img = store.battleImage(named: dpadImgName) ?? store.battleImage(named: "hud_dpad.png") {
-                Image(uiImage: img)
+            if let moveImg = store.battleImage(named: "hud_move_pad.png") ?? store.battleImage(named: "hud_dpad.png") {
+                Image(uiImage: moveImg)
                     .resizable()
                     .scaledToFit()
                     .frame(width: padSize, height: padSize)
             } else {
                 Circle()
-                    .fill(Color.black.opacity(0.45))
+                    .fill(Color.black.opacity(0.42))
                     .frame(width: padSize, height: padSize)
             }
 
-            // Số góc bắn nằm ngay chính giữa tâm D-Pad chuẩn 100% video gốc!
-            Text("\(aimDeg)")
-                .font(.system(size: 13.0 * s, weight: .heavy, design: .rounded))
-                .foregroundColor(Color.white)
-                .shadow(color: Color.black.opacity(0.95), radius: 1.5)
-                .allowsHitTesting(false)
+            // Hiệu ứng sáng hướng khi bấm giữ D-Pad
+            if let ovName = pressedOverlayName, let ovImg = store.battleImage(named: ovName) {
+                Image(uiImage: ovImg)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: padSize * 1.02, height: padSize * 1.02)
+                    .blendMode(.screen)
+                    .opacity(0.88)
+                    .allowsHitTesting(false)
+            }
 
-            // 4 vùng chạm độc lập (Lên/Xuống chỉnh góc · Trái/Phải đi bộ)
             VStack(spacing: 0.0) {
                 BattleHoldButton(
                     onPress: { activeDpadDir = 1; engine.stepAngle(delta: 1); engine.angleInputDir = 1 },
@@ -751,32 +646,368 @@ struct ArmyBattleView: View {
         .allowsHitTesting(enabled)
     }
 
-    // MARK: - Exit Confirm & Result Modals
+    @ViewBuilder
+    private func diamondAngleButton(isUp: Bool, scale s: CGFloat, enabled: Bool) -> some View {
+        let store = Army3AssetStore.shared
+        let btnSize = 36.0 * s
+
+        BattleHoldButton(
+            onPress: {
+                engine.stepAngle(delta: isUp ? 1 : -1)
+                engine.angleInputDir = isUp ? 1 : -1
+            },
+            onRelease: {
+                if (isUp && engine.angleInputDir == 1) || (!isUp && engine.angleInputDir == -1) {
+                    engine.angleInputDir = 0
+                }
+            }
+        ) { isDown in
+            ZStack {
+                if let bgImg = store.battleImage(named: isDown ? "hud_angle1.png" : "hud_angle0.png") {
+                    Image(uiImage: bgImg)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: btnSize, height: btnSize)
+                        .rotationEffect(.degrees(isUp ? 0.0 : 180.0))
+                } else {
+                    Image(systemName: isUp ? "arrowtriangle.up.fill" : "arrowtriangle.down.fill")
+                        .font(.system(size: 13.0 * s, weight: .bold))
+                        .foregroundColor(isDown ? Color.cyan : Color.orange)
+                }
+            }
+            .frame(width: btnSize, height: btnSize)
+            .scaleEffect(isDown ? 0.92 : 1.0)
+            .opacity(enabled ? (isDown ? 1.0 : 0.84) : 0.35)
+        }
+        .disabled(!enabled)
+    }
 
     @ViewBuilder
-    private func exitConfirmModal(scale s: CGFloat) -> some View {
+    private func rightCombatCluster(
+        scale s: CGFloat,
+        canAct: Bool,
+        powPct: Int,
+        powReady: Bool,
+        powArmed: Bool,
+        canMidFlightF2: Bool
+    ) -> some View {
+        let store = Army3AssetStore.shared
+        let fireFrameIdx = Int(engine.elapsedTime * 11.0) % 4
+        let flameName = powArmed ? "hud_fire_do\(fireFrameIdx).png" : "hud_fire\(fireFrameIdx).png"
+
+        ZStack(alignment: .bottomTrailing) {
+            // Nút Bỏ lượt (>>) phía trên-trái nút bắn giống hình demo
+            Button(action: { engine.skipCurrentTurn() }) {
+                ZStack {
+                    if let skipImg = store.battleImage(named: "hud_skip.png") {
+                        Image(uiImage: skipImg)
+                            .resizable()
+                            .scaledToFit()
+                    } else {
+                        Circle().fill(Color.black.opacity(0.6))
+                    }
+                }
+                .frame(width: 28.0 * s, height: 28.0 * s)
+                .opacity(canAct ? 0.96 : 0.42)
+            }
+            .buttonStyle(.plain)
+            .disabled(!canAct)
+            .offset(x: -56.0 * s, y: -74.0 * s)
+
+            // Nút Kỹ năng / POW (tia sét) phía trái nút bắn — có hiệu ứng lửa & sét đỏ skill2 khi đầy nộ/bật POW!
+            Button(action: { engine.togglePow() }) {
+                ZStack {
+                    if (powReady || powArmed), let flameImg = store.battleImage(named: flameName) {
+                        Image(uiImage: flameImg)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 44.0 * s, height: 44.0 * s)
+                            .offset(y: -6.0 * s)
+                            .opacity(0.92)
+                    }
+                    if let skillImg = store.battleImage(named: "hud_skill.png") {
+                        Image(uiImage: skillImg)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 29.0 * s, height: 29.0 * s)
+                    }
+                    if powArmed, let redBolt = store.battleImage(named: "hud_skill2.png") {
+                        Image(uiImage: redBolt)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 29.0 * s, height: 29.0 * s)
+                    }
+                    if !powReady {
+                        Text("\(powPct)%")
+                            .font(.system(size: 6.8 * s, weight: .heavy, design: .monospaced))
+                            .foregroundColor(Color.white.opacity(0.85))
+                            .shadow(color: .black, radius: 1.0)
+                            .offset(y: 16.0 * s)
+                    }
+                }
+                .frame(width: 34.0 * s, height: 34.0 * s)
+                .opacity(powReady ? 1.0 : 0.65)
+            }
+            .buttonStyle(.plain)
+            .disabled(!canAct || !powReady)
+            .offset(x: -74.0 * s, y: -34.0 * s)
+
+            // Nút Bắn tròn cam lớn (hud_shot_round.png) — Đè giữ chạy max lực 30 tự động bắn ngay!
+            BattleHoldButton(
+                onPress: {
+                    if canMidFlightF2 {
+                        engine.triggerMidFlightForce2()
+                    } else {
+                        engine.beginChargeShot()
+                    }
+                },
+                onRelease: {
+                    engine.releaseChargeShot()
+                }
+            ) { isDown in
+                ZStack {
+                    if let shotImg = store.battleImage(named: "hud_shot_round.png")
+                        ?? store.battleImage(named: "hud_shotB.png") {
+                        Image(uiImage: shotImg)
+                            .resizable()
+                            .scaledToFit()
+                    } else {
+                        Circle().fill(Color.orange)
+                    }
+                    if isDown && engine.isChargingShot {
+                        Circle()
+                            .stroke(Color(red: 1.0, green: 0.94, blue: 0.45), lineWidth: 2.4 * s)
+                            .padding(2.0 * s)
+                    }
+                    if canMidFlightF2 {
+                        Text("LỰC 2")
+                            .font(.system(size: 9.2 * s, weight: .heavy))
+                            .foregroundColor(Color.white)
+                            .shadow(color: .black, radius: 1.5)
+                    }
+                }
+                .frame(width: 68.0 * s, height: 68.0 * s)
+                .scaleEffect(isDown ? 0.93 : 1.0)
+                .opacity((canAct || canMidFlightF2) ? 1.0 : 0.48)
+            }
+            .disabled(!canAct && !canMidFlightF2)
+        }
+        .frame(width: 112.0 * s, height: 106.0 * s, alignment: .bottomTrailing)
+    }
+
+    @ViewBuilder
+    private func authenticBottomBar(
+        scale s: CGFloat,
+        totalWidth: CGFloat,
+        bottomSafe: CGFloat,
+        moveRatio: CGFloat,
+        aimDeg: Int,
+        lastShotPower: CGFloat,
+        chargePower: CGFloat
+    ) -> some View {
+        let store = Army3AssetStore.shared
+        let barH = 22.0 * s + bottomSafe * 0.4
+        let sideTrackW = max(80.0, (totalWidth - 52.0 * s) * 0.39)
+        let trackH = 10.5 * s
+
+        ZStack(alignment: .top) {
+            if let barImg = store.battleImage(named: "hud_bar.png") {
+                Image(uiImage: barImg)
+                    .resizable()
+                    .frame(width: totalWidth, height: barH)
+            } else {
+                Rectangle()
+                    .fill(Color(red: 0.01, green: 0.25, blue: 0.46))
+                    .frame(width: totalWidth, height: barH)
+            }
+
+            // Viền sáng mảnh mép trên thanh bar giống hình demo
+            Rectangle()
+                .fill(Color(red: 0.36, green: 0.72, blue: 0.96).opacity(0.65))
+                .frame(width: totalWidth, height: 1.0)
+
+            HStack(spacing: 10.0 * s) {
+                Spacer(minLength: 4.0)
+
+                // Nửa trái: Thanh thể lực di chuyển màu vàng
+                ZStack(alignment: .leading) {
+                    threeSliceBar(prefix: "hud_lineBack", width: sideTrackW, height: trackH)
+                    let moveFillW = max(0.0, (sideTrackW - 2.0) * moveRatio)
+                    if moveFillW > 1.0 {
+                        threeSliceBar(prefix: "hud_lineColor0", width: moveFillW, height: trackH - 1.5)
+                            .padding(.leading, 1.0)
+                    }
+                }
+                .frame(width: sideTrackW, height: trackH)
+
+                // Chính giữa: Ô góc bắn chuẩn gốc (angle.png + số góc vàng sáng, vd "61")
+                ZStack {
+                    if let angBox = store.battleImage(named: "hud_angle_box.png") {
+                        Image(uiImage: angBox)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 30.0 * s, height: 19.0 * s)
+                    } else {
+                        RoundedRectangle(cornerRadius: 4.0 * s)
+                            .fill(Color(red: 0.08, green: 0.08, blue: 0.14))
+                            .frame(width: 30.0 * s, height: 19.0 * s)
+                    }
+                    Text("\(aimDeg)")
+                        .font(.system(size: 10.2 * s, weight: .heavy, design: .rounded))
+                        .foregroundColor(Color(red: 1.0, green: 0.90, blue: 0.56))
+                }
+                .frame(width: 30.0 * s, height: 19.0 * s)
+
+                // Nửa phải: Thanh lực 0..30 với mốc 10 / 20 & vạch đỏ nhớ lực phát bắn trước
+                ZStack(alignment: .leading) {
+                    threeSliceBar(prefix: "hud_lineBack", width: sideTrackW, height: trackH)
+
+                    let fillW = max(0.0, (sideTrackW - 2.0) * chargePower)
+                    if fillW > 1.0 {
+                        RoundedRectangle(cornerRadius: trackH * 0.45)
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        Color(red: 1.0, green: 0.92, blue: 0.22),
+                                        Color(red: 1.0, green: 0.50, blue: 0.10),
+                                        Color(red: 0.95, green: 0.16, blue: 0.12)
+                                    ],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                            .frame(width: fillW, height: trackH - 2.0)
+                            .padding(.leading, 1.0)
+                    }
+
+                    // Thước chia lực chuẩn 0..30 (vạch tại 5, 10, 15, 20, 25; chữ số 10 & 20)
+                    Canvas { ctx, sz in
+                        for mark in [5, 10, 15, 20, 25] {
+                            let x = sz.width * CGFloat(mark) / 30.0
+                            let isMajor = (mark % 10 == 0)
+                            let tickH = isMajor ? sz.height : sz.height * 0.55
+                            var p = Path()
+                            p.move(to: CGPoint(x: x, y: sz.height))
+                            p.addLine(to: CGPoint(x: x, y: sz.height - tickH))
+                            ctx.stroke(p, with: .color(Color.white.opacity(isMajor ? 0.85 : 0.55)), lineWidth: isMajor ? 1.2 : 0.9)
+                        }
+                    }
+                    .frame(width: sideTrackW, height: trackH)
+                    .allowsHitTesting(false)
+
+                    // Nhãn số "10" và "20" ngay trên vạch chia giống hình demo
+                    Text("10")
+                        .font(.system(size: 7.4 * s, weight: .heavy, design: .rounded))
+                        .foregroundColor(Color(red: 1.0, green: 0.92, blue: 0.55))
+                        .shadow(color: .black, radius: 1.0)
+                        .offset(x: sideTrackW * (10.0 / 30.0) - 6.0 * s, y: -7.5 * s)
+                        .allowsHitTesting(false)
+                    Text("20")
+                        .font(.system(size: 7.4 * s, weight: .heavy, design: .rounded))
+                        .foregroundColor(Color(red: 1.0, green: 0.92, blue: 0.55))
+                        .shadow(color: .black, radius: 1.0)
+                        .offset(x: sideTrackW * (20.0 / 30.0) - 6.0 * s, y: -7.5 * s)
+                        .allowsHitTesting(false)
+
+                    // Vạch đỏ đứng nhớ lực phát bắn trước chuẩn hình demo
+                    if lastShotPower > 0.01 {
+                        Rectangle()
+                            .fill(Color(red: 1.0, green: 0.22, blue: 0.20))
+                            .frame(width: 1.8, height: trackH + 1.0)
+                            .offset(x: max(0.0, (sideTrackW - 2.0) * lastShotPower))
+                            .allowsHitTesting(false)
+                    }
+                }
+                .frame(width: sideTrackW, height: trackH)
+
+                Spacer(minLength: 4.0)
+            }
+            .padding(.top, 2.0 * s)
+        }
+        .frame(width: totalWidth, height: barH)
+    }
+
+    @ViewBuilder
+    private func threeSliceBar(prefix: String, width: CGFloat, height: CGFloat) -> some View {
+        let store = Army3AssetStore.shared
+        let capW = min(height * 0.55, width * 0.25)
+        if let leftImg = store.battleImage(named: "\(prefix)0.png"),
+           let midImg = store.battleImage(named: "\(prefix)1.png"),
+           let rightImg = store.battleImage(named: "\(prefix)2.png") {
+            HStack(spacing: 0.0) {
+                Image(uiImage: leftImg).resizable().frame(width: capW, height: height)
+                Image(uiImage: midImg).resizable().frame(width: max(0.0, width - capW * 2.0), height: height)
+                Image(uiImage: rightImg).resizable().frame(width: capW, height: height)
+            }
+            .frame(width: width, height: height)
+        } else {
+            Capsule()
+                .fill(prefix.contains("Back") ? Color.black.opacity(0.62) : Color(red: 0.98, green: 0.86, blue: 0.16))
+                .frame(width: width, height: height)
+        }
+    }
+
+    // MARK: - Menu Luyện Tập & Thoát
+
+    @ViewBuilder
+    private func trainingMenuModal(scale s: CGFloat) -> some View {
         ZStack {
-            Color.black.opacity(0.62).ignoresSafeArea(.all)
-            VStack(spacing: 10.0 * s) {
-                Text("Rời khu luyện tập?")
-                    .font(.system(size: 13.0 * s, weight: .heavy))
-                    .foregroundColor(Color.yellow)
-                Text("Bạn có chắc muốn quay về sảnh chính không?")
-                    .font(.system(size: 9.4 * s, weight: .semibold))
-                    .foregroundColor(Color.white)
-                    .multilineTextAlignment(.center)
+            Color.black.opacity(0.62)
+                .ignoresSafeArea(.all)
+                .onTapGesture { showExitConfirm = false }
+
+            VStack(spacing: 8.0 * s) {
+                Text(engine.mode == .training ? "KHU LUYỆN TẬP · CẦU BĂNG" : "TẠM DỪNG TRẬN ĐẤU")
+                    .font(.system(size: 12.6 * s, weight: .heavy, design: .rounded))
+                    .foregroundColor(Color(red: 1.0, green: 0.88, blue: 0.22))
+
+                if engine.mode == .training {
+                    VStack(spacing: 6.0 * s) {
+                        HStack(spacing: 8.0 * s) {
+                            ClassicDrawerGoldButton(title: "Đổi gió ngay", width: 112.0 * s, height: 26.0 * s, scale: s) {
+                                engine.rerollWindNow()
+                                showExitConfirm = false
+                            }
+                            ClassicDrawerGoldButton(title: "Phục hồi cầu", width: 112.0 * s, height: 26.0 * s, scale: s) {
+                                engine.resetTrainingBridge()
+                                showExitConfirm = false
+                            }
+                        }
+                        HStack(spacing: 8.0 * s) {
+                            ClassicDrawerGoldButton(title: "Đầy Nộ POW", width: 112.0 * s, height: 26.0 * s, scale: s) {
+                                engine.fillTrainingPow()
+                                showExitConfirm = false
+                            }
+                            ClassicDrawerGoldButton(
+                                title: engine.trainingBotPassive ? "Bot: Đứng yên" : "Bot: Phản đòn",
+                                width: 112.0 * s,
+                                height: 26.0 * s,
+                                scale: s
+                            ) {
+                                engine.toggleTrainingBotMode()
+                            }
+                        }
+                    }
+                } else {
+                    Text("Bạn có chắc muốn quay về sảnh chính không?")
+                        .font(.system(size: 9.4 * s, weight: .semibold))
+                        .foregroundColor(Color.white)
+                        .multilineTextAlignment(.center)
+                }
+
                 HStack(spacing: 12.0 * s) {
-                    ClassicDrawerGoldButton(title: "Tiếp tục", width: 88.0 * s, height: 28.0 * s, scale: s) {
+                    ClassicDrawerGoldButton(title: "Tiếp tục", width: 96.0 * s, height: 28.0 * s, scale: s) {
                         showExitConfirm = false
                     }
-                    ClassicDrawerGoldButton(title: "Về sảnh", width: 88.0 * s, height: 28.0 * s, scale: s) {
+                    ClassicDrawerGoldButton(title: "Về sảnh", width: 96.0 * s, height: 28.0 * s, scale: s) {
                         engine.stop()
                         onExit()
                     }
                 }
+                .padding(.top, 2.0 * s)
             }
             .padding(16.0 * s)
-            .frame(width: 260.0 * s)
+            .frame(width: 274.0 * s)
             .background(RoundedRectangle(cornerRadius: 10.0 * s).fill(Color(red: 0.05, green: 0.18, blue: 0.30)))
             .overlay(RoundedRectangle(cornerRadius: 10.0 * s).stroke(Color.cyan, lineWidth: 1.6))
         }
@@ -840,7 +1071,7 @@ struct ArmyBattleView: View {
     }
 }
 
-// MARK: - 3. Battle World Canvas (Hậu cảnh · Địa hình · Tia ngắm vàng · Nhân vật · Đạn · Nổ)
+// MARK: - 3. Battle World Canvas (Cầu Băng 3 Vòm HD · Mặt Nạ Hole · Cung Quạt Góc Ngắm · Tia Vàng)
 
 private struct BattleWorldCanvas: View {
     @ObservedObject var engine: ArmyBattleEngine
@@ -855,16 +1086,15 @@ private struct BattleWorldCanvas: View {
             let store = Army3AssetStore.shared
             let s = worldScale
             let t = engine.elapsedTime
+            let nowMs = Int(t * 1000.0)
             let bgId = engine.mapDef.bgId
             let mapW = CGFloat(engine.mapDef.width)
             let mapH = CGFloat(engine.mapDef.height)
-
-            // 1. Hậu cảnh bản đồ chuẩn gốc (5 lớp nguyên bản b64..b60 + tuyết rơi cho Cầu băng bgId = 6)
             let waterScreenY = (engine.waterY - viewMinY) * s
 
+            // 1. Hậu cảnh núi tuyết & biển băng 5 lớp chuẩn gốc (b64..b60)
             if bgId == 6 {
                 let x4Scale = 0.25 * s
-
                 context.fill(
                     Path(CGRect(origin: .zero, size: size)),
                     with: .linearGradient(
@@ -895,20 +1125,15 @@ private struct BattleWorldCanvas: View {
                     }
                 }
 
-                // Tầng 1: Trời tuyết & mây mù xa (b64)
                 tileIceLayer("bg_6_4.png", bottomY: waterScreenY - 58.0 * s, parallax: 0.06, scaleMul: 1.55)
-                // Tầng 2: Dãy đỉnh núi tuyết xa (b63)
                 tileIceLayer("bg_6_3.png", bottomY: waterScreenY - 22.0 * s, parallax: 0.14, scaleMul: 1.25)
-                // Tầng 3: Rặng núi băng trung cảnh (b62)
                 tileIceLayer("bg_6_2.png", bottomY: waterScreenY - 12.0 * s, parallax: 0.24, scaleMul: 1.18)
-                // Tầng 4: Tảng đá băng nhọn sát mặt nước (b61)
                 tileIceLayer("bg_6_1.png", bottomY: waterScreenY + 3.0 * s, parallax: 0.36, scaleMul: 1.04)
 
-                // Tầng 5: Biển băng xanh thẫm + tảng băng trôi nổi (b60)
                 if waterScreenY < size.height {
                     context.fill(
                         Path(CGRect(x: 0.0, y: waterScreenY, width: size.width, height: max(0.0, size.height - waterScreenY))),
-                        with: .color(Color(red: 0.0 / 255.0, green: 66.0 / 255.0, blue: 120.0 / 255.0))
+                        with: .color(Color(red: 4.0 / 255.0, green: 62.0 / 255.0, blue: 118.0 / 255.0))
                     )
                     let seaH = 31.0 * s * 1.18
                     tileIceLayer("bg_6_0.png", bottomY: waterScreenY + seaH, parallax: 0.46, scaleMul: 1.18, driftX: CGFloat(t * 4.0))
@@ -951,7 +1176,7 @@ private struct BattleWorldCanvas: View {
                 }
             }
 
-            // 2. Địa hình phá đất thật (2x sắc nét)
+            // 2. Địa hình Cầu Băng HD 2x phá đất bằng mặt nạ hole gốc
             if let terrImg = engine.terrain.renderedImage {
                 let rect = CGRect(
                     x: -viewMinX * s,
@@ -962,7 +1187,7 @@ private struct BattleWorldCanvas: View {
                 context.draw(context.resolve(Image(uiImage: terrImg)), in: rect)
             }
 
-            // 3. Mặt nước gốc đáy map
+            // 3. Mặt nước động cho các map khác
             if bgId != 6 && waterScreenY < size.height {
                 context.fill(
                     Path(CGRect(x: 0.0, y: waterScreenY, width: size.width, height: max(0.0, size.height - waterScreenY))),
@@ -981,7 +1206,7 @@ private struct BattleWorldCanvas: View {
                 }
             }
 
-            // 3b. Tuyết rơi gốc (eff_tuyet1..3) trên bản đồ Cầu băng bgId = 6
+            // 3b. Tuyết rơi gốc (eff_tuyet1..3)
             if bgId == 6 && showEffects {
                 let snowImgs = [
                     store.battleImage(named: "eff_tuyet1.png"),
@@ -1012,13 +1237,31 @@ private struct BattleWorldCanvas: View {
                 }
             }
 
-            // 4. Đường chỉ vàng tính quỹ đạo đạn rơi (từ công thức chuẩn gốc & mod ipa.zip!)
+            // 4. Cung quạt góc ngắm bán trong suốt màu xanh quanh nhân vật đang giữ lượt (hud_circle_*)
+            if engine.isPlayerTurnInteractive, let cur = engine.activeFighter, cur.isPlayer {
+                let cx = (cur.x - viewMinX) * s
+                let cy = (cur.y - 14.0 - viewMinY) * s
+                if let arcImg = store.battleImage(named: cur.ballistics.aimCircleSpriteName)
+                    ?? store.battleImage(named: "hud_circle.png") {
+                    let arcSz = 82.0 * s
+                    context.drawLayer { layer in
+                        layer.opacity = 0.42
+                        layer.translateBy(x: cx, y: cy)
+                        if !cur.facingRight {
+                            layer.scaleBy(x: -1.0, y: 1.0)
+                        }
+                        layer.draw(layer.resolve(Image(uiImage: arcImg)), in: CGRect(x: -arcSz * 0.5, y: -arcSz * 0.5, width: arcSz, height: arcSz))
+                    }
+                }
+            }
+
+            // 4b. Đường tia ngắm màu vàng chuẩn demo
             if engine.showAimGuide && !engine.aimPaths.isEmpty {
                 for aim in engine.aimPaths {
                     guard aim.points.count >= 2 else { continue }
                     let lineColor: Color = aim.isSecondary
-                        ? Color(red: 1.0, green: 0.58, blue: 0.14).opacity(0.88)
-                        : Color(red: 1.0, green: 0.94, blue: 0.24).opacity(0.92)
+                        ? Color(red: 1.0, green: 0.58, blue: 0.14).opacity(0.90)
+                        : Color(red: 1.0, green: 0.94, blue: 0.20).opacity(0.95)
 
                     var path = Path()
                     for (idx, pt) in aim.points.enumerated() {
@@ -1030,22 +1273,21 @@ private struct BattleWorldCanvas: View {
                     context.stroke(
                         path,
                         with: .color(lineColor),
-                        style: StrokeStyle(lineWidth: max(1.4, 1.8 * s), lineCap: .round, dash: aim.isSecondary ? [4.0, 3.0] : [])
+                        style: StrokeStyle(lineWidth: max(1.4, 1.85 * s), lineCap: .round, dash: aim.isSecondary ? [4.0, 3.0] : [])
                     )
 
                     if let hp = aim.hitPoint {
                         let hx = (hp.x - viewMinX) * s
                         let hy = (hp.y - viewMinY) * s
-                        let boxSz = 8.0 * s
+                        let boxSz = 7.5 * s
                         let hitRect = CGRect(x: hx - boxSz * 0.5, y: hy - boxSz * 0.5, width: boxSz, height: boxSz)
                         let markCol = (aim.hitFighterName != nil) ? Color(red: 0.30, green: 1.0, blue: 0.42) : Color(red: 1.0, green: 0.92, blue: 0.20)
-                        context.stroke(Path(hitRect), with: .color(markCol), lineWidth: max(1.4, 1.8 * s))
-                        context.fill(Path(ellipseIn: CGRect(x: hx - 2.0 * s, y: hy - 2.0 * s, width: 4.0 * s, height: 4.0 * s)), with: .color(markCol))
+                        context.stroke(Path(hitRect), with: .color(markCol), lineWidth: max(1.3, 1.6 * s))
                     }
                 }
             }
 
-            // 5. Nhân vật & Thanh máu chuẩn gốc (HP% + lineHP + tên + mũi tên lượt)
+            // 5. Nhân vật + Danh hiệu + Tam giác lượt + Quân hàm + HP + Tên (đúng bố cục demo)
             let charScale = 0.25 * s
             for f in engine.fighters where f.isAlive {
                 let fx = (f.x - viewMinX) * s
@@ -1073,49 +1315,77 @@ private struct BattleWorldCanvas: View {
                     )
                 }
 
-                // Thanh HP chuẩn gốc + % máu + tên nhân vật trên đầu
+                // Tên nhân vật ngay trên đầu
+                let nameY = fy - 42.0 * s
+                let nameColor: Color = f.team == 0
+                    ? Color(red: 0.30, green: 0.94, blue: 1.0)
+                    : Color(red: 1.0, green: 0.84, blue: 0.26)
+                let nameText = Text(f.name)
+                    .font(.system(size: 8.6 * s, weight: .heavy, design: .rounded))
+                    .foregroundColor(nameColor)
+                let nameShadow = Text(f.name)
+                    .font(.system(size: 8.6 * s, weight: .heavy, design: .rounded))
+                    .foregroundColor(Color.black.opacity(0.95))
+                context.draw(context.resolve(nameShadow), at: CGPoint(x: fx + 0.8, y: nameY + 0.8), anchor: .center)
+                context.draw(context.resolve(nameText), at: CGPoint(x: fx, y: nameY), anchor: .center)
+
+                // Thanh HP chuẩn gốc + Số HP (vd 11.152) + Icon quân hàm bên trái
                 let barW: CGFloat = 34.0 * s
-                let barH: CGFloat = 4.6 * s
-                let barY = fy - 42.0 * s
+                let barH: CGFloat = 4.4 * s
+                let barY = nameY - 12.0 * s
                 context.fill(
                     Path(CGRect(x: fx - barW * 0.5, y: barY, width: barW, height: barH)),
-                    with: .color(Color.black.opacity(0.75))
+                    with: .color(Color.black.opacity(0.78))
                 )
-                let hpCol = (f.team == 0) ? Color(red: 0.20, green: 0.92, blue: 0.36) : Color(red: 0.96, green: 0.24, blue: 0.22)
-                context.fill(
-                    Path(CGRect(x: fx - barW * 0.5 + 0.8, y: barY + 0.8, width: max(0.0, (barW - 1.6) * CGFloat(f.hpRatio)), height: barH - 1.6)),
-                    with: .color(hpCol)
-                )
-
-                let pctInt = max(0, min(100, Int((f.hpRatio * 100.0).rounded())))
-                let pctText = Text("\(pctInt)%")
-                    .font(.system(size: 7.4 * s, weight: .heavy, design: .monospaced))
-                    .foregroundColor(Color.white)
-                context.draw(context.resolve(pctText), at: CGPoint(x: fx, y: barY - 6.0 * s), anchor: .center)
-
-                let nameText = Text(f.name)
-                    .font(.system(size: 8.4 * s, weight: .heavy))
-                    .foregroundColor(f.team == 0 ? Color(red: 0.56, green: 0.96, blue: 1.0) : Color(red: 1.0, green: 0.56, blue: 0.48))
-                let nameShadow = Text(f.name)
-                    .font(.system(size: 8.4 * s, weight: .heavy))
-                    .foregroundColor(Color.black.opacity(0.92))
-                context.draw(context.resolve(nameShadow), at: CGPoint(x: fx + 0.9, y: fy + 9.0 * s), anchor: .center)
-                context.draw(context.resolve(nameText), at: CGPoint(x: fx, y: fy + 8.2 * s), anchor: .center)
-
-                // Mũi tên vàng nhấp nhô trên đầu người đang giữ lượt
-                if isActive {
-                    let bob = CGFloat(Foundation.sin(t * 7.5)) * 2.5 * s
-                    let ay = barY - 15.0 * s + bob
-                    var tri = Path()
-                    tri.move(to: CGPoint(x: fx - 5.0 * s, y: ay - 6.0 * s))
-                    tri.addLine(to: CGPoint(x: fx + 5.0 * s, y: ay - 6.0 * s))
-                    tri.addLine(to: CGPoint(x: fx, y: ay))
-                    tri.closeSubpath()
-                    context.fill(tri, with: .color(Color.yellow))
-                    context.stroke(tri, with: .color(Color.black.opacity(0.85)), lineWidth: 1.0)
+                let hpSpriteName: String = f.hpRatio > 0.55 ? "hud_lineHP2.png" : (f.hpRatio > 0.25 ? "hud_lineHP1.png" : "hud_lineHP0.png")
+                let fillRect = CGRect(x: fx - barW * 0.5 + 0.6, y: barY + 0.6, width: max(0.0, (barW - 1.2) * CGFloat(f.hpRatio)), height: barH - 1.2)
+                if let hpImg = store.battleImage(named: hpSpriteName), fillRect.width > 0.5 {
+                    context.draw(context.resolve(Image(uiImage: hpImg)), in: fillRect)
+                } else {
+                    let hpCol = (f.team == 0) ? Color(red: 0.20, green: 0.92, blue: 0.36) : Color(red: 0.96, green: 0.24, blue: 0.22)
+                    context.fill(Path(fillRect), with: .color(hpCol))
                 }
 
-                // Khối băng khi bị đóng băng
+                let hpFormatted = PlayerInventoryStore.formatCurrency(f.hp)
+                let hpLabel = Text(hpFormatted)
+                    .font(.system(size: 7.4 * s, weight: .heavy, design: .rounded))
+                    .foregroundColor(Color(red: 1.0, green: 0.80, blue: 0.42))
+                let hpShadow = Text(hpFormatted)
+                    .font(.system(size: 7.4 * s, weight: .heavy, design: .rounded))
+                    .foregroundColor(Color.black.opacity(0.95))
+                context.draw(context.resolve(hpShadow), at: CGPoint(x: fx + 0.7, y: barY - 5.5 * s + 0.7), anchor: .center)
+                context.draw(context.resolve(hpLabel), at: CGPoint(x: fx, y: barY - 5.5 * s), anchor: .center)
+
+                if let rankImg = store.rankIconImage(forIconId: f.rankIconId, nowMs: nowMs) {
+                    let rSz = 12.0 * s
+                    context.draw(context.resolve(Image(uiImage: rankImg)), in: CGRect(x: fx - barW * 0.5 - rSz - 2.0 * s, y: barY - rSz * 0.65, width: rSz, height: rSz))
+                }
+
+                // Danh hiệu CHIẾN BINH + tam giác xanh chỉ lượt trên người đang giữ lượt
+                if isActive {
+                    let bob = CGFloat(Foundation.sin(t * 7.2)) * 2.2 * s
+                    let triY = barY - 14.0 * s + bob
+                    var tri = Path()
+                    tri.move(to: CGPoint(x: fx - 4.8 * s, y: triY - 5.6 * s))
+                    tri.addLine(to: CGPoint(x: fx + 4.8 * s, y: triY - 5.6 * s))
+                    tri.addLine(to: CGPoint(x: fx, y: triY))
+                    tri.closeSubpath()
+                    context.fill(tri, with: .color(Color(red: 0.30, green: 0.68, blue: 1.0)))
+                    context.stroke(tri, with: .color(Color.black.opacity(0.88)), lineWidth: 1.0)
+
+                    if f.isPlayer {
+                        let badgeW = 48.0 * s
+                        let badgeH = 11.5 * s
+                        let badgeRect = CGRect(x: fx - badgeW * 0.5, y: triY - 19.0 * s, width: badgeW, height: badgeH)
+                        context.fill(Path(roundedRect: badgeRect, cornerRadius: 3.0 * s), with: .color(Color.black.opacity(0.75)))
+                        context.stroke(Path(roundedRect: badgeRect, cornerRadius: 3.0 * s), with: .color(Color(red: 1.0, green: 0.84, blue: 0.28)), lineWidth: 1.0)
+                        let titleTxt = Text("CHIẾN BINH")
+                            .font(.system(size: 6.4 * s, weight: .heavy, design: .rounded))
+                            .foregroundColor(Color(red: 1.0, green: 0.96, blue: 0.78))
+                        context.draw(context.resolve(titleTxt), at: CGPoint(x: fx, y: badgeRect.midY), anchor: .center)
+                    }
+                }
+
                 if f.frozenTurns > 0 {
                     let iceRect = CGRect(x: fx - 14.0 * s, y: fy - 34.0 * s, width: 28.0 * s, height: 34.0 * s)
                     context.fill(Path(roundedRect: iceRect, cornerRadius: 5.0 * s), with: .color(Color.cyan.opacity(0.32)))
@@ -1169,7 +1439,7 @@ private struct BattleWorldCanvas: View {
                 }
             }
 
-            // 7. Hiệu ứng nổ & lông gà / sét cam
+            // 7. Hiệu ứng nổ
             for e in engine.explosions {
                 let frac = min(0.999, max(0.0, e.age / max(0.01, e.duration)))
                 let ex = (e.x - viewMinX) * s
