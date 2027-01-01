@@ -192,12 +192,7 @@ struct CityLobbyView: View {
                 onOpenBattleMode: { mode in
                     engine.inputMoveDir = 0
                     activeDialogNPC = nil
-                    if mode == .training {
-                        engine.stop()
-                        activeBattleRequest = BattleLaunchRequest(mode: .training, mapId: 25, difficulty: .easy)
-                    } else {
-                        pendingBattleSetupMode = mode
-                    }
+                    pendingBattleSetupMode = mode
                 },
                 onExpandBag: {
                     inventory.expandBagDirectWithGem()

@@ -91,7 +91,7 @@ struct NPCDialogOverlay: View {
             return "Suỵt... hàng hiếm đây, có chìa khóa thì mở hòm thử vận may."
         }
         if npc.id == 2 {
-            return "Xin chào các bạn đến với phần luyện tập của MOBIARMY! Chọn Luyện tập với Phiến quân hoặc vào Chiến đấu để cày Xu, Ngọc và EXP quân hàm."
+            return "Xin chào đồng chí đến với khu Luyện tập Mobi Army 3! Chọn bản đồ để tập căn góc, canh gió và thử đạn chuẩn từng súng nhé."
         }
         if npc.id == 3 {
             return "Chiến sĩ! Hoàn thành nhiệm vụ hằng ngày để nhận thưởng và thăng cấp quân hàm."
@@ -243,12 +243,6 @@ struct NPCDialogOverlay: View {
                     HStack(spacing: 5.0 * s) {
                         waveTile(index: 0, title: "Luyện tập", scale: s) {
                             closeWithAnimation(delay: 0.14) { onOpenBattleMode(.training) }
-                        }
-                        waveTile(index: 1, title: "Chiến đấu\n1v1", scale: s) {
-                            closeWithAnimation(delay: 0.14) { onOpenBattleMode(.duel1v1) }
-                        }
-                        waveTile(index: 2, title: "Đấu đội\n2v2", scale: s) {
-                            closeWithAnimation(delay: 0.14) { onOpenBattleMode(.team2v2) }
                         }
                     }
                 } else if npc.id == 3 {

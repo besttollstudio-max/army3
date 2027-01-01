@@ -388,14 +388,40 @@ struct ArmyCyberCityBgView: View {
 }
 
 
-/// 3. Hậu cảnh Sảnh Tết 2027 chuẩn gốc Mobi Army 3 (bgId=37 — hỗ trợ đủ 3 khung giờ: Sáng "", Hoàng hôn "_s", Đêm "_n")
-/// Gồm bầu trời b373, mặt trời/trăng vt37, 3 tầng phố cổ 2027 b372/b371/b370, 2 cánh diều fw37_k0/k1, đèn lồng & pháo hoa đêm.
+/// 3. Hậu cảnh Sảnh Tết 2027 chuẩn 100% gốc Mobi Army 3 (bgId=37 — $HBb::$xXK / $ibd / $RUr / $Ngo / $vRa / $adT)
+/// Ảnh x4 nguyên bản sắc nét (b370 1976x336, b371 2570x560, b372 1316x540, b373 3010x1440), ghép gối không kẻ hở,
+/// đúng cao độ từng tầng (-69 / -93 / -105 / -95), 2 diều bay cao ban ngày, đèn trời bay lên & pháo hoa 6 khung ban đêm.
 struct ArmyTet2027BgView: View {
     let scrollX: CGFloat
     let worldScale: CGFloat
     let timeSuffix: String // "" = Sáng, "_s" = Hoàng hôn, "_n" = Đêm
     var lowGraphics: Bool = false
     var showEffects: Bool = true
+
+    private func drawSeamlessTetLayer(
+        in context: inout GraphicsContext,
+        image: UIImage,
+        canvasW: CGFloat,
+        bottomY: CGFloat,
+        x4Scale: CGFloat,
+        scrollPx: CGFloat
+    ) {
+        let drawW = image.size.width * x4Scale
+        let drawH = image.size.height * x4Scale
+        guard drawW > 2.0, drawH > 2.0 else { return }
+        let stepW = max(1.0, floor(drawW) - 1.0)
+        let rawOff = scrollPx.truncatingRemainder(dividingBy: stepW)
+        let off = rawOff < 0.0 ? rawOff + stepW : rawOff
+        var x = floor(-off)
+        if x > 0.0 { x -= stepW }
+        let topY = floor(bottomY - drawH)
+        let resolved = context.resolve(Image(uiImage: image))
+        while x < canvasW + stepW {
+            let rect = CGRect(x: x, y: topY, width: ceil(drawW) + 1.0, height: ceil(drawH) + 1.0)
+            context.draw(resolved, in: rect)
+            x += stepW
+        }
+    }
 
     var body: some View {
         TimelineView(.animation) { timeline in
@@ -405,114 +431,124 @@ struct ArmyTet2027BgView: View {
                 let w = size.width
                 let h = size.height
                 let s = max(worldScale, 0.01)
+                let x4Scale = CityLobbyEngine.x4ToVirtual * s
+                let x1Scale = CityLobbyEngine.x1ToVirtual * s
                 let suf = timeSuffix
                 let isNight = (suf == "_n")
                 let isSunset = (suf == "_s")
+                let isDay = !isNight && !isSunset
 
-                // 1. Bầu trời b373 (Sáng / Hoàng hôn / Đêm)
+                let topSkyColor: Color = isNight
+                    ? Color(red: 3.0 / 255.0, green: 24.0 / 255.0, blue: 70.0 / 255.0)
+                    : (isSunset
+                        ? Color(red: 47.0 / 255.0, green: 70.0 / 255.0, blue: 143.0 / 255.0)
+                        : Color(red: 126.0 / 255.0, green: 203.0 / 255.0, blue: 247.0 / 255.0))
+                context.fill(Path(CGRect(x: 0.0, y: 0.0, width: w, height: h)), with: .color(topSkyColor))
+
                 if let sky = store.tetImage(named: "b373\(suf).jpg") ?? store.tetImage(named: "b373.jpg") {
-                    drawTiledBgLayer(in: &context, image: sky, canvasW: w, bottomY: h, targetH: h, scrollX: scrollX * s * 0.04)
+                    let skyBottom = max(h + 2.0, h - 18.0 * x1Scale + sky.size.height * x4Scale * 0.12)
+                    drawSeamlessTetLayer(
+                        in: &context,
+                        image: sky,
+                        canvasW: w,
+                        bottomY: skyBottom,
+                        x4Scale: x4Scale,
+                        scrollPx: scrollX * s * 0.04
+                    )
                 }
 
-                // 2. Mặt trời / Trăng vt37 (ban ngày/hoàng hôn rực ấm, ban đêm ánh trăng tròn)
                 if let orb = store.tetImage(named: "vt37\(suf).png") ?? store.tetImage(named: "vt37.png") {
-                    let orbScale = s * 0.62
-                    let ow = orb.size.width * orbScale
-                    let oh = orb.size.height * orbScale
-                    let ox = w * (isNight ? 0.72 : (isSunset ? 0.68 : 0.64)) - scrollX * s * 0.02
-                    let oy = h * (isSunset ? 0.24 : 0.10)
+                    let ow = orb.size.width * x4Scale
+                    let oh = orb.size.height * x4Scale
+                    let xRatio: CGFloat = isNight ? 0.16 : (isSunset ? 0.27 : 0.68)
+                    let yRatio: CGFloat = isSunset ? 0.30 : 0.14
+                    let ox = w * xRatio - scrollX * s / 28.0 - ow * 0.5
+                    let oy = h * yRatio - oh * 0.5
                     context.draw(context.resolve(Image(uiImage: orb)), in: CGRect(x: ox, y: oy, width: ow, height: oh))
                 }
 
-                // 3. Pháo hoa đêm Tết (khi là buổi Đêm và bật hiệu ứng)
-                if isNight && showEffects {
-                    drawTetNightFireworks(in: &context, store: store, w: w, h: h, s: s, t: t, lowGraphics: lowGraphics)
+                if isDay && showEffects {
+                    let kiteSpecs: [(String, CGFloat, CGFloat, Double, Double)] = [
+                        ("fw37_k0.png", 0.22, 0.06, 0.90, 0.0),
+                        ("fw37_k1.png", 0.50, 0.09, 0.70, 1.7)
+                    ]
+                    for (name, xFrac, yFrac, spd, ph) in kiteSpecs {
+                        guard let kImg = store.tetImage(named: name) else { continue }
+                        let kw = kImg.size.width * x4Scale
+                        let kh = kImg.size.height * x4Scale
+                        let span = w + 120.0 * x1Scale
+                        let baseX = (xFrac * span - scrollX * s * 0.12).truncatingRemainder(dividingBy: span)
+                        let wrappedX = (baseX < 0.0 ? baseX + span : baseX) - 60.0 * x1Scale
+                        let kx = wrappedX + CGFloat(Foundation.sin(t * spd * 0.7 + ph)) * 3.0 * x1Scale
+                        let ky = h * yFrac + CGFloat(Foundation.sin(t * spd + ph)) * 4.0 * x1Scale
+                        let rotDeg = 7.0 * Foundation.sin(t * spd * 1.3 + ph) + 3.0 * Foundation.sin(t * spd * 2.9 + ph * 2.0)
+                        context.drawLayer { layer in
+                            layer.translateBy(x: kx + kw * 0.5, y: ky + kh * 0.5)
+                            layer.rotate(by: Angle(degrees: rotDeg))
+                            layer.draw(layer.resolve(Image(uiImage: kImg)), in: CGRect(x: -kw * 0.5, y: -kh * 0.5, width: kw, height: kh))
+                        }
+                    }
                 }
 
-                // 4. Tầng chùa tháp xa b372
+                if !isDay && showEffects && !lowGraphics {
+                    let yStart = h * 0.74
+                    let yEnd = -h * 0.18
+                    let spanY = yStart - yEnd
+                    for idx in 0..<8 {
+                        guard let lImg = store.tetImage(named: "fw37_l\(idx % 6).png") else { continue }
+                        let scaleMul: CGFloat = 0.44 + CGFloat((idx * 17) % 35) / 100.0
+                        let lw = lImg.size.width * x4Scale * scaleMul
+                        let lh = lImg.size.height * x4Scale * scaleMul
+                        let period = 16.0 + Double(idx % 4) * 3.5
+                        let prog = armyWrapUnit(t / period + Double(idx) * 0.137)
+                        let ly = yStart - CGFloat(prog) * spanY
+                        let baseX = CGFloat((idx * 137 + 41) % 100) / 100.0 * (w + 80.0 * s) - scrollX * s * 0.12
+                        let wrappedX = ((baseX.truncatingRemainder(dividingBy: w + 80.0 * s)) + (w + 80.0 * s)).truncatingRemainder(dividingBy: w + 80.0 * s) - 40.0 * s
+                        let lx = wrappedX + CGFloat(Foundation.sin(t * 1.1 + Double(idx) * 1.3)) * 8.0 * s
+                        let fadeIn = min(1.0, prog * 8.0)
+                        let fadeOut = min(1.0, max(0.0, Double((ly - yEnd) / (h * 0.25))))
+                        context.drawLayer { layer in
+                            layer.opacity = fadeIn * fadeOut * (isNight ? 0.92 : 0.72)
+                            layer.draw(layer.resolve(Image(uiImage: lImg)), in: CGRect(x: lx - lw * 0.5, y: ly - lh * 0.5, width: lw, height: lh))
+                        }
+                    }
+                }
+
+                if isNight && showEffects {
+                    drawTetNightFireworks(in: &context, store: store, w: w, h: h, x4Scale: x4Scale, t: t, lowGraphics: lowGraphics)
+                }
+
                 if let farBg = store.tetImage(named: "b372\(suf).png") ?? store.tetImage(named: "b372.png") {
-                    drawTiledBgLayer(
+                    drawSeamlessTetLayer(
                         in: &context,
                         image: farBg,
                         canvasW: w,
-                        bottomY: h + 2.0,
-                        targetH: farBg.size.height * s * 0.88,
-                        scrollX: scrollX * s * 0.14
+                        bottomY: h - 34.0 * x1Scale,
+                        x4Scale: x4Scale,
+                        scrollPx: scrollX * s * 0.16
                     )
                 }
 
-                // 5. Hai cánh diều Tết bay lượn trên bầu trời phố cổ (fw37_k0, fw37_k1)
-                if showEffects {
-                    if let k0 = store.tetImage(named: "fw37_k0.png") {
-                        let kw = k0.size.width * s * 0.44
-                        let kh = k0.size.height * s * 0.44
-                        let kx = w * 0.20 + CGFloat(Foundation.sin(t * 0.65)) * 18.0 * s - scrollX * s * 0.06
-                        let ky = h * 0.03 + CGFloat(Foundation.cos(t * 1.15)) * 6.0 * s
-                        let rot = Angle(degrees: Foundation.sin(t * 1.3) * 5.0)
-                        context.drawLayer { layer in
-                            layer.translateBy(x: kx + kw * 0.5, y: ky + kh * 0.5)
-                            layer.rotate(by: rot)
-                            layer.draw(layer.resolve(Image(uiImage: k0)), in: CGRect(x: -kw * 0.5, y: -kh * 0.5, width: kw, height: kh))
-                        }
-                    }
-                    if let k1 = store.tetImage(named: "fw37_k1.png") {
-                        let kw = k1.size.width * s * 0.46
-                        let kh = k1.size.height * s * 0.46
-                        let kx = w * 0.48 + CGFloat(Foundation.cos(t * 0.52 + 1.1)) * 22.0 * s - scrollX * s * 0.08
-                        let ky = h * 0.06 + CGFloat(Foundation.sin(t * 1.05 + 0.7)) * 7.0 * s
-                        let rot = Angle(degrees: Foundation.cos(t * 1.1) * 6.0)
-                        context.drawLayer { layer in
-                            layer.translateBy(x: kx + kw * 0.5, y: ky + kh * 0.5)
-                            layer.rotate(by: rot)
-                            layer.draw(layer.resolve(Image(uiImage: k1)), in: CGRect(x: -kw * 0.5, y: -kh * 0.5, width: kw, height: kh))
-                        }
-                    }
-                }
-
-                // 6. Tầng nhà cổ Hội An / 2027 trung cảnh b371
                 if let midBg = store.tetImage(named: "b371\(suf).png") ?? store.tetImage(named: "b371.png") {
-                    drawTiledBgLayer(
+                    drawSeamlessTetLayer(
                         in: &context,
                         image: midBg,
                         canvasW: w,
-                        bottomY: h + 2.0,
-                        targetH: midBg.size.height * s * 0.86,
-                        scrollX: scrollX * s * 0.28
+                        bottomY: h - 22.0 * x1Scale,
+                        x4Scale: x4Scale,
+                        scrollPx: scrollX * s * 0.32
                     )
                 }
 
-                // 7. Hàng rào hoa đào, mai, đèn lồng cận cảnh b370 bám sát mặt sàn đá
                 if let nearBg = store.tetImage(named: "b370\(suf).png") ?? store.tetImage(named: "b370.png") {
-                    drawTiledBgLayer(
+                    drawSeamlessTetLayer(
                         in: &context,
                         image: nearBg,
                         canvasW: w,
-                        bottomY: h + 2.0,
-                        targetH: nearBg.size.height * s * 0.74,
-                        scrollX: scrollX * s * 0.46
+                        bottomY: h + 1.0,
+                        x4Scale: x4Scale,
+                        scrollPx: scrollX * s * 0.50
                     )
-                }
-
-                // 8. Đèn lồng đỏ đung đưa nhẹ dọc mái phố (rõ và lung linh hơn lúc Hoàng hôn / Đêm)
-                if showEffects && !lowGraphics {
-                    let lanternAlpha: Double = isNight ? 0.96 : (isSunset ? 0.86 : 0.72)
-                    for idx in 0..<6 {
-                        guard let lImg = store.tetImage(named: "fw37_l\(idx).png") else { continue }
-                        let lw = lImg.size.width * s * 0.22
-                        let lh = lImg.size.height * s * 0.22
-                        let worldX = (CGFloat(idx) * 195.0 + 70.0) - scrollX * 0.46
-                        let span = max(w + 180.0 * s, 1180.0 * s)
-                        let wrapped = ((worldX * s).truncatingRemainder(dividingBy: span) + span).truncatingRemainder(dividingBy: span) - 60.0 * s
-                        if wrapped < -lw || wrapped > w + lw { continue }
-                        let ly = h * 0.36 + CGFloat(idx % 2) * 14.0 * s
-                        let sway = Angle(degrees: Foundation.sin(t * 2.1 + Double(idx) * 1.1) * 4.5)
-                        context.drawLayer { layer in
-                            layer.opacity = lanternAlpha
-                            layer.translateBy(x: wrapped, y: ly)
-                            layer.rotate(by: sway)
-                            layer.draw(layer.resolve(Image(uiImage: lImg)), in: CGRect(x: -lw * 0.5, y: 0.0, width: lw, height: lh))
-                        }
-                    }
                 }
             }
         }
@@ -524,46 +560,42 @@ struct ArmyTet2027BgView: View {
         store: Army3AssetStore,
         w: CGFloat,
         h: CGFloat,
-        s: CGFloat,
+        x4Scale: CGFloat,
         t: Double,
         lowGraphics: Bool
     ) {
-        let burstCount = lowGraphics ? 2 : 4
-        let colors: [Color] = [
-            Color(red: 1.0, green: 0.32, blue: 0.36),
-            Color(red: 1.0, green: 0.84, blue: 0.24),
-            Color(red: 0.36, green: 0.92, blue: 1.0),
-            Color(red: 1.0, green: 0.52, blue: 0.86)
-        ]
-        let sparkImg = store.tetImage(named: "fw37_s.png")
+        let colorKeys = ["do", "vang", "xanh", "tim", "bac"]
+        let burstCount = lowGraphics ? 3 : 5
         for b in 0..<burstCount {
-            let period = 2.4 + Double(b) * 0.55
-            let p = armyWrapUnit(t / period + Double(b) * 0.29)
-            guard p < 0.72 else { continue }
-            let u = p / 0.72
-            let cx = w * (0.18 + CGFloat(b) * 0.21)
-            let cy = h * (0.14 + CGFloat(b % 2) * 0.11)
-            let maxR = (30.0 + CGFloat(b % 2) * 10.0) * s
-            let alpha = (1.0 - u) * min(1.0, u / 0.12)
-            let col = colors[b % colors.count]
-            let rayCount = lowGraphics ? 8 : 14
-            for rIdx in 0..<rayCount {
-                let ang = Double(rIdx) * (2.0 * Double.pi / Double(rayCount))
-                let dist = maxR * CGFloat(u)
-                let px = cx + CGFloat(Foundation.cos(ang)) * dist
-                let py = cy + CGFloat(Foundation.sin(ang)) * dist + CGFloat(u * u) * 12.0 * s
-                if let sp = sparkImg {
-                    let sz = (4.5 - 2.0 * CGFloat(u)) * s
+            let period = 4.4
+            let phase = armyWrapUnit((t + Double(b) * 0.93) / period)
+            let cx = w * (0.14 + CGFloat(b) * 0.18)
+            let cy = h * (0.15 + CGFloat(b % 2) * 0.12)
+
+            if phase < 0.17 {
+                let u = phase / 0.17
+                let py = cy + CGFloat(1.0 - Foundation.pow(u, 0.7)) * h * 0.28
+                if let sp = store.tetImage(named: "fw37_s.png") {
+                    let sz = sp.size.width * x4Scale * 1.4
+                    for k in 0..<4 {
+                        context.drawLayer { layer in
+                            layer.opacity = max(0.0, 1.0 - Double(k) * 0.22)
+                            layer.draw(layer.resolve(Image(uiImage: sp)), in: CGRect(x: cx - sz * 0.5, y: py + CGFloat(k) * 4.5 * x4Scale - sz * 0.5, width: sz, height: sz))
+                        }
+                    }
+                }
+            } else if phase < 0.80 {
+                let u = (phase - 0.17) / 0.63
+                let fIdx = min(5, max(0, Int(u * 6.0)))
+                let cKey = colorKeys[b % colorKeys.count]
+                if let img = store.tetImage(named: "fw37_\(cKey)\(fIdx).png") {
+                    let fw = img.size.width * x4Scale * 1.05
+                    let fh = img.size.height * x4Scale * 1.05
+                    let alpha = u > 0.70 ? max(0.0, (1.0 - u) / 0.30) : 1.0
                     context.drawLayer { layer in
                         layer.opacity = alpha
-                        layer.draw(layer.resolve(Image(uiImage: sp)), in: CGRect(x: px - sz * 0.5, y: py - sz * 0.5, width: sz, height: sz))
+                        layer.draw(layer.resolve(Image(uiImage: img)), in: CGRect(x: cx - fw * 0.5, y: cy - fh * 0.5, width: fw, height: fh))
                     }
-                } else {
-                    let dotR = max(1.2, 2.2 * s * CGFloat(1.0 - u * 0.5))
-                    context.fill(
-                        Path(ellipseIn: CGRect(x: px - dotR, y: py - dotR, width: dotR * 2.0, height: dotR * 2.0)),
-                        with: .color(col.opacity(alpha))
-                    )
                 }
             }
         }
