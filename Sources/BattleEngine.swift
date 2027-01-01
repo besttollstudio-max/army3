@@ -1152,7 +1152,7 @@ final class ArmyBattleEngine: ObservableObject {
         let mult = difficulty.statMultiplier
         let botHP = (mode == .training) ? max(5000, sum.maxHP) : max(1000, Int(Double(sum.maxHP) * 0.85 * mult))
         let botDmg = (mode == .training) ? max(60, Int(Double(sum.damage) * 0.25)) : max(95, Int(Double(sum.damage) * 0.65 * mult))
-        let bot = BattleFighter(
+        var bot = BattleFighter(
             id: 1,
             name: (mode == .training) ? "Trainer 3" : "Phiến quân",
             isPlayer: false,
