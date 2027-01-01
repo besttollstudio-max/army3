@@ -434,6 +434,42 @@ final class BattleTerrainBuffer {
         return pixels[idx] > 42
     }
 
+    enum WalkStepResult {
+        case surface(Int)
+        case blockedWall
+        case openAir
+    }
+
+    /// Dò mặt đất chuyên dụng cho bước đi bộ: leo dốc từ đúng chân nhân vật (tối đa maxClimb px),
+    /// tuyệt đối không bắt nhầm lên mái vòm/gờ băng phía trên đầu sau khi cầu bị bắn khoét hố.
+    func walkStep(nearX x: Int, footY: Int, maxClimb: Int = 18, maxDrop: Int = 18) -> WalkStepResult {
+        let cx = max(0, min(width - 1, x))
+        let fy = max(0, min(height - 1, footY))
+
+        if isSolid(x: cx, y: fy) {
+            if fy == 0 || !isSolid(x: cx, y: fy - 1) {
+                return .surface(fy)
+            }
+            for step in 1...maxClimb {
+                let testY = fy - step
+                if testY < 0 { return .blockedWall }
+                if !isSolid(x: cx, y: testY) {
+                    return .surface(testY + 1)
+                }
+            }
+            return .blockedWall
+        } else {
+            for drop in 1...maxDrop {
+                let testY = fy + drop
+                if testY >= height { return .openAir }
+                if isSolid(x: cx, y: testY) {
+                    return .surface(testY)
+                }
+            }
+            return .openAir
+        }
+    }
+
     func groundY(nearX x: Int, startY: Int) -> Int? {
         let cx = max(0, min(width - 1, x))
         let sy = max(0, min(height - 1, startY))
@@ -475,6 +511,8 @@ final class BattleTerrainBuffer {
                       space: cs,
                       bitmapInfo: info.rawValue
                   ) else { return }
+            ctx.translateBy(x: 0.0, y: CGFloat(mh))
+            ctx.scaleBy(x: 1.0, y: -1.0)
             ctx.draw(cg, in: CGRect(x: 0, y: 0, width: mw, height: mh))
         }
         var flags = [Bool](repeating: false, count: mw * mh)
@@ -859,7 +897,7 @@ struct BattleResultSummary {
 // MARK: - Battle Engine (100% Authentic Wind M[1314]/M[1297], Fixed-Point Physics, Auto-Fire Force 30)
 
 final class ArmyBattleEngine: ObservableObject {
-    static let tickDuration: Double = 0.048
+    static let tickDuration: Double = 0.032
     static let maxForceInt: Int = 30
     static let turnTimeMax: Double = 30.0
 
@@ -869,37 +907,42 @@ final class ArmyBattleEngine: ObservableObject {
     let terrain: BattleTerrainBuffer
 
     @Published var frameTick: UInt64 = 0
-    @Published var elapsedTime: Double = 0.0
-    @Published var fighters: [BattleFighter] = []
-    @Published var projectiles: [BattleProjectile] = []
-    @Published var explosions: [BattleExplosionVFX] = []
-    @Published var floatingTexts: [BattleFloatingText] = []
+    var elapsedTime: Double = 0.0
+    var fighters: [BattleFighter] = []
+    var projectiles: [BattleProjectile] = []
+    var explosions: [BattleExplosionVFX] = []
+    var floatingTexts: [BattleFloatingText] = []
     @Published var itemSlots: [BattleItemSlotState] = []
 
     @Published var activeFighterIndex: Int = 0
-    @Published var windX: Int = 0
-    @Published var windY: Int = 0
-    @Published var windAngleDeg: Int = 0
-    @Published var windPower: Int = 0
-    @Published var windDotOffsetX: CGFloat = 0.0
-    @Published var windDotOffsetY: CGFloat = 0.0
-    @Published var windFreezeTurns: Int = 0
+    var windX: Int = 0
+    var windY: Int = 0
+    var windAngleDeg: Int = 0
+    var windPower: Int = 0
+    var windDotOffsetX: CGFloat = 0.0
+    var windDotOffsetY: CGFloat = 0.0
+    var windFreezeTurns: Int = 0
 
-    @Published var turnNumber: Int = 1
+    var turnNumber: Int = 1
     @Published var turnTimeLeft: Int = 30
-    @Published var turnBannerText: String = ""
+    var turnBannerText: String = ""
     @Published var showTurnFlagBanner: Bool = false
 
     @Published var isChargingShot: Bool = false
-    @Published var chargePower: CGFloat = 0.0
-    @Published var currentForceInt: Int = 0
+    var chargePower: CGFloat = 0.0
+    var currentForceInt: Int = 0
     @Published var force2TickValue: Int = 15
     @Published var showAimGuide: Bool = true
-    @Published var aimPaths: [BattleAimPath] = []
-    @Published var aimHitLabel: String = ""
+    var aimPaths: [BattleAimPath] = []
+    var aimHitLabel: String = ""
     @Published var cameraZoomedOut: Bool = false
-    @Published var cameraX: CGFloat = 420.0
-    @Published var cameraY: CGFloat = 330.0
+    @Published var isFreeCameraMode: Bool = false
+    var cameraX: CGFloat = 420.0
+    var cameraY: CGFloat = 330.0
+    var cameraPanOffsetX: CGFloat = 0.0
+    var cameraPanOffsetY: CGFloat = 0.0
+    private var isUserPanningCamera: Bool = false
+    private var cameraReturnDelay: Double = 0.0
     @Published var trainingBotPassive: Bool = true
     @Published var battleResult: BattleResultSummary? = nil
 
@@ -1162,7 +1205,7 @@ final class ArmyBattleEngine: ObservableObject {
         isChargingShot = true
         chargePower = 0.0
         currentForceInt = 1
-        recomputeAimPreview(forceOverride: currentForceInt)
+        recomputeAimPreview(forceOverride: Self.maxForceInt)
     }
 
     func releaseChargeShot() {
@@ -1221,6 +1264,32 @@ final class ArmyBattleEngine: ObservableObject {
 
     func toggleCameraZoom() {
         cameraZoomedOut.toggle()
+    }
+
+    func toggleFreeCameraMode() {
+        isFreeCameraMode.toggle()
+        if !isFreeCameraMode {
+            isUserPanningCamera = false
+            cameraReturnDelay = 0.0
+            cameraPanOffsetX = 0.0
+            cameraPanOffsetY = 0.0
+        }
+    }
+
+    func panCameraBy(dx: CGFloat, dy: CGFloat) {
+        isUserPanningCamera = true
+        cameraReturnDelay = 1.25
+        let maxPanX = CGFloat(mapDef.width) * 0.65
+        let maxPanY = CGFloat(mapDef.height) * 0.55
+        cameraPanOffsetX = min(maxPanX, max(-maxPanX, cameraPanOffsetX + dx))
+        cameraPanOffsetY = min(maxPanY, max(-maxPanY, cameraPanOffsetY + dy))
+    }
+
+    func endCameraPan() {
+        isUserPanningCamera = false
+        if !isFreeCameraMode {
+            cameraReturnDelay = 1.25
+        }
     }
 
     func stepAngle(delta: Int) {
@@ -1359,8 +1428,8 @@ final class ArmyBattleEngine: ObservableObject {
         }
 
         updateVisualEffects(dt: dt)
-        if showAimGuide && isPlayerTurnInteractive {
-            recomputeAimPreview(forceOverride: isChargingShot ? currentForceInt : nil)
+        if showAimGuide && isPlayerTurnInteractive && moveInputDir == 0 {
+            recomputeAimPreview(forceOverride: Self.maxForceInt)
         }
         frameTick &+= 1
     }
@@ -1397,7 +1466,7 @@ final class ArmyBattleEngine: ObservableObject {
         if moveInputDir != 0 && !isChargingShot {
             fighters[idx].facingRight = (moveInputDir > 0)
             if fighters[idx].moveLeftPx > 0.2 {
-                let speed: CGFloat = 46.0
+                let speed: CGFloat = 68.0
                 let step = CGFloat(moveInputDir) * speed * CGFloat(dt)
                 let targetX = min(CGFloat(mapDef.width - 18), max(18.0, fighters[idx].x + step))
                 let curX = Int(fighters[idx].x.rounded())
@@ -1405,26 +1474,26 @@ final class ArmyBattleEngine: ObservableObject {
                 let curY = Int(fighters[idx].y.rounded())
 
                 if newX != curX {
-                    if let nextGy = terrain.groundY(nearX: newX, startY: max(0, curY - 14)) {
-                        let climb = curY - nextGy
-                        if climb <= 14 {
-                            let moved = abs(targetX - fighters[idx].x)
-                            fighters[idx].x = targetX
-                            if climb >= -14 {
-                                fighters[idx].y = CGFloat(nextGy)
-                            }
-                            fighters[idx].moveLeftPx = max(0.0, fighters[idx].moveLeftPx - moved)
-                            fighters[idx].animState = .running
-                        } else {
-                            fighters[idx].animState = .idle
-                        }
-                    } else {
+                    switch terrain.walkStep(nearX: newX, footY: curY, maxClimb: 18, maxDrop: 18) {
+                    case .surface(let nextGy):
+                        let moved = abs(targetX - fighters[idx].x)
+                        fighters[idx].x = targetX
+                        fighters[idx].y = CGFloat(nextGy)
+                        fighters[idx].vy = 0.0
+                        fighters[idx].moveLeftPx = max(0.0, fighters[idx].moveLeftPx - moved)
+                        fighters[idx].animState = .running
+                    case .openAir:
                         let moved = abs(targetX - fighters[idx].x)
                         fighters[idx].x = targetX
                         fighters[idx].moveLeftPx = max(0.0, fighters[idx].moveLeftPx - moved)
                         fighters[idx].animState = .running
+                    case .blockedWall:
+                        fighters[idx].animState = .idle
                     }
                 } else {
+                    let moved = abs(targetX - fighters[idx].x)
+                    fighters[idx].x = targetX
+                    fighters[idx].moveLeftPx = max(0.0, fighters[idx].moveLeftPx - moved)
                     fighters[idx].animState = .running
                 }
             } else {
@@ -1436,7 +1505,7 @@ final class ArmyBattleEngine: ObservableObject {
 
         // Nạp lực thanh 0..30 — CHẠM FULL MAX 30 LÀ TỰ NHẢ BẮN ĐÚNG LỰC 30 NGAY!
         if isChargingShot {
-            let speed: CGFloat = 0.60
+            let speed: CGFloat = 0.78
             chargePower += speed * CGFloat(dt)
             if chargePower >= 1.0 {
                 chargePower = 1.0
@@ -1473,7 +1542,7 @@ final class ArmyBattleEngine: ObservableObject {
 
             let fx = Int(fighters[i].x.rounded())
             let fy = Int(fighters[i].y.rounded())
-            if !terrain.isSolid(x: fx, y: fy + 1) {
+            if !terrain.isSolid(x: fx, y: fy) && !terrain.isSolid(x: fx, y: fy + 1) {
                 fighters[i].vy = min(380.0, fighters[i].vy + 390.0 * CGFloat(dt))
                 let nextY = fighters[i].y + fighters[i].vy * CGFloat(dt)
                 let startY = max(0, fy)
@@ -2046,7 +2115,7 @@ final class ArmyBattleEngine: ObservableObject {
 
             let cx = fighters[i].x
             let cy = fighters[i].y - 17.0
-            let dist = hypot(cx - x, cy - y)
+            let dist = CGFloat(Foundation.hypot(Double(cx - x), Double(cy - y)))
             guard dist <= dmgRadius else { continue }
 
             if itemId == 247 || itemId == 229 || itemId == 249 {
@@ -2059,11 +2128,14 @@ final class ArmyBattleEngine: ObservableObject {
             }
 
             let falloff = max(0.32, 1.0 - Double(dist / dmgRadius) * 0.65)
-            let isCrit = Double.random(in: 0.0..<100.0) < ownerLuck
+            let critChance = min(45.0, ownerLuck * 0.55)
+            let isCrit = Double.random(in: 0.0..<100.0) < critChance
             let critMult = isCrit ? 1.45 : 1.0
             let rawDefPct = fighters[i].defReductionPct
             let effDefPct = max(0.0, rawDefPct * (1.0 - min(1.0, Double(ownerPierce) / 100.0)))
-            let finalDmg = max(12, Int((Double(baseDamage) * falloff * critMult * (1.0 - effDefPct / 100.0)).rounded()))
+            let isLucky = Double.random(in: 0.0..<100.0) < fighters[i].luckPct
+            let luckyMult = isLucky ? 0.50 : 1.0
+            let finalDmg = max(12, Int((Double(baseDamage) * falloff * critMult * (1.0 - effDefPct / 100.0) * luckyMult).rounded()))
 
             fighters[i].hp = max(0, fighters[i].hp - finalDmg)
             fighters[i].damageTakenLastTurn += finalDmg
@@ -2079,8 +2151,8 @@ final class ArmyBattleEngine: ObservableObject {
             addFloatingText(
                 x: cx + CGFloat.random(in: -8...8),
                 y: cy - 24.0,
-                text: isCrit ? "-\(finalDmg)!" : "-\(finalDmg)",
-                color: isCrit ? Color.yellow : Color(red: 1.0, green: 0.28, blue: 0.24)
+                text: isCrit ? "CHÍ MẠNG! -\(finalDmg)" : (isLucky ? "LUCKY! -\(finalDmg)" : "-\(finalDmg)"),
+                color: isCrit ? Color.yellow : (isLucky ? Color(red: 0.45, green: 0.96, blue: 1.0) : Color(red: 1.0, green: 0.28, blue: 0.24))
             )
 
             if fighters[i].hp <= 0 {
@@ -2121,7 +2193,7 @@ final class ArmyBattleEngine: ObservableObject {
             return
         }
         let f = fighters[activeFighterIndex]
-        let previewForce = max(1, min(Self.maxForceInt, forceOverride ?? (f.lastShotForceInt > 0 ? f.lastShotForceInt : 22)))
+        let previewForce = max(1, min(Self.maxForceInt, forceOverride ?? Self.maxForceInt))
         let worldAng = f.worldAimAngleInt
         let isPow = f.powArmed && f.powMeter >= 100.0
         let itemId = f.pendingItemId ?? -1
@@ -2405,7 +2477,7 @@ final class ArmyBattleEngine: ObservableObject {
         aiHasFiredThisTurn = true
 
         let enemies = fighters.filter { $0.isAlive && $0.team != bot.team }
-        guard let target = enemies.min(by: { hypot($0.x - bot.x, $0.y - bot.y) < hypot($1.x - bot.x, $1.y - bot.y) }) else {
+        guard let target = enemies.min(by: { Foundation.hypot(Double($0.x - bot.x), Double($0.y - bot.y)) < Foundation.hypot(Double($1.x - bot.x), Double($1.y - bot.y)) }) else {
             completeCurrentFighterAction(reloadFactor: 1.0)
             return
         }
@@ -2428,7 +2500,7 @@ final class ArmyBattleEngine: ObservableObject {
                     ignoreFighters: false, passTerrain: false, isBoomerang: false, marginX: 100
                 )
                 if let hp = sim.hitPoint {
-                    let d = hypot(hp.x - tx, hp.y - ty)
+                    let d = CGFloat(Foundation.hypot(Double(hp.x - tx), Double(hp.y - ty)))
                     if d < bestDist {
                         bestDist = d
                         bestAngle = candAngle
@@ -2559,6 +2631,7 @@ final class ArmyBattleEngine: ObservableObject {
         fighters[nextIdx].moveLeftPx = fighters[nextIdx].maxMovePx
         fighters[nextIdx].animState = .idle
         isChargingShot = false
+        suppressChargeUntilRelease = false
         currentForceInt = 0
         chargePower = 0.0
         moveInputDir = 0
@@ -2637,19 +2710,40 @@ final class ArmyBattleEngine: ObservableObject {
     }
 
     private func updateCamera(dt: Double) {
-        let targetX: CGFloat
-        let targetY: CGFloat
-        if let p = projectiles.first {
-            targetX = p.x
-            targetY = p.y
-        } else if let cur = activeFighter {
-            targetX = cur.x
-            targetY = cur.y - 26.0
-        } else {
-            targetX = CGFloat(mapDef.width) * 0.5
-            targetY = CGFloat(mapDef.height) * 0.5
+        if !isFreeCameraMode && !isUserPanningCamera {
+            if !projectiles.isEmpty {
+                cameraReturnDelay = 0.0
+                let snapLerp = min(1.0, CGFloat(dt) * 9.0)
+                cameraPanOffsetX *= max(0.0, 1.0 - snapLerp)
+                cameraPanOffsetY *= max(0.0, 1.0 - snapLerp)
+            } else if cameraReturnDelay > 0.0 {
+                cameraReturnDelay = max(0.0, cameraReturnDelay - dt)
+            } else if abs(cameraPanOffsetX) > 0.25 || abs(cameraPanOffsetY) > 0.25 {
+                let retLerp = min(1.0, CGFloat(dt) * 5.2)
+                cameraPanOffsetX += (0.0 - cameraPanOffsetX) * retLerp
+                cameraPanOffsetY += (0.0 - cameraPanOffsetY) * retLerp
+            } else {
+                cameraPanOffsetX = 0.0
+                cameraPanOffsetY = 0.0
+            }
         }
-        let lerp = min(1.0, CGFloat(dt) * 6.5)
+
+        let baseTargetX: CGFloat
+        let baseTargetY: CGFloat
+        if let p = projectiles.first, !isFreeCameraMode {
+            baseTargetX = p.x
+            baseTargetY = p.y
+        } else if let cur = activeFighter {
+            baseTargetX = cur.x
+            baseTargetY = cur.y - 26.0
+        } else {
+            baseTargetX = CGFloat(mapDef.width) * 0.5
+            baseTargetY = CGFloat(mapDef.height) * 0.5
+        }
+
+        let targetX = baseTargetX + cameraPanOffsetX
+        let targetY = baseTargetY + cameraPanOffsetY
+        let lerp = isUserPanningCamera ? 0.55 : min(1.0, CGFloat(dt) * 7.5)
         cameraX += (targetX - cameraX) * lerp
         cameraY += (targetY - cameraY) * lerp
     }

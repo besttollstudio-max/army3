@@ -91,7 +91,7 @@ struct NPCDialogOverlay: View {
             return "Suỵt... hàng hiếm đây, có chìa khóa thì mở hòm thử vận may."
         }
         if npc.id == 2 {
-            return "Xin chào đồng chí đến với khu Luyện tập Mobi Army 3! Chọn bản đồ để tập căn góc, canh gió và thử đạn chuẩn từng súng nhé."
+            return "Xin chào đồng chí đến với khu Luyện tập Cầu Băng! Vào tập căn góc, canh gió và thử đạn chuẩn từng súng nhé."
         }
         if npc.id == 3 {
             return "Chiến sĩ! Hoàn thành nhiệm vụ hằng ngày để nhận thưởng và thăng cấp quân hàm."
