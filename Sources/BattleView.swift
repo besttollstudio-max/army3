@@ -884,6 +884,10 @@ struct ArmyBattleView: View {
             .offset(x: -54.0 * s, y: -74.0 * s)
 
             // Nút POW bóng mịn 3D & nhạy chạm tức thì (DragGesture(minimumDistance: 0) y hệt nút Bắn)
+            let outerSz = 44.0 * s
+            let innerSz = 37.5 * s
+            let iconSz = 29.0 * s
+            let pulseWave = 0.5 + 0.5 * Foundation.sin(engine.elapsedTime * 5.2)
             BattleHoldButton(
                 isEnabled: (canAct && powReady),
                 onPress: {
@@ -891,10 +895,6 @@ struct ArmyBattleView: View {
                 },
                 onRelease: {}
             ) { isDown in
-                let outerSz = 44.0 * s
-                let innerSz = 37.5 * s
-                let iconSz = 29.0 * s
-                let pulseWave = 0.5 + 0.5 * Foundation.sin(engine.elapsedTime * 5.2)
                 ZStack {
                     // Vỏ ngoài xanh navy + viền kim loại bóng mịn đồng bộ nút Bắn
                     Circle()
@@ -2584,7 +2584,7 @@ private struct BattleHoldButton<Content: View>: View {
     let isEnabled: Bool
     let onPress: () -> Void
     let onRelease: () -> Void
-    let content: (Bool) -> Content
+    @ViewBuilder let content: (Bool) -> Content
 
     @State private var isPressed: Bool = false
 
