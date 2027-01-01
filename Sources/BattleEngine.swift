@@ -237,7 +237,7 @@ struct BattleWeaponBallistics {
             return BattleWeaponBallistics(
                 gunIndex: 6, bulletType: 19, minAngleDeg: -45, maxAngleDeg: 90,
                 windScale: 20, gravity: 50, powWindScale: 20, powGravity: 50,
-                spreadAngles: [0], bulletsPerShot: 1, powBulletsPerShot: 2, shotDelayTicks: 8,
+                spreadAngles: [0], bulletsPerShot: 1, powBulletsPerShot: 1, shotDelayTicks: 0,
                 usesForce2: true, isBoomerang: false, isLaser: false,
                 style: .chicken, spriteName: "bull_chicken.png", explosionName: "eff_ex3.png", explosionFrames: 4,
                 craterRadius: 22, spinsInFlight: false, isDarkOrangeChicken: true
@@ -303,7 +303,7 @@ struct BattleWeaponBallistics {
             return BattleWeaponBallistics(
                 gunIndex: 6, bulletType: 19, minAngleDeg: -45, maxAngleDeg: 90,
                 windScale: 20, gravity: 50, powWindScale: 20, powGravity: 50,
-                spreadAngles: [0], bulletsPerShot: 1, powBulletsPerShot: 2, shotDelayTicks: 8,
+                spreadAngles: [0], bulletsPerShot: 1, powBulletsPerShot: 1, shotDelayTicks: 0,
                 usesForce2: true, isBoomerang: false, isLaser: false,
                 style: .chicken, spriteName: "bull_chicken.png", spriteFrames: 1, explosionName: "eff_ex3.png", explosionFrames: 4,
                 craterRadius: 20, spinsInFlight: false, isDarkOrangeChicken: false
@@ -929,6 +929,18 @@ struct BattleFloatingText: Identifiable {
     let duration: Double
 }
 
+struct BattleOverheadIconVFX: Identifiable {
+    let id: UUID = UUID()
+    let fighterId: Int
+    let x: CGFloat
+    let y: CGFloat
+    let battleSpriteName: String?
+    let shopIconId: Int?
+    let isPow: Bool
+    var age: Double = 0.0
+    let duration: Double = 1.15
+}
+
 struct BattleQueuedShot {
     var delayTicks: Int
     let ownerId: Int
@@ -988,6 +1000,7 @@ final class ArmyBattleEngine: ObservableObject {
     var vortexTurnsLeft: Int = 0
     var vortexCenterX: CGFloat = 0.0
     var floatingTexts: [BattleFloatingText] = []
+    var overheadIcons: [BattleOverheadIconVFX] = []
     @Published var itemSlots: [BattleItemSlotState] = []
     @Published var maxBaloSlots: Int = 2
     @Published var usedItemThisTurn: Bool = false
@@ -1316,7 +1329,8 @@ final class ArmyBattleEngine: ObservableObject {
     func fillTrainingPow() {
         guard let pIdx = fighters.firstIndex(where: { $0.isPlayer }) else { return }
         fighters[pIdx].powMeter = 100.0
-        fighters[pIdx].powArmed = true
+        fighters[pIdx].powArmed = false
+        powLockedThisTurn = false
         lastAimCacheKey = 0
         recomputeAimPreview()
     }
@@ -1382,8 +1396,26 @@ final class ArmyBattleEngine: ObservableObject {
         }
         guard fighters[activeFighterIndex].powMeter >= 100.0 else { return }
         fighters[activeFighterIndex].powArmed.toggle()
+        if fighters[activeFighterIndex].powArmed {
+            spawnOverheadIcon(for: activeFighterIndex, battleSpriteName: "hud_skill2.png", isPow: true)
+            let h = UIImpactFeedbackGenerator(style: .medium)
+            h.impactOccurred()
+        }
         lastAimCacheKey = 0
         recomputeAimPreview()
+    }
+
+    func spawnOverheadIcon(for fighterIndex: Int, battleSpriteName: String? = nil, shopIconId: Int? = nil, isPow: Bool = false) {
+        guard fighterIndex >= 0 && fighterIndex < fighters.count else { return }
+        let f = fighters[fighterIndex]
+        overheadIcons.append(BattleOverheadIconVFX(
+            fighterId: f.id,
+            x: f.x,
+            y: f.y,
+            battleSpriteName: battleSpriteName,
+            shopIconId: shopIconId,
+            isPow: isPow
+        ))
     }
 
     /// Găng vô cực 6 đá: Kỹ năng chủ động Búng tay từ lượt 4 trở đi (kết liễu đối thủ còn < 15% HP)
@@ -1528,6 +1560,7 @@ final class ArmyBattleEngine: ObservableObject {
 
         itemSlots[sIdx].used = true
         usedItemThisTurn = true
+        spawnOverheadIcon(for: fIdx, shopIconId: itemSlots[sIdx].iconId, isPow: false)
         if !isGauntletReuse && mode != .training {
             inventoryRef?.consumeBattleItem(itemId: itemId)
         }
@@ -2077,7 +2110,7 @@ final class ArmyBattleEngine: ObservableObject {
         return BattleProjectile(
             ownerId: parent.ownerId, team: parent.team, style: .chicken, bulletType: 19,
             spriteName: "bull_egg.png", spriteFrames: 2, explosionName: parent.explosionName, explosionFrames: parent.explosionFrames,
-            craterRadius: parent.craterRadius + 4, damage: Int(Double(parent.damage) * 1.15),
+            craterRadius: parent.craterRadius + (parent.isPow ? 10 : 4), damage: Int(Double(parent.damage) * (parent.isPow ? 1.28 : 1.15)),
             windScale: 10, gravity: 30,
             spinsInFlight: false, isDarkOrangeChicken: parent.isDarkOrangeChicken, isCaptainShield: false, isPow: parent.isPow,
             itemId: nil, ignoreFighters: false, passTerrain: false,
@@ -3124,6 +3157,7 @@ final class ArmyBattleEngine: ObservableObject {
         fighters[activeFighterIndex].aimAngleDeg = CGFloat(finalAngle)
         if fighters[activeFighterIndex].powMeter >= 100.0 && Int.random(in: 0...100) < 50 {
             fighters[activeFighterIndex].powArmed = true
+            spawnOverheadIcon(for: activeFighterIndex, battleSpriteName: "hud_skill2.png", isPow: true)
         }
         fireActiveFighter(force: finalForce, force2Tick: 14)
     }
@@ -3411,6 +3445,9 @@ final class ArmyBattleEngine: ObservableObject {
     private func updateVisualEffects(dt: Double) {
         for i in explosions.indices { explosions[i].age += dt }
         explosions.removeAll(where: { $0.age >= $0.duration })
+
+        for i in overheadIcons.indices { overheadIcons[i].age += dt }
+        overheadIcons.removeAll(where: { $0.age >= $0.duration })
 
         for i in fighters.indices {
             if fighters[i].hitFlashTimer > 0.0 {

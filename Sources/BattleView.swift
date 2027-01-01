@@ -855,7 +855,7 @@ struct ArmyBattleView: View {
     ) -> some View {
         let store = Army3AssetStore.shared
         let powFrac = max(0.0, min(1.0, CGFloat(powPct) / 100.0))
-        let readyBlink = powReady && !powArmed && (Int(engine.elapsedTime * 5.0) % 2 == 0)
+
 
         ZStack(alignment: .bottomTrailing) {
             // Nút Bỏ lượt chuẩn gốc (hud_skip.png)
@@ -883,56 +883,117 @@ struct ArmyBattleView: View {
             .disabled(!canAct)
             .offset(x: -54.0 * s, y: -74.0 * s)
 
-            // Nút POW chuẩn gốc $eSY.$EJs: nền hud_skill.png (sét cam), phủ dần hud_skill2.png (sét đỏ) từ cam sang đỏ theo % nộ
-            Button(action: { engine.togglePow() }) {
-                let sz = 36.0 * s
+            // Nút POW bóng mịn 3D & nhạy chạm tức thì (DragGesture(minimumDistance: 0) y hệt nút Bắn)
+            BattleHoldButton(
+                isEnabled: (canAct && powReady),
+                onPress: {
+                    engine.togglePow()
+                },
+                onRelease: {}
+            ) { isDown in
+                let outerSz = 44.0 * s
+                let innerSz = 37.5 * s
+                let iconSz = 29.0 * s
+                let pulseWave = 0.5 + 0.5 * Foundation.sin(engine.elapsedTime * 5.2)
                 ZStack {
+                    // Vỏ ngoài xanh navy + viền kim loại bóng mịn đồng bộ nút Bắn
+                    Circle()
+                        .fill(Color(red: 0.05, green: 0.14, blue: 0.26).opacity(0.90))
+                        .frame(width: outerSz, height: outerSz)
+                    Circle()
+                        .stroke(
+                            LinearGradient(
+                                colors: powArmed
+                                    ? [Color(red: 1.0, green: 0.52, blue: 0.36), Color(red: 0.78, green: 0.10, blue: 0.08)]
+                                    : (powReady
+                                        ? [Color(red: 1.0, green: 0.88, blue: 0.44), Color(red: 0.82, green: 0.26, blue: 0.10)]
+                                        : [Color(red: 0.72, green: 0.78, blue: 0.86), Color(red: 0.30, green: 0.36, blue: 0.44)]),
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: (powArmed ? 2.2 : 1.7) * s
+                        )
+                        .frame(width: outerSz, height: outerSz)
+
+                    // Lõi cầu 3D bóng mịn: tối khi đang tích -> cam rực -> đỏ ruby khi đầy/bật POW
+                    Circle()
+                        .fill(
+                            RadialGradient(
+                                colors: powArmed
+                                    ? [Color(red: 1.0, green: 0.42, blue: 0.26), Color(red: 0.90, green: 0.12, blue: 0.10), Color(red: 0.48, green: 0.03, blue: 0.05)]
+                                    : (powReady
+                                        ? [Color(red: 1.0, green: 0.78, blue: 0.30), Color(red: 0.94, green: 0.28, blue: 0.10), Color(red: 0.56, green: 0.08, blue: 0.04)]
+                                        : [Color(red: 0.24, green: 0.32, blue: 0.42), Color(red: 0.12, green: 0.18, blue: 0.28), Color(red: 0.06, green: 0.10, blue: 0.18)]),
+                                center: UnitPoint(x: 0.36, y: 0.30),
+                                startRadius: 1.5 * s,
+                                endRadius: 21.0 * s
+                            )
+                        )
+                        .frame(width: innerSz, height: innerSz)
+                        .overlay(
+                            // Đỉnh bóng kính (specular highlight) tạo độ mịn 3D
+                            Ellipse()
+                                .fill(Color.white.opacity(powReady || powArmed ? 0.34 : 0.16))
+                                .frame(width: innerSz * 0.62, height: innerSz * 0.30)
+                                .offset(y: -innerSz * 0.24)
+                        )
+                        .overlay(
+                            Circle()
+                                .stroke(
+                                    Color.white.opacity(powArmed ? 0.85 : (powReady ? (0.45 + 0.35 * pulseWave) : 0.24)),
+                                    lineWidth: 1.1
+                                )
+                        )
+
+                    // Icon sét POW gốc (hud_skill -> phủ mượt hud_skill2 từ dưới lên theo % nộ)
                     if let baseSkill = store.battleImage(named: "hud_skill.png") {
                         Image(uiImage: baseSkill)
                             .resizable()
                             .scaledToFit()
-                            .frame(width: sz, height: sz)
-                    } else {
-                        Circle()
-                            .fill(Color(red: 0.12, green: 0.12, blue: 0.14))
-                            .frame(width: sz, height: sz)
+                            .frame(width: iconSz, height: iconSz)
                     }
-
                     if let redSkill = store.battleImage(named: "hud_skill2.png") {
-                        let fillFrac: CGFloat = powArmed ? 1.0 : (powReady ? (readyBlink ? 1.0 : 0.55) : powFrac)
-                        // Tia sét nằm từ 20%..80% chiều cao ảnh -> cắt phủ mượt từ dưới lên để tia sét chuyển cam -> đỏ từng nấc
-                        let boltTop: CGFloat = 0.18
-                        let boltSpan: CGFloat = 0.64
-                        let visibleH = sz * (boltTop + boltSpan * fillFrac)
+                        let fillFrac: CGFloat = (powArmed || powReady) ? 1.0 : powFrac
+                        let visibleH = iconSz * (0.16 + 0.68 * fillFrac)
                         if fillFrac > 0.01 {
                             Image(uiImage: redSkill)
                                 .resizable()
                                 .scaledToFit()
-                                .frame(width: sz, height: sz)
+                                .frame(width: iconSz, height: iconSz)
                                 .mask(
                                     VStack(spacing: 0.0) {
                                         Spacer(minLength: 0.0)
                                         Rectangle().frame(height: visibleH)
                                     }
-                                    .frame(width: sz, height: sz)
+                                    .frame(width: iconSz, height: iconSz)
                                 )
                         }
                     }
 
+                    // Vòng sáng báo sẵn sàng / đã kích hoạt POW
                     if powArmed {
                         Circle()
-                            .stroke(Color(red: 1.0, green: 0.24, blue: 0.18), lineWidth: 2.0 * s)
-                            .frame(width: sz, height: sz)
+                            .stroke(Color(red: 1.0, green: 0.92, blue: 0.45), lineWidth: 2.0 * s)
+                            .frame(width: outerSz + 3.0 * s, height: outerSz + 3.0 * s)
+                    } else if powReady {
+                        Circle()
+                            .stroke(Color(red: 1.0, green: 0.36, blue: 0.16).opacity(0.35 + 0.45 * pulseWave), lineWidth: 1.8 * s)
+                            .frame(width: outerSz + 2.0 * s, height: outerSz + 2.0 * s)
                     }
                 }
-                .frame(width: sz, height: sz)
-                .scaleEffect(powArmed ? 1.08 : (readyBlink ? 1.04 : 1.0))
-                .shadow(color: powArmed ? Color.red.opacity(0.65) : Color.black.opacity(0.45), radius: powArmed ? 5.0 : 3.0)
-                .opacity(canAct ? 1.0 : 0.48)
+                .frame(width: 52.0 * s, height: 52.0 * s) // Vùng chạm rộng rãi cực nhạy
+                .contentShape(Circle())
+                .scaleEffect(isDown ? 0.91 : (powArmed ? 1.06 : 1.0))
+                .shadow(
+                    color: powArmed ? Color(red: 1.0, green: 0.22, blue: 0.12).opacity(0.75)
+                        : (powReady ? Color(red: 1.0, green: 0.42, blue: 0.12).opacity(0.45 + 0.25 * pulseWave) : Color.black.opacity(0.48)),
+                    radius: powArmed ? 7.0 : (powReady ? 5.5 : 3.5),
+                    y: 1.5
+                )
+                .opacity(canAct ? (powReady ? 1.0 : 0.72) : 0.46)
             }
-            .buttonStyle(.plain)
             .disabled(!canAct || !powReady)
-            .offset(x: -76.0 * s, y: -32.0 * s)
+            .offset(x: -74.0 * s, y: -30.0 * s)
 
             // Nút Bắn tròn vàng bóng sang trọng có ngôi sao thoi phát sáng ở tâm
             BattleHoldButton(
@@ -1952,6 +2013,44 @@ private struct BattleWorldCanvas: View {
                 let fy = (f.y - viewMinY) * s
                 let isActive = (engine.activeFighter?.id == f.id)
 
+                // Lửa đỏ POW quanh người: CHỈ cháy khi ĐẦY NỘ (có POW) và CHƯA BẬT POW — bấm bật POW xong là tắt lửa đỏ!
+                if showEffects && f.powMeter >= 100.0 && !f.powArmed {
+                    let fireIdx = Int(t * 10.0) % 4
+                    let fireName = "hud_fire_do\(fireIdx).png"
+                    let glowPulse = 0.26 + 0.12 * Foundation.sin(t * 7.5)
+                    context.fill(
+                        Path(ellipseIn: CGRect(x: fx - 20.0 * s, y: fy - 34.0 * s, width: 40.0 * s, height: 36.0 * s)),
+                        with: .radialGradient(
+                            Gradient(colors: [Color(red: 1.0, green: 0.22, blue: 0.08).opacity(glowPulse), Color.clear]),
+                            center: CGPoint(x: fx, y: fy - 14.0 * s),
+                            startRadius: 2.0 * s,
+                            endRadius: 21.0 * s
+                        )
+                    )
+                    if let fImg = store.battleImage(named: fireName) {
+                        let fw = 22.0 * s
+                        let fh = 30.0 * s
+                        let fireRectBack = CGRect(x: fx - fw * 0.5, y: fy - fh + 2.0 * s, width: fw, height: fh)
+                        context.drawLayer { fl in
+                            fl.blendMode = .plusLighter
+                            fl.opacity = 0.88
+                            fl.draw(fl.resolve(Image(uiImage: fImg)), in: fireRectBack)
+                        }
+                        // Hai ngọn lửa nhỏ 2 bên chân tạo vòng lửa đỏ bập bùng quanh nhân vật
+                        let sideIdx = (fireIdx + 2) % 4
+                        if let sImg = store.battleImage(named: "hud_fire_do\(sideIdx).png") {
+                            let sw = 12.5 * s
+                            let sh = 19.0 * s
+                            context.drawLayer { fl in
+                                fl.blendMode = .plusLighter
+                                fl.opacity = 0.78
+                                fl.draw(fl.resolve(Image(uiImage: sImg)), in: CGRect(x: fx - 13.5 * s - sw * 0.5, y: fy - sh + 2.0 * s, width: sw, height: sh))
+                                fl.draw(fl.resolve(Image(uiImage: sImg)), in: CGRect(x: fx + 13.5 * s - sw * 0.5, y: fy - sh + 2.0 * s, width: sw, height: sh))
+                            }
+                        }
+                    }
+                }
+
                 context.drawLayer { layer in
                     if f.invisibleTurns > 0 || f.ghostTurns > 0 {
                         layer.opacity = f.isPlayer ? 0.45 : 0.16
@@ -2135,27 +2234,57 @@ private struct BattleWorldCanvas: View {
                 context.draw(context.resolve(cdTxt), at: CGPoint(x: bx, y: by - bSz), anchor: .center)
             }
 
-            // 6. Đạn đang bay + vệt khói
+            // 6. Đạn đang bay + vệt khói (đạn POW phun khói đỏ đặc trưng eff_smokeFire 7f + eff_redSmoke 7f)
+            let powFireSmokeFrames = store.battleEffectFrames(named: "eff_smokeFire.png", count: 7)
+            let powRedSmokeFrames = store.battleEffectFrames(named: "eff_redSmoke.png", count: 7)
+
             for p in engine.projectiles {
                 if p.trail.count >= 2 {
+                    let usePowRedSmoke = showEffects && p.isPow && !(p.isLaserBeam || p.laserInBeamPhase) && !powFireSmokeFrames.isEmpty
                     for (idx, pt) in p.trail.enumerated() {
                         let frac = Double(idx + 1) / Double(p.trail.count)
-                        let r = max(1.2, CGFloat(frac) * (p.isLaserBeam || p.laserInBeamPhase ? 3.2 : 2.8) * s)
                         let tx = (pt.x - viewMinX) * s
                         let ty = (pt.y - viewMinY) * s
-                        let trailCol: Color = (p.isLaserBeam || p.laserInBeamPhase)
-                            ? Color.cyan.opacity(frac * 0.85)
-                            : (p.isCaptainShield
-                                ? (idx % 3 == 0
-                                    ? Color(red: 0.95, green: 0.22, blue: 0.26).opacity(frac * 0.72)
-                                    : Color(red: 0.28, green: 0.72, blue: 1.0).opacity(frac * 0.78))
-                                : (p.isDarkOrangeChicken
-                                    ? Color(red: 1.0, green: 0.52, blue: 0.14).opacity(frac * 0.65)
-                                    : Color.white.opacity(frac * 0.45)))
-                        context.fill(
-                            Path(ellipseIn: CGRect(x: tx - r, y: ty - r, width: r * 2.0, height: r * 2.0)),
-                            with: .color(trailCol)
-                        )
+
+                        if usePowRedSmoke {
+                            // Đầu đạn (frac gần 1) = khung lửa đỏ rực 0..2; đuôi (frac gần 0) = khung khói đỏ tan 4..6
+                            let fIdx = min(powFireSmokeFrames.count - 1, max(0, Int((1.0 - frac) * Double(powFireSmokeFrames.count))))
+                            let smokeSz = (10.5 + CGFloat(frac) * 11.5) * s
+                            context.drawLayer { layer in
+                                layer.opacity = min(0.95, 0.28 + frac * 0.72)
+                                layer.draw(
+                                    layer.resolve(Image(uiImage: powFireSmokeFrames[fIdx])),
+                                    in: CGRect(x: tx - smokeSz * 0.5, y: ty - smokeSz * 0.5, width: smokeSz, height: smokeSz)
+                                )
+                            }
+                            if !powRedSmokeFrames.isEmpty && idx % 2 == 0 {
+                                let rIdx = min(powRedSmokeFrames.count - 1, fIdx)
+                                let rSz = (9.0 + CGFloat(frac) * 9.5) * s
+                                context.drawLayer { layer in
+                                    layer.blendMode = .plusLighter
+                                    layer.opacity = frac * 0.68
+                                    layer.draw(
+                                        layer.resolve(Image(uiImage: powRedSmokeFrames[rIdx])),
+                                        in: CGRect(x: tx - rSz * 0.5, y: ty - rSz * 0.5, width: rSz, height: rSz)
+                                    )
+                                }
+                            }
+                        } else {
+                            let r = max(1.2, CGFloat(frac) * (p.isLaserBeam || p.laserInBeamPhase ? 3.2 : 2.8) * s)
+                            let trailCol: Color = (p.isLaserBeam || p.laserInBeamPhase)
+                                ? Color.cyan.opacity(frac * 0.85)
+                                : (p.isCaptainShield
+                                    ? (idx % 3 == 0
+                                        ? Color(red: 0.95, green: 0.22, blue: 0.26).opacity(frac * 0.72)
+                                        : Color(red: 0.28, green: 0.72, blue: 1.0).opacity(frac * 0.78))
+                                    : (p.isDarkOrangeChicken
+                                        ? Color(red: 1.0, green: 0.52, blue: 0.14).opacity(frac * 0.65)
+                                        : Color.white.opacity(frac * 0.45)))
+                            context.fill(
+                                Path(ellipseIn: CGRect(x: tx - r, y: ty - r, width: r * 2.0, height: r * 2.0)),
+                                with: .color(trailCol)
+                            )
+                        }
                     }
                 }
 
@@ -2248,6 +2377,62 @@ private struct BattleWorldCanvas: View {
                         with: .color(Color(red: 0.96, green: 0.22, blue: 0.26).opacity(fade * 0.85)),
                         lineWidth: 1.6 * s
                     )
+                }
+            }
+
+            // 7b. Hiệu ứng Icon nổi trên đầu nhân vật khi bật POW hoặc dùng Item Balô rồi mờ tan biến (chuẩn game gốc)
+            for ov in engine.overheadIcons {
+                let frac = min(1.0, max(0.0, ov.age / max(0.01, ov.duration)))
+                let anchorFighter = engine.fighters.first(where: { $0.id == ov.fighterId && $0.isAlive })
+                let worldX = anchorFighter?.x ?? ov.x
+                let worldY = anchorFighter?.y ?? ov.y
+                let ox = (worldX - viewMinX) * s
+                let driftY = CGFloat(frac) * 24.0 * s
+                let oy = (worldY - viewMinY) * s - 72.0 * s - driftY
+
+                let popScale: CGFloat
+                if ov.age < 0.14 {
+                    let u = CGFloat(ov.age / 0.14)
+                    popScale = 0.45 + u * 0.85
+                } else if ov.age < 0.28 {
+                    let u = CGFloat((ov.age - 0.14) / 0.14)
+                    popScale = 1.30 - u * 0.22
+                } else {
+                    popScale = 1.08
+                }
+                let alpha: Double = frac < 0.55 ? 1.0 : max(0.0, 1.0 - (frac - 0.55) / 0.45)
+
+                let iconImg: UIImage?
+                if let bName = ov.battleSpriteName {
+                    iconImg = store.battleImage(named: bName)
+                } else if let sId = ov.shopIconId {
+                    iconImg = store.spriteImage(forIconId: sId)
+                } else {
+                    iconImg = nil
+                }
+
+                if let img = iconImg {
+                    let baseSz: CGFloat = (ov.isPow ? 30.0 : 25.0) * s * popScale
+                    context.drawLayer { layer in
+                        layer.opacity = alpha
+                        let haloR = baseSz * 0.78
+                        let haloCol = ov.isPow
+                            ? Color(red: 1.0, green: 0.26, blue: 0.12).opacity(0.65)
+                            : Color(red: 0.35, green: 0.88, blue: 1.0).opacity(0.55)
+                        layer.fill(
+                            Path(ellipseIn: CGRect(x: ox - haloR, y: oy - haloR, width: haloR * 2.0, height: haloR * 2.0)),
+                            with: .radialGradient(
+                                Gradient(colors: [haloCol, Color.clear]),
+                                center: CGPoint(x: ox, y: oy),
+                                startRadius: 1.0,
+                                endRadius: haloR
+                            )
+                        )
+                        layer.draw(
+                            layer.resolve(Image(uiImage: img)),
+                            in: CGRect(x: ox - baseSz * 0.5, y: oy - baseSz * 0.5, width: baseSz, height: baseSz)
+                        )
+                    }
                 }
             }
 
