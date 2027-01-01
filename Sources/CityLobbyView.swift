@@ -15,6 +15,8 @@ struct CityLobbyView: View {
     @State private var activeTechTab: TechMechanicTab? = nil
     @State private var activeSpyFeature: SpyFeatureModal? = nil
     @State private var activeCaptainFeature: CaptainFeatureModal? = nil
+    @State private var pendingBattleSetupMode: BattleModeKind? = nil
+    @State private var activeBattleRequest: BattleLaunchRequest? = nil
     @State private var showLeftMenu: Bool = false
     @State private var showCharacterProfile: Bool = false
 
@@ -27,7 +29,7 @@ struct CityLobbyView: View {
     }
 
     private var isFullPanelOpen: Bool {
-        activeShopMode != nil || activeDoctorTab != nil || activeTechTab != nil || activeSpyFeature != nil || activeCaptainFeature != nil || showCharacterProfile || showLeftMenu
+        activeShopMode != nil || activeDoctorTab != nil || activeTechTab != nil || activeSpyFeature != nil || activeCaptainFeature != nil || pendingBattleSetupMode != nil || activeBattleRequest != nil || showCharacterProfile || showLeftMenu
     }
 
     private var isOverlayOpen: Bool {
@@ -51,20 +53,36 @@ struct CityLobbyView: View {
             let bottomPad = max(proxy.safeAreaInsets.bottom + 8.0, 16.0 * uiScale)
 
             ZStack {
-                // 1. Hậu cảnh Thành Phố Công Nghệ Đêm bgId=31
-                ArmyCyberCityBgView(scrollX: viewMinX, worldScale: s)
+                // 1. Hậu cảnh Sảnh Tết 2027 (3 khung giờ Sáng / Hoàng hôn / Đêm) hoặc Thành Phố Công Nghệ
+                if inventory.isTetLobbyTheme {
+                    ArmyTet2027BgView(
+                        scrollX: viewMinX,
+                        worldScale: s,
+                        timeSuffix: inventory.resolvedTetTimeSuffix,
+                        lowGraphics: inventory.lowGraphicsMode,
+                        showEffects: inventory.effectsEnabled
+                    )
                     .frame(width: size.width, height: floorScreenY + 4.0)
                     .clipped()
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                } else {
+                    ArmyCyberCityBgView(scrollX: viewMinX, worldScale: s)
+                        .frame(width: size.width, height: floorScreenY + 4.0)
+                        .clipped()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                }
 
-                // 2. Sàn gạch map_t2 + đạo cụ itemrpg3 + 8 NPC có mũi tên trỏ mục tiêu + nhân vật + tuyết rơi
+                // 2. Sàn gạch + đạo cụ + 8 NPC + nhân vật + Icon Quân hàm (LV) + hiệu ứng hoa đào / tuyết rơi
                 CyberLobbyWorldCanvas(
                     engine: engine,
                     viewMinX: viewMinX,
                     worldScale: s,
                     showEffects: inventory.effectsEnabled,
                     lowGraphics: inventory.lowGraphicsMode,
-                    hideIcons: inventory.hideLobbyIcons
+                    hideIcons: inventory.hideLobbyIcons,
+                    isTetTheme: inventory.isTetLobbyTheme,
+                    tetTimeSuffix: inventory.resolvedTetTimeSuffix,
+                    rankIconId: inventory.currentRankIconId
                 )
                 .contentShape(Rectangle())
                 .onTapGesture { location in
@@ -120,6 +138,7 @@ struct CityLobbyView: View {
                 npcWorkshopsLayer()
                 spyAndCaptainLayer()
                 profileAndMenuLayer(trailPad: trailPad)
+                battleOverlayLayer()
             }
             .frame(width: size.width, height: size.height)
         }
@@ -169,6 +188,16 @@ struct CityLobbyView: View {
                     engine.inputMoveDir = 0
                     activeDialogNPC = nil
                     activeCaptainFeature = modal
+                },
+                onOpenBattleMode: { mode in
+                    engine.inputMoveDir = 0
+                    activeDialogNPC = nil
+                    if mode == .training {
+                        engine.stop()
+                        activeBattleRequest = BattleLaunchRequest(mode: .training, mapId: 25, difficulty: .easy)
+                    } else {
+                        pendingBattleSetupMode = mode
+                    }
                 },
                 onExpandBag: {
                     inventory.expandBagDirectWithGem()
@@ -299,6 +328,39 @@ struct CityLobbyView: View {
         }
     }
 
+    @ViewBuilder
+    private func battleOverlayLayer() -> some View {
+        if let setupMode = pendingBattleSetupMode {
+            BattleMatchSetupModal(
+                mode: setupMode,
+                onLaunch: { req in
+                    pendingBattleSetupMode = nil
+                    engine.inputMoveDir = 0
+                    engine.stop()
+                    activeBattleRequest = req
+                },
+                onClose: {
+                    pendingBattleSetupMode = nil
+                }
+            )
+            .transition(.opacity)
+        }
+
+        if let req = activeBattleRequest {
+            ArmyBattleView(
+                request: req,
+                playerName: playerName,
+                inventory: inventory,
+                onExit: {
+                    activeBattleRequest = nil
+                    engine.loadout = inventory.loadout
+                    engine.start()
+                }
+            )
+            .transition(.opacity)
+        }
+    }
+
     private func handleWorldTap(at point: CGPoint, viewMinX: CGFloat, worldScale s: CGFloat, floorScreenY: CGFloat) {
         guard let npcs = Army3AssetStore.shared.data?.lobbyMap.npcs else { return }
         // Chỉ nhận chạm trong vùng chiều cao đứng của NPC
@@ -329,6 +391,9 @@ struct CyberLobbyWorldCanvas: View {
     let showEffects: Bool
     let lowGraphics: Bool
     let hideIcons: Bool
+    let isTetTheme: Bool
+    let tetTimeSuffix: String
+    let rankIconId: Int
 
     var body: some View {
         let _ = engine.frameTick
@@ -340,15 +405,21 @@ struct CyberLobbyWorldCanvas: View {
             let floorY = CityLobbyEngine.floorTopY * s
             let x4Scale = CityLobbyEngine.x4ToVirtual * s
             let t = engine.elapsedTime
+            let nowMs = Int(t * 1000.0)
 
-            // 1. Nền tối xanh đậm dưới sàn
+            // 1. Nền dưới sàn (đá ấm cho Sảnh Tết, xanh đậm cho Thành phố Công Nghệ)
+            let floorBaseCol = isTetTheme
+                ? (tetTimeSuffix == "_n"
+                    ? Color(red: 44.0 / 255.0, green: 36.0 / 255.0, blue: 32.0 / 255.0)
+                    : Color(red: 98.0 / 255.0, green: 82.0 / 255.0, blue: 64.0 / 255.0))
+                : Color(red: 24.0 / 255.0, green: 32.0 / 255.0, blue: 54.0 / 255.0)
             context.fill(
                 Path(CGRect(x: 0.0, y: floorY, width: size.width, height: max(0.0, size.height - floorY))),
-                with: .color(Color(red: 24.0 / 255.0, green: 32.0 / 255.0, blue: 54.0 / 255.0))
+                with: .color(floorBaseCol)
             )
 
-            // 2. Sàn gạch lưới xanh xám map_t2.png
-            let tiles = store.mapTiles(sheetName: "map_t2.png")
+            // 2. Sàn gạch (map_t4 chuẩn Sảnh Tết hoặc map_t2 Thành phố Công Nghệ)
+            let tiles = isTetTheme ? store.tetMapTiles(suffix: tetTimeSuffix) : store.mapTiles(sheetName: "map_t2.png")
             if let map = store.data?.lobbyMap, !tiles.isEmpty {
                 let firstCol = max(0, Int(floor(viewMinX / CityLobbyEngine.tileSize)) - 1)
                 let lastCol = min(map.cols - 1, Int(ceil((viewMinX + size.width / s) / CityLobbyEngine.tileSize)) + 1)
@@ -366,9 +437,12 @@ struct CyberLobbyWorldCanvas: View {
                     }
                 }
 
-                // 3. 7 đạo cụ công nghệ itemrpg3
+                // 3. Đạo cụ dọc sảnh (chậu đào/mai/quất Tết itemrpg5 hoặc trụ công nghệ itemrpg3)
                 for prop in map.props {
-                    guard let propImg = store.lobbyImage(named: "p3_\(prop.propId).png") else { continue }
+                    let propImg: UIImage? = isTetTheme
+                        ? (store.tetImage(named: "p5_\(prop.propId)\(tetTimeSuffix).png") ?? store.tetImage(named: "p5_\(prop.propId).png"))
+                        : store.lobbyImage(named: "p3_\(prop.propId).png")
+                    guard let propImg = propImg else { continue }
                     let pw = propImg.size.width * x4Scale
                     let ph = propImg.size.height * x4Scale
                     let centerX = ((CGFloat(prop.col) + 0.5) * CityLobbyEngine.tileSize - viewMinX) * s
@@ -467,11 +541,61 @@ struct CyberLobbyWorldCanvas: View {
                 context.draw(rs, at: CGPoint(x: namePos.x, y: namePos.y - 1.0), anchor: .center)
                 context.draw(rs, at: CGPoint(x: namePos.x, y: namePos.y + 1.0), anchor: .center)
                 context.draw(context.resolve(pMain), at: namePos, anchor: .center)
+
+                // Icon quân hàm (LV) chuẩn gốc nằm ngay trên tên nhân vật (hỗ trợ 20 frame động cho cấp cao!)
+                if let rankImg = store.rankIconImage(forIconId: rankIconId, nowMs: nowMs) {
+                    let isBigAnimated = (rankIconId == 7130 || rankIconId == 7150 || rankIconId == 7170)
+                    let rSz: CGFloat = (isBigAnimated ? 21.0 : 15.0) * s
+                    let rRect = CGRect(x: namePos.x - rSz * 0.5, y: namePos.y - 8.5 * s - rSz, width: rSz, height: rSz)
+                    context.draw(context.resolve(Image(uiImage: rankImg)), in: rRect)
+                }
             }
 
-            // 7. Tuyết rơi toàn sảnh (tắt ngay khi bấm Tắt hiệu ứng trong tab Chức Năng)
+            // 7. Hiệu ứng sảnh: Cánh hoa đào bay (Sảnh Tết) hoặc Tuyết rơi (Sảnh Công Nghệ)
             if showEffects {
-                drawLobbySnowfall(in: &context, store: store, size: size, s: s, t: t, scrollX: viewMinX, count: lowGraphics ? 12 : 32)
+                if isTetTheme {
+                    drawTetPeachPetals(in: &context, store: store, size: size, s: s, t: t, scrollX: viewMinX, count: lowGraphics ? 10 : 24)
+                } else {
+                    drawLobbySnowfall(in: &context, store: store, size: size, s: s, t: t, scrollX: viewMinX, count: lowGraphics ? 12 : 32)
+                }
+            }
+        }
+    }
+
+    private func drawTetPeachPetals(
+        in context: inout GraphicsContext,
+        store: Army3AssetStore,
+        size: CGSize,
+        s: CGFloat,
+        t: Double,
+        scrollX: CGFloat,
+        count: Int
+    ) {
+        let petalImg = store.tetImage(named: "fw37_p.png")
+        let spanW = size.width + 60.0 * s
+        let spanH = size.height + 40.0 * s
+        for i in 0..<count {
+            let seed = Double(i)
+            let speedY = 14.0 + Double((i * 11) % 16)
+            let driftX = -16.0 - Double((i * 7) % 14)
+            let baseX = Double((i * 113 + 29) % 1000) / 1000.0 * Double(spanW)
+            let baseY = Double((i * 71 + 19) % 1000) / 1000.0 * Double(spanH)
+            let sway = Foundation.sin(t * (1.4 + Double(i % 4) * 0.3) + seed) * 14.0
+            let rawX = baseX + t * driftX + sway - Double(scrollX * s) * 0.25
+            let rawY = baseY + t * speedY
+            let x = CGFloat(((rawX.truncatingRemainder(dividingBy: Double(spanW))) + Double(spanW)).truncatingRemainder(dividingBy: Double(spanW))) - 30.0 * s
+            let y = CGFloat(((rawY.truncatingRemainder(dividingBy: Double(spanH))) + Double(spanH)).truncatingRemainder(dividingBy: Double(spanH))) - 20.0 * s
+            let sz = CGFloat(6.0 + Double(i % 4) * 1.4) * s
+            let rot = Angle(degrees: t * (45.0 + Double(i % 5) * 14.0) + seed * 40.0)
+            context.drawLayer { layer in
+                layer.opacity = 0.85
+                layer.translateBy(x: x, y: y)
+                layer.rotate(by: rot)
+                if let img = petalImg {
+                    layer.draw(layer.resolve(Image(uiImage: img)), in: CGRect(x: -sz * 0.5, y: -sz * 0.5, width: sz, height: sz))
+                } else {
+                    layer.fill(Path(ellipseIn: CGRect(x: -sz * 0.4, y: -sz * 0.25, width: sz * 0.8, height: sz * 0.5)), with: .color(Color(red: 1.0, green: 0.68, blue: 0.80)))
+                }
             }
         }
     }

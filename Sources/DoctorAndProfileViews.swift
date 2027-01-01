@@ -305,8 +305,8 @@ struct LobbyLeftMenuDrawerView: View {
                                 NPCMenuTileButton(title: "Lời mời\nPK", scale: s) {
                                     classicAlertMessage = inventory.togglePKInvites()
                                 }
-                                NPCMenuTileButton(title: "Diễn đàn", scale: s) {
-                                    classicAlertMessage = "Không thể kết nối."
+                                NPCMenuTileButton(title: inventory.lobbyThemeShortLabel, scale: s) {
+                                    classicAlertMessage = inventory.cycleLobbyTheme()
                                 }
                             }
                             .padding(.bottom, 12.0 * s)
@@ -1351,7 +1351,7 @@ struct CharacterProfileView: View {
                 Text("KDA")
                     .font(.system(size: 8.6 * s, weight: .semibold))
                     .foregroundColor(Color.white.opacity(0.84))
-                Text("0")
+                Text(summary.kdaText)
                     .font(.system(size: 9.4 * s, weight: .bold))
                     .foregroundColor(valueGold)
             }
@@ -1405,7 +1405,7 @@ struct CharacterProfileView: View {
                 systemName: "trophy.fill",
                 tint: Color(red: 1.0, green: 0.82, blue: 0.24),
                 label: "Tổng trận / Thắng",
-                value: "0 / 0",
+                value: "\(summary.totalMatches) / \(summary.totalWins)",
                 scale: s,
                 showDivider: (inventory.potentialPoints > 0 || summary.gauntletEquipped || summary.piercePct > 0 || summary.lifestealPct > 0 || summary.regenPct > 0)
             )

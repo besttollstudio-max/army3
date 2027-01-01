@@ -481,6 +481,20 @@ struct LevelRankDef: Codable, Equatable {
     let iconId: Int
 }
 
+struct BattleMapDef: Codable, Identifiable, Equatable {
+    let id: Int
+    let name: String
+    let bgId: Int
+    let width: Int
+    let height: Int
+    let bricks: [[Int]]   // [brickId, x, y] in x1 coordinates
+    let spawns: [[Int]]   // [x, y] in x1 coordinates
+}
+
+struct BattleMapsCatalog: Codable {
+    let maps: [BattleMapDef]
+}
+
 struct ClassicRigBundle: Codable {
     let version: String
     let zoom: Int
@@ -734,9 +748,13 @@ struct CharacterCombatSummary {
     let gauntletEquipped: Bool
     let gauntletStoneCount: Int
     let gauntletBitmask: Int
+    let teamStat: Int
     let powerScore: Int
     let expBonusPct: Int
     let expPercent: Int
+    let totalMatches: Int
+    let totalWins: Int
+    let kdaText: String
 }
 
 struct BagItemEntry: Codable, Identifiable, Equatable {
@@ -1060,6 +1078,11 @@ private struct InventorySaveSnapshot: Codable {
     let lastDailyResetDay: String?
     let lastDrillDay: String?
     let drillsDoneToday: Int?
+    let lobbyThemeMode: Int?
+    let totalMatches: Int?
+    let totalWins: Int?
+    let totalKills: Int?
+    let totalDeaths: Int?
 }
 
 final class PlayerInventoryStore: ObservableObject {
@@ -1154,6 +1177,12 @@ final class PlayerInventoryStore: ObservableObject {
     @Published var soundEnabled: Bool = true
     @Published var effectsEnabled: Bool = true
     @Published var acceptPKInvites: Bool = true
+    /// 0 = Tết Tự động theo giờ · 1 = Tết Sáng · 2 = Tết Hoàng hôn · 3 = Tết Đêm · 4 = Thành phố Công Nghệ
+    @Published var lobbyThemeMode: Int = 0
+    @Published var totalMatches: Int = 0
+    @Published var totalWins: Int = 0
+    @Published var totalKills: Int = 0
+    @Published var totalDeaths: Int = 0
     @Published var allocatedPotential: [Int] = [0, 0, 0, 0, 0, 0]
     @Published var guaranteedRound: Int = 1
     @Published var guaranteedClaimedIds: [Int] = []
@@ -1639,6 +1668,76 @@ final class PlayerInventoryStore: ObservableObject {
         acceptPKInvites.toggle()
         saveState()
         return acceptPKInvites ? "Lời mời PK: Luôn nhận." : "Lời mời PK: Đã tắt nhận lời mời."
+    }
+
+    var isTetLobbyTheme: Bool { lobbyThemeMode != 4 }
+
+    var resolvedTetTimeSuffix: String {
+        switch lobbyThemeMode {
+        case 1: return ""
+        case 2: return "_s"
+        case 3: return "_n"
+        default:
+            let hour = Calendar.current.component(.hour, from: Date())
+            if hour >= 6 && hour < 16 { return "" }
+            if hour >= 16 && hour < 19 { return "_s" }
+            return "_n"
+        }
+    }
+
+    var lobbyThemeShortLabel: String {
+        switch lobbyThemeMode {
+        case 1: return "Tết
+Sáng"
+        case 2: return "Tết
+Chiều"
+        case 3: return "Tết
+Đêm"
+        case 4: return "Sảnh
+Công Nghệ"
+        default: return "Tết
+Tự động"
+        }
+    }
+
+    @discardableResult
+    func cycleLobbyTheme() -> String {
+        lobbyThemeMode = (lobbyThemeMode + 1) % 5
+        saveState()
+        switch lobbyThemeMode {
+        case 1: return "Đã chuyển nền sảnh: Tết 2027 (Ban ngày)."
+        case 2: return "Đã chuyển nền sảnh: Tết 2027 (Hoàng hôn)."
+        case 3: return "Đã chuyển nền sảnh: Tết 2027 (Ban đêm)."
+        case 4: return "Đã chuyển nền sảnh: Thành phố Công Nghệ."
+        default: return "Đã chuyển nền sảnh: Tết 2027 (Tự động theo giờ)."
+        }
+    }
+
+    @discardableResult
+    func recordBattleOutcome(
+        isTraining: Bool,
+        victory: Bool,
+        kills: Int,
+        deaths: Int,
+        rewardXu: Int,
+        rewardNgoc: Int,
+        rewardExp: Int
+    ) -> (leveledUp: Bool, newLevel: Int, finalExp: Int) {
+        totalMatches += 1
+        if victory { totalWins += 1 }
+        totalKills += max(0, kills)
+        totalDeaths += max(0, deaths)
+        xu += max(0, rewardXu)
+        ngoc += max(0, rewardNgoc)
+        if isTraining && victory {
+            recordQuestProgress(questId: 4, delta: 1)
+            recordPassProgress(questId: 203, delta: 1)
+        }
+        let mult = isExpBoostActive() ? 2 : 1
+        let finalExp = max(0, rewardExp) * mult
+        let lvRes = addExp(max(0, rewardExp))
+        saveState()
+        return (lvRes.leveledUp, lvRes.newLevel, finalExp)
     }
 
     private func trimExcessCombatBaloSlots() {
@@ -2297,6 +2396,11 @@ final class PlayerInventoryStore: ObservableObject {
         let psExtra: Int = totalLuck + totalTeam + (totalSpeed * 2) + (gauntletStoneCount * 40)
         let powerScore: Int = max(1, psBase + psExtra)
         let expBonusPct = isExpBoostActive() ? 100 : 0
+        let kdaStr: String = {
+            if totalKills == 0 && totalDeaths == 0 { return "0" }
+            if totalDeaths == 0 { return "\(totalKills).0" }
+            return String(format: "%.1f", Double(totalKills) / Double(totalDeaths))
+        }()
 
         return CharacterCombatSummary(
             rankName: currentRankName,
@@ -2318,9 +2422,13 @@ final class PlayerInventoryStore: ObservableObject {
             gauntletEquipped: gauntletEquipped,
             gauntletStoneCount: gauntletStoneCount,
             gauntletBitmask: gauntletBitmask,
+            teamStat: totalTeam,
             powerScore: powerScore,
             expBonusPct: expBonusPct,
-            expPercent: currentExpPercent
+            expPercent: currentExpPercent,
+            totalMatches: totalMatches,
+            totalWins: totalWins,
+            kdaText: kdaStr
         )
     }
 
@@ -3631,7 +3739,12 @@ final class PlayerInventoryStore: ObservableObject {
             spyStarterGranted: spyStarterGranted,
             lastDailyResetDay: lastDailyResetDay,
             lastDrillDay: lastDrillDay,
-            drillsDoneToday: drillsDoneToday
+            drillsDoneToday: drillsDoneToday,
+            lobbyThemeMode: lobbyThemeMode,
+            totalMatches: totalMatches,
+            totalWins: totalWins,
+            totalKills: totalKills,
+            totalDeaths: totalDeaths
         )
         if let encoded = try? JSONEncoder().encode(snap) {
             UserDefaults.standard.set(encoded, forKey: saveKey)
@@ -3681,6 +3794,11 @@ final class PlayerInventoryStore: ObservableObject {
         self.lastDailyResetDay = snap.lastDailyResetDay ?? Self.currentDayStamp()
         self.lastDrillDay = snap.lastDrillDay ?? Self.currentDayStamp()
         self.drillsDoneToday = (self.lastDrillDay == Self.currentDayStamp()) ? max(0, snap.drillsDoneToday ?? 0) : 0
+        self.lobbyThemeMode = max(0, min(4, snap.lobbyThemeMode ?? 0))
+        self.totalMatches = max(0, snap.totalMatches ?? 0)
+        self.totalWins = max(0, snap.totalWins ?? 0)
+        self.totalKills = max(0, snap.totalKills ?? 0)
+        self.totalDeaths = max(0, snap.totalDeaths ?? 0)
         // Chuẩn hóa ngăn Balo (liên kết trực tiếp bagEntryId, tự phục hồi bản cũ chưa có bagEntryId)
         var normalizedSlots: [CombatBaloSlot] = []
         var countsById: [Int: Int] = [:]
@@ -3768,11 +3886,14 @@ final class Army3AssetStore {
     ]
 
     let data: ClassicRigBundle?
+    let battleMaps: [BattleMapDef]
     private let packedAssets: [String: Data]
     private let bigSheets: [CGImage?]
     private var iconCache: [Int: UIImage] = [:]
     private var uiImageCache: [String: UIImage] = [:]
     private var lobbyImageCache: [String: UIImage] = [:]
+    private var tetImageCache: [String: UIImage] = [:]
+    private var battleImageCache: [String: UIImage] = [:]
     private var npcImageCache: [String: UIImage] = [:]
     private var npcSplitCache: [String: (upper: UIImage, lower: UIImage, splitY: Int)] = [:]
     private var fxFramesCache: [String: [UIImage]] = [:]
@@ -3791,10 +3912,20 @@ final class Army3AssetStore {
         }
         self.data = loaded
 
+        if let mUrl = Self.resourceURL(subpath: "GameData/battle_maps.json"),
+           let mRaw = try? Data(contentsOf: mUrl),
+           let catalog = try? JSONDecoder().decode(BattleMapsCatalog.self, from: mRaw) {
+            self.battleMaps = catalog.maps
+        } else {
+            self.battleMaps = []
+        }
+
         var index: [String: Data] = [:]
         Self.loadPack(named: "pack_core.bin", into: &index)
         Self.loadPack(named: "pack_cyber.bin", into: &index)
         Self.loadPack(named: "pack_shop.bin", into: &index)
+        Self.loadPack(named: "pack_tet.bin", into: &index)
+        Self.loadPack(named: "pack_battle.bin", into: &index)
         self.packedAssets = index
 
         var sheets: [CGImage?] = []
@@ -3896,6 +4027,127 @@ final class Army3AssetStore {
         lobbyImageCache[filename] = img
         lock.unlock()
         return img
+    }
+
+    func tetImage(named filename: String) -> UIImage? {
+        lock.lock()
+        if let cached = tetImageCache[filename] {
+            lock.unlock()
+            return cached
+        }
+        lock.unlock()
+
+        guard let raw = packedAssets["tet/\(filename)"],
+              let img = UIImage(data: raw) else {
+            return nil
+        }
+
+        lock.lock()
+        tetImageCache[filename] = img
+        lock.unlock()
+        return img
+    }
+
+    func tetMapTiles(suffix: String) -> [UIImage] {
+        let key = "tet_map_t4\(suffix).png"
+        lock.lock()
+        if let cached = tileSheetCache[key] {
+            lock.unlock()
+            return cached
+        }
+        lock.unlock()
+
+        guard let ui = tetImage(named: "map_t4\(suffix).png") ?? tetImage(named: "map_t4.png"),
+              let cg = ui.cgImage else {
+            return []
+        }
+        let tileSize = cg.width
+        let count = cg.height / max(1, tileSize)
+        var tiles: [UIImage] = []
+        tiles.reserveCapacity(count)
+        for i in 0..<count {
+            let rect = CGRect(x: 0, y: i * tileSize, width: tileSize, height: tileSize)
+            if let sub = cg.cropping(to: rect) {
+                tiles.append(UIImage(cgImage: sub, scale: 1.0, orientation: .up))
+            }
+        }
+        lock.lock()
+        tileSheetCache[key] = tiles
+        lock.unlock()
+        return tiles
+    }
+
+    func battleImage(named filename: String) -> UIImage? {
+        lock.lock()
+        if let cached = battleImageCache[filename] {
+            lock.unlock()
+            return cached
+        }
+        lock.unlock()
+
+        guard let raw = packedAssets["battle/\(filename)"],
+              let img = UIImage(data: raw) else {
+            return nil
+        }
+
+        lock.lock()
+        battleImageCache[filename] = img
+        lock.unlock()
+        return img
+    }
+
+    func battleEffectFrames(named filename: String, count: Int) -> [UIImage] {
+        let key = "batfx_\(filename)_\(count)"
+        lock.lock()
+        if let cached = fxFramesCache[key] {
+            lock.unlock()
+            return cached
+        }
+        lock.unlock()
+
+        guard let img = battleImage(named: filename),
+              let cg = img.cgImage,
+              count > 0 else {
+            return []
+        }
+        let fw = cg.width
+        let fh = cg.height / count
+        guard fw > 0, fh > 0 else { return [] }
+        var frames: [UIImage] = []
+        frames.reserveCapacity(count)
+        for i in 0..<count {
+            let rect = CGRect(x: 0, y: i * fh, width: fw, height: fh)
+            if let sub = cg.cropping(to: rect) {
+                frames.append(UIImage(cgImage: sub, scale: 1.0, orientation: .up))
+            }
+        }
+        lock.lock()
+        fxFramesCache[key] = frames
+        lock.unlock()
+        return frames
+    }
+
+    /// Icon quân hàm trên đầu nhân vật (hỗ trợ 20 frame động cho Thống soái 7170, Tổng tư lệnh 7130, Tối cao 7150 + tự lùi bậc gần nhất nếu thiếu cache)
+    func rankIconImage(forIconId iconId: Int, nowMs: Int) -> UIImage? {
+        if iconId == 7130 || iconId == 7150 || iconId == 7170 {
+            let step = (abs(nowMs) / 85) % 20
+            if let anim = spriteImage(forIconId: iconId + step) {
+                return anim
+            }
+        }
+        if let direct = spriteImage(forIconId: iconId) {
+            return direct
+        }
+        // Fallback cho các icon bậc nhỏ chưa có trong cache về bậc gần nhất cùng dải
+        let fallbackMap: [Int: Int] = [
+            1248: 1253, 1249: 1253, 1250: 1254, 1251: 1255, 1252: 1256,
+            1277: 1276, 1280: 1279, 1284: 1283, 1285: 1286, 1287: 1286,
+            1289: 1288, 1290: 1288, 1291: 1292
+        ]
+        if let fb = fallbackMap[iconId], let img = spriteImage(forIconId: fb) {
+            return img
+        }
+        return spriteImage(forIconId: 1300)
     }
 
     func npcImage(named filename: String) -> UIImage? {

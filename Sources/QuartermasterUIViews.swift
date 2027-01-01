@@ -68,6 +68,7 @@ struct NPCDialogOverlay: View {
     let onOpenTechWorkshop: (TechMechanicTab) -> Void
     let onOpenSpyFeature: (SpyFeatureModal) -> Void
     let onOpenCaptainFeature: (CaptainFeatureModal) -> Void
+    let onOpenBattleMode: (BattleModeKind) -> Void
     let onExpandBag: () -> String
     let onDismiss: () -> Void
 
@@ -88,6 +89,9 @@ struct NPCDialogOverlay: View {
         }
         if npc.id == 6 {
             return "Suỵt... hàng hiếm đây, có chìa khóa thì mở hòm thử vận may."
+        }
+        if npc.id == 2 {
+            return "Xin chào các bạn đến với phần luyện tập của MOBIARMY! Chọn Luyện tập với Phiến quân hoặc vào Chiến đấu để cày Xu, Ngọc và EXP quân hàm."
         }
         if npc.id == 3 {
             return "Chiến sĩ! Hoàn thành nhiệm vụ hằng ngày để nhận thưởng và thăng cấp quân hàm."
@@ -233,6 +237,18 @@ struct NPCDialogOverlay: View {
                         }
                         waveTile(index: 2, title: "Mở hòm\nbí ẩn", scale: s) {
                             closeWithAnimation(delay: 0.14) { onOpenSpyFeature(.mysteryBox) }
+                        }
+                    }
+                } else if npc.id == 2 {
+                    HStack(spacing: 5.0 * s) {
+                        waveTile(index: 0, title: "Luyện tập", scale: s) {
+                            closeWithAnimation(delay: 0.14) { onOpenBattleMode(.training) }
+                        }
+                        waveTile(index: 1, title: "Chiến đấu\n1v1", scale: s) {
+                            closeWithAnimation(delay: 0.14) { onOpenBattleMode(.duel1v1) }
+                        }
+                        waveTile(index: 2, title: "Đấu đội\n2v2", scale: s) {
+                            closeWithAnimation(delay: 0.14) { onOpenBattleMode(.team2v2) }
                         }
                     }
                 } else if npc.id == 3 {
