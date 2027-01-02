@@ -177,7 +177,7 @@ struct ShopItemDef: Codable, Identifiable, Equatable {
                 ItemStatOption(optId: 14, value: 240)
             ]
         }
-        // Vũ khí (itype == 5)
+        // Vũ khí (itype == 5) — đồng bộ chuẩn 100% số đạn & tốc độ nạp theo nhánh gốc GameLogic.dll
         if itype == 5 {
             let baseDmg: Int
             let bullets: Int
@@ -186,21 +186,21 @@ struct ShopItemDef: Codable, Identifiable, Equatable {
             if lower.contains("k98") || lower.contains("garand") || lower.contains("carbine") || lower.contains("dragunov") || lower.contains("mg36") {
                 baseDmg = 125; bullets = 2; reload = 250
             } else if lower.contains("mg42") || lower.contains("mg60") || lower.contains("m134") || lower.contains("vulcan") || lower.contains("xm196") || lower.contains("m61") {
-                baseDmg = 70; bullets = 3; reload = 350
-            } else if lower.contains("chuối") {
-                baseDmg = 140; bullets = 2; reload = 280
+                baseDmg = 70; bullets = 5; reload = 350
+            } else if [400, 401, 493].contains(id) || lower.contains("chuối") || lower.contains("khỉ") {
+                baseDmg = 140; bullets = 4; reload = 320
             } else if lower.contains("flint") || lower.contains("rm-870") || lower.contains("leone") || lower.contains("gp-30") || lower.contains("m1216") {
                 baseDmg = 110; bullets = 3; reload = 300
             } else if lower.contains("cối") || lower.contains("rocket") {
-                baseDmg = 260; bullets = 1; reload = 290
+                baseDmg = 260; bullets = 3; reload = 330
             } else if lower.contains("gà") {
-                baseDmg = 155; bullets = 2; reload = 270
+                baseDmg = 155; bullets = 1; reload = 500
             } else if lower.contains("rìu") || lower.contains("apache") {
-                baseDmg = 240; bullets = 1; reload = 260
+                baseDmg = 240; bullets = 1; reload = 480
             } else if lower.contains("boomerang") {
-                baseDmg = 210; bullets = 1; reload = 240
+                baseDmg = 210; bullets = 1; reload = 300
             } else if lower.contains("lazer") {
-                baseDmg = 250; bullets = 1; reload = 280
+                baseDmg = 250; bullets = 1; reload = 500
             } else {
                 baseDmg = 280; bullets = 1; reload = 280
             }
@@ -271,17 +271,19 @@ struct ShopItemDef: Codable, Identifiable, Equatable {
         if let opt = statOptions.first(where: { $0.optId == 12 }) {
             return max(1, opt.value)
         }
-        let lower = name.lowercased()
-        if lower.contains("k98") || lower.contains("garand") || lower.contains("carbine") || lower.contains("dragunov") || lower.contains("mg36") {
-            return 2
-        } else if lower.contains("mg42") || lower.contains("mg60") || lower.contains("m134") || lower.contains("vulcan") || lower.contains("xm196") || lower.contains("m61") {
-            return 3
-        } else if lower.contains("chuối") || lower.contains("gà") {
-            return 2
-        } else if lower.contains("flint") || lower.contains("rm-870") || lower.contains("leone") || lower.contains("gp-30") || lower.contains("m1216") {
-            return 3
+        switch id {
+        case 110...119, 417...421, 635, 694: return 1 // AT
+        case 120...129, 636, 695: return 2            // K98 / Súng trường
+        case 150...159, 637, 696: return 3            // Hoa cải / Shotgun (chùm 3)
+        case 140...149, 400, 401, 493, 504, 638, 697, 9504: return 4 // Súng chuối & Khỉ (4 viên)
+        case 160...169, 639, 698: return 3            // Súng cối (3 viên liên thanh)
+        case 130...139, 427...431, 640, 699: return 5 // Tiểu liên MG (5 viên liên thanh)
+        case 170...179, 491, 641, 700, 9600: return 1 // Súng Gà
+        case 180...189, 643, 702: return 1            // Rìu / Apache
+        case 190...199, 395, 422...426, 642, 701: return 1 // Boomerang & Captain
+        case 200...209, 644, 703: return 1            // Lazer
+        default: return 1
         }
-        return 1
     }
 
     /// Gộp các dòng trùng optId (vd: Nón DELTA IV/V/CN có 2 dòng May mắn) và nhân hệ số +cấp CN / Tăng cường

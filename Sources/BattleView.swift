@@ -461,11 +461,17 @@ struct ArmyBattleView: View {
                         .padding(.top, 4.0 * s)
                         .padding(.trailing, max(4.0, trailPad * 0.4))
 
-                        // Bảng lượt CTB chuẩn hình demo (mũi tên xanh turn.png + tên + đồng hồ nạp)
+                        // Bảng lượt CTB chuẩn gốc M[1310]: người đang tới lượt luôn cố định dòng đầu + mũi tên xanh turn.png
                         VStack(alignment: .trailing, spacing: 2.5 * s) {
-                            let sortedAlive = engine.fighters.filter { $0.isAlive }.sorted(by: { $0.reloadClock < $1.reloadClock })
+                            let activeId = engine.activeFighter?.id
+                            let sortedAlive = engine.fighters.filter { $0.isAlive }.sorted(by: { a, b in
+                                if a.id == activeId && b.id != activeId { return true }
+                                if b.id == activeId && a.id != activeId { return false }
+                                if a.reloadClock != b.reloadClock { return a.reloadClock < b.reloadClock }
+                                return a.id < b.id
+                            })
                             ForEach(sortedAlive) { f in
-                                let isCur = (engine.activeFighter?.id == f.id)
+                                let isCur = (activeId == f.id)
                                 let nameColor: Color = f.team == 0
                                     ? Color(red: 0.30, green: 0.92, blue: 1.0)
                                     : Color(red: 1.0, green: 0.86, blue: 0.24)
@@ -479,12 +485,16 @@ struct ArmyBattleView: View {
                                     Text("\(f.name):")
                                         .font(.system(size: 10.2 * s, weight: .heavy, design: .rounded))
                                         .foregroundColor(nameColor)
+                                        .lineLimit(1)
+                                        .fixedSize(horizontal: true, vertical: false)
                                         .shadow(color: Color.black.opacity(0.95), radius: 1.2, x: 0.8, y: 0.8)
                                     Text("\(f.reloadClock)")
                                         .font(.system(size: 10.2 * s, weight: .heavy, design: .monospaced))
                                         .foregroundColor(Color.white)
+                                        .lineLimit(1)
+                                        .fixedSize(horizontal: true, vertical: false)
                                         .shadow(color: Color.black.opacity(0.95), radius: 1.2, x: 0.8, y: 0.8)
-                                        .frame(minWidth: 16.0 * s, alignment: .trailing)
+                                        .frame(minWidth: 26.0 * s, alignment: .trailing)
                                 }
                             }
                         }
@@ -644,7 +654,7 @@ struct ArmyBattleView: View {
 
                         if usesForce2 {
                             HStack(spacing: 4.0 * s) {
-                                Button(action: { engine.force2TickValue = max(4, engine.force2TickValue - 1); engine.recomputeAimPreview() }) {
+                                Button(action: { engine.force2TickValue = max(0, engine.force2TickValue - 1); engine.recomputeAimPreview() }) {
                                     Text("-")
                                         .font(.system(size: 9.0 * s, weight: .heavy))
                                         .foregroundColor(Color.white)
@@ -652,10 +662,10 @@ struct ArmyBattleView: View {
                                         .background(Circle().fill(Color.black.opacity(0.65)))
                                 }
                                 .buttonStyle(.plain)
-                                Text("L2:\(engine.force2TickValue)")
-                                    .font(.system(size: 8.4 * s, weight: .heavy, design: .monospaced))
-                                    .foregroundColor(Color.yellow)
-                                Button(action: { engine.force2TickValue = min(26, engine.force2TickValue + 1); engine.recomputeAimPreview() }) {
+                                Text("L2:\(engine.force2TickValue)/30")
+                                    .font(.system(size: 8.2 * s, weight: .heavy, design: .monospaced))
+                                    .foregroundColor(engine.isAwaitingForce2 || engine.isChargingForce2 ? Color.cyan : Color.yellow)
+                                Button(action: { engine.force2TickValue = min(30, engine.force2TickValue + 1); engine.recomputeAimPreview() }) {
                                     Text("+")
                                         .font(.system(size: 9.0 * s, weight: .heavy))
                                         .foregroundColor(Color.white)
@@ -666,7 +676,10 @@ struct ArmyBattleView: View {
                             }
                             .padding(.horizontal, 6.0 * s)
                             .padding(.vertical, 2.5 * s)
-                            .background(Capsule().fill(Color.black.opacity(0.55)))
+                            .background(Capsule().fill(Color.black.opacity(0.62)))
+                            .overlay(
+                                Capsule().stroke((engine.isAwaitingForce2 || engine.isChargingForce2) ? Color.cyan.opacity(0.85) : Color.yellow.opacity(0.45), lineWidth: 1.0)
+                            )
                         }
 
                         rightCombatCluster(
@@ -888,8 +901,9 @@ struct ArmyBattleView: View {
             let innerSz = 37.5 * s
             let iconSz = 29.0 * s
             let pulseWave = 0.5 + 0.5 * Foundation.sin(engine.elapsedTime * 5.2)
+            let powUsable = canAct && powReady && !powArmed && !engine.usedItemThisTurn && !engine.isAnyChargeInProgress
             BattleHoldButton(
-                isEnabled: (canAct && powReady && !powArmed),
+                isEnabled: powUsable,
                 onPress: {
                     engine.togglePow()
                 },
@@ -990,9 +1004,9 @@ struct ArmyBattleView: View {
                     radius: powArmed ? 7.0 : (powReady ? 5.5 : 3.5),
                     y: 1.5
                 )
-                .opacity(canAct ? (powReady ? 1.0 : 0.72) : 0.46)
+                .opacity(canAct ? ((powReady && !engine.usedItemThisTurn) ? 1.0 : 0.56) : 0.46)
             }
-            .disabled(!canAct || !powReady || powArmed)
+            .disabled(!powUsable)
             .offset(x: -74.0 * s, y: -30.0 * s)
 
             // Nút Bắn tròn vàng bóng sang trọng có ngôi sao thoi phát sáng ở tâm
@@ -1043,10 +1057,10 @@ struct ArmyBattleView: View {
                                 .stroke(Color(red: 1.0, green: 0.95, blue: 0.66).opacity(0.85), lineWidth: 1.4)
                         )
 
-                    if canMidFlightF2 {
+                    if canMidFlightF2 || engine.isAwaitingForce2 || engine.isChargingForce2 {
                         Text("LỰC 2")
                             .font(.system(size: 9.8 * s, weight: .heavy, design: .rounded))
-                            .foregroundColor(Color.white)
+                            .foregroundColor(engine.isChargingForce2 ? Color.cyan : Color.white)
                             .shadow(color: .black, radius: 1.5)
                     } else {
                         Image(systemName: "sparkle")
@@ -1055,9 +1069,13 @@ struct ArmyBattleView: View {
                             .shadow(color: Color.white.opacity(0.75), radius: isDown ? 5.0 : 2.5)
                     }
 
-                    if isDown && engine.isChargingShot {
+                    if isDown && (engine.isChargingShot || engine.isChargingForce2) {
                         Circle()
-                            .stroke(Color(red: 1.0, green: 0.96, blue: 0.52), lineWidth: 2.6 * s)
+                            .stroke(engine.isChargingForce2 ? Color.cyan : Color(red: 1.0, green: 0.96, blue: 0.52), lineWidth: 2.6 * s)
+                            .frame(width: 64.0 * s, height: 64.0 * s)
+                    } else if engine.isAwaitingForce2 {
+                        Circle()
+                            .stroke(Color.cyan.opacity(0.85), lineWidth: 2.2 * s)
                             .frame(width: 64.0 * s, height: 64.0 * s)
                     }
                 }
@@ -1122,7 +1140,8 @@ struct ArmyBattleView: View {
                             .stroke(Color(red: 0.28, green: 0.52, blue: 0.80).opacity(0.75), lineWidth: 1.0)
                     )
 
-                // Phải: Thanh lực bắn 0/30 chuẩn gốc (hud_lineBack + hud_lineColor1 + vạch nhớ lực phát trước)
+                // Phải: Thanh lực bắn 0/30 chuẩn gốc (hỗ trợ 2 nhịp Lực 1 + Lực 2 cyan + vạch mốc Mod L2 & nhớ lực phát trước)
+                let inForce2Stage = engine.isAwaitingForce2 || engine.isChargingForce2
                 ZStack(alignment: .leading) {
                     threeSliceBar(prefix: "hud_lineBack", width: powerTrackW, height: trackH)
                     let pFillW = max(0.0, powerTrackW * max(0.0, min(1.0, chargePower)))
@@ -1130,8 +1149,39 @@ struct ArmyBattleView: View {
                         threeSliceBar(prefix: "hud_lineColor1", width: powerTrackW, height: trackH - 1.5)
                             .frame(width: pFillW, alignment: .leading)
                             .clipped()
+                            .opacity(inForce2Stage ? 0.35 : 1.0)
                     }
-                    if lastShotPower > 0.01 {
+                    if inForce2Stage {
+                        let f2FillW = max(0.0, powerTrackW * max(0.0, min(1.0, engine.chargeForce2Power)))
+                        if f2FillW > 1.0 {
+                            RoundedRectangle(cornerRadius: 2.0)
+                                .fill(
+                                    LinearGradient(
+                                        colors: [Color(red: 0.25, green: 0.92, blue: 1.0), Color(red: 0.08, green: 0.58, blue: 0.95)],
+                                        startPoint: .leading,
+                                        endPoint: .trailing
+                                    )
+                                )
+                                .frame(width: f2FillW, height: trackH - 2.0)
+                        }
+                        if engine.lockedForce1Int > 0 {
+                            let l1Frac = CGFloat(engine.lockedForce1Int) / 30.0
+                            Rectangle()
+                                .fill(Color(red: 1.0, green: 0.88, blue: 0.16))
+                                .frame(width: 2.0, height: trackH + 3.0)
+                                .offset(x: max(1.0, (powerTrackW - 2.0) * min(1.0, l1Frac)))
+                                .allowsHitTesting(false)
+                        }
+                        if engine.force2TickValue > 0 {
+                            let modL2Frac = CGFloat(engine.force2TickValue) / 30.0
+                            Rectangle()
+                                .fill(Color(red: 1.0, green: 0.36, blue: 0.18))
+                                .frame(width: 2.0, height: trackH + 3.0)
+                                .offset(x: max(1.0, (powerTrackW - 2.0) * min(1.0, modL2Frac)))
+                                .allowsHitTesting(false)
+                        }
+                    }
+                    if lastShotPower > 0.01 && !inForce2Stage {
                         Rectangle()
                             .fill(Color.white.opacity(0.92))
                             .frame(width: 1.6, height: trackH + 2.0)
@@ -1141,9 +1191,9 @@ struct ArmyBattleView: View {
                 }
                 .frame(width: powerTrackW, height: trackH)
 
-                Text("\(engine.currentForceInt)/30")
-                    .font(.system(size: 9.6 * s, weight: .heavy, design: .monospaced))
-                    .foregroundColor(Color.white)
+                Text(inForce2Stage ? "L2:\(engine.currentForce2Int)" : "\(engine.currentForceInt)/30")
+                    .font(.system(size: 9.2 * s, weight: .heavy, design: .monospaced))
+                    .foregroundColor(inForce2Stage ? Color.cyan : Color.white)
                     .shadow(color: Color.black.opacity(0.9), radius: 1.0)
                     .frame(width: forceTextW, alignment: .leading)
             }
@@ -1172,7 +1222,8 @@ struct ArmyBattleView: View {
                    (!engine.itemSlots[idx].used || (!engine.itemSlots[idx].isGun && engine.canGauntletReuseItem)) {
                     let slot = engine.itemSlots[idx]
                     let isReuse = slot.used
-                    let locked = !canAct || engine.usedItemThisTurn
+                    let powLockedItem = engine.activeFighter?.powArmed ?? false
+                    let locked = !canAct || engine.isAnyChargeInProgress || (!slot.isGun && (engine.usedItemThisTurn || powLockedItem))
                     Button(action: {
                         engine.useBaloItem(slotId: slot.id)
                     }) {
@@ -1235,7 +1286,7 @@ struct ArmyBattleView: View {
 
                 // Dải tiêu đề xanh sáng
                 Text(leftDrawerTab == 0
-                     ? (engine.usedItemThisTurn ? "Đã dùng item lượt này" : "Chọn vật phẩm (\(remainingItems)/\(slotCap))")
+                     ? ((engine.activeFighter?.powArmed ?? false) ? "Đã bật POW lượt này" : (engine.usedItemThisTurn ? "Đã dùng item lượt này" : "Chọn vật phẩm (\(remainingItems)/\(slotCap))"))
                      : "Chức năng")
                     .font(.system(size: 9.0 * s, weight: .heavy, design: .rounded))
                     .foregroundColor(engine.usedItemThisTurn && leftDrawerTab == 0 ? Color(red: 1.0, green: 0.92, blue: 0.42) : Color.white)
@@ -1251,7 +1302,8 @@ struct ArmyBattleView: View {
                                 if idx < engine.itemSlots.count,
                                    (!engine.itemSlots[idx].used || (!engine.itemSlots[idx].isGun && engine.canGauntletReuseItem)) {
                                     let slot = engine.itemSlots[idx]
-                                    let locked = !engine.isPlayerTurnInteractive || engine.usedItemThisTurn
+                                    let powLockedItem = engine.activeFighter?.powArmed ?? false
+                                    let locked = !engine.isPlayerTurnInteractive || engine.isAnyChargeInProgress || (!slot.isGun && (engine.usedItemThisTurn || powLockedItem))
                                     Button(action: {
                                         engine.useBaloItem(slotId: slot.id)
                                         withAnimation(.easeOut(duration: 0.14)) { showLeftDrawer = false }
@@ -2235,20 +2287,19 @@ private struct BattleWorldCanvas: View {
                     let alpha: Double
                     let scaleMul: CGFloat
                     if puff.age < puff.holdDuration {
-                        // Giai đoạn 1 (~0.48s): khói cuộn tròn dày đặc (khung đầu 0..2)
-                        let earlySpan = max(1, min(3, frames.count - 2))
-                        let step = Int(puff.age / 0.12)
-                        fIdx = (puff.startFrame + step) % earlySpan
-                        alpha = 0.94
-                        scaleMul = 0.88 + CGFloat(puff.age / max(0.01, puff.holdDuration)) * 0.18
+                        // Giai đoạn 1 (~0.10s): khói tròn gọn ngay sau đuôi đạn
+                        let holdFrac = min(1.0, max(0.0, puff.age / max(0.01, puff.holdDuration)))
+                        fIdx = min(frames.count - 1, puff.startFrame + Int(holdFrac * 1.5))
+                        alpha = 0.86
+                        scaleMul = 0.84 + CGFloat(holdFrac) * 0.16
                     } else {
-                        // Giai đoạn 2 (~0.75s): chuyển dần sang các khung khói vỡ hạt & tan mờ hoàn toàn
+                        // Giai đoạn 2 (~0.28s): chạy hết các khung khói vỡ hạt & tan sạch hoàn toàn
                         let fadeFrac = min(1.0, max(0.0, (puff.age - puff.holdDuration) / max(0.01, puff.fadeDuration)))
-                        let startDissolve = min(frames.count - 1, max(1, frames.count / 3))
+                        let startDissolve = min(frames.count - 1, max(1, puff.startFrame + 1))
                         let remFrames = max(1, frames.count - startDissolve)
                         fIdx = min(frames.count - 1, startDissolve + Int(fadeFrac * Double(remFrames)))
-                        alpha = max(0.0, 0.92 * (1.0 - fadeFrac * 0.88))
-                        scaleMul = 1.06 + CGFloat(fadeFrac) * 0.14
+                        alpha = max(0.0, 0.84 * (1.0 - fadeFrac))
+                        scaleMul = 1.0 + CGFloat(fadeFrac) * 0.10
                     }
                     let sz = puff.sizePx * scaleMul * s
                     context.drawLayer { layer in

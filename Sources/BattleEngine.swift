@@ -226,10 +226,62 @@ struct BattleWeaponBallistics {
         return "hud_circle_60.png"
     }
 
+    /// Bảng ánh xạ cứng 1-1 giữa itemId gốc (`dataItem`) -> nhánh `sub` (0..10) chuẩn GameLogic.dll (M[792] / M[195] / M[718] / M[2820])
+    static func canonicalSubBranch(forItemId wid: Int, fallbackName: String) -> Int {
+        switch wid {
+        // sub = 0: AT / Rocket (bulletType = 0 · 1 viên · gió 80% · trọng lực 100% · góc -45..90)
+        case 110...119, 392, 393, 413, 414, 417...421, 575, 635, 648, 694, 706:
+            return 0
+        // sub = 1: Súng trường K98 / Garand / Carbine / Dragunov / MG36 (bulletType = 1 · 2 viên · POW 6 viên xuyên đất)
+        case 120...129, 391, 394, 396, 415, 464, 465, 490, 636, 695:
+            return 1
+        // sub = 2: Súng Hoa cải / Shotgun (bulletType = 2 · 3 viên tỏa chùm [-5,0,5] · POW 7 viên [-9..+9] · gió 80% · trọng lực 60% · góc -45..90)
+        case 150...159, 637, 696:
+            return 2
+        // sub = 3: Súng chuối & Khỉ / Hawk Eyes (bulletType = 9 · 4 viên tỏa [-6,-2,2,6] · gió 40% · trọng lực 90% · góc 30..90)
+        case 140...149, 397, 400, 401, 462, 493, 504, 638, 693, 697, 9504:
+            return 3
+        // sub = 4: Súng cối / Rocket cối (bulletType = 10 · 3 viên liên thanh · gió 50% · trọng lực 80% · góc 20..90)
+        case 160...169, 639, 698:
+            return 4
+        // sub = 5: Tiểu liên MG42 / MG60 / M134 / Vulcan / XM196 (bulletType = 11 · 5 viên liên thanh · POW 10 viên · gió 30% · trọng lực 90% · góc 0..90)
+        case 130...139, 427...431, 576, 640, 699:
+            return 5
+        // sub = 6: Súng Gà / Chiến Giáp Đen Cam (bulletType = 19 · 1 viên · Lực 2 thả trứng · gió 20% · trọng lực 50% · góc -45..90)
+        case 170...179, 491, 641, 700, 9600:
+            return 6
+        // sub = 7: Boomerang & Captain (bulletType = 21 · 1 viên quay đầu sau đỉnh · gió 10% · trọng lực 50% · góc 1..90)
+        case 190...199, 395, 422...426, 435, 436, 586, 642, 701:
+            return 7
+        // sub = 8: Rìu / Apache (bulletType = 17 · 1 viên · Lực 2 tách 3 · gió 30% · trọng lực 100% · góc -45..90)
+        case 180...189, 643, 702:
+            return 8
+        // sub = 9: Lazer & Ultron / Mark 50 (bulletType = 49 · 1 viên · đỉnh bắn tia thẳng · gió 40% · trọng lực 70% · góc 20..90)
+        case 200...209, 398, 416, 463, 644, 671, 703:
+            return 9
+        // sub = 10: Bom Boss (295)
+        case 295:
+            return 10
+        default:
+            let lower = fallbackName.lowercased()
+            if lower.contains("k98") || lower.contains("garand") || lower.contains("carbine") || lower.contains("dragunov") || lower.contains("mg36") { return 1 }
+            if lower.contains("flint") || lower.contains("rm-870") || lower.contains("leone") || lower.contains("gp-30") || lower.contains("m1216") { return 2 }
+            if lower.contains("chuối") || lower.contains("khỉ") { return 3 }
+            if lower.contains("cối") || lower.contains("rocket") { return 4 }
+            if lower.contains("mg42") || lower.contains("mg60") || lower.contains("m134") || lower.contains("vulcan") || lower.contains("xm196") || lower.contains("m61") { return 5 }
+            if lower.contains("gà") { return 6 }
+            if lower.contains("boomerang") || lower.contains("captain") { return 7 }
+            if lower.contains("rìu") || lower.contains("apache") { return 8 }
+            if lower.contains("lazer") || lower.contains("ultron") { return 9 }
+            return 0
+        }
+    }
+
     static func resolve(weaponItem: ShopItemDef?, equippedSkinId: Int?) -> BattleWeaponBallistics {
-        if equippedSkinId == 395 || weaponItem?.id == 395 {
+        let wid = equippedSkinId ?? weaponItem?.id ?? 110
+        if wid == 395 || weaponItem?.id == 395 {
             return BattleWeaponBallistics(
-                gunIndex: 7, bulletType: 21, minAngleDeg: 1, maxAngleDeg: 90,
+                gunIndex: 7, bulletType: 21, minAngleDeg: 1, maxAngleDeg: 89,
                 windScale: 10, gravity: 50, powWindScale: 10, powGravity: 50,
                 spreadAngles: [0], bulletsPerShot: 1, powBulletsPerShot: 2, shotDelayTicks: 10,
                 usesForce2: false, isBoomerang: true, isLaser: false,
@@ -237,9 +289,9 @@ struct BattleWeaponBallistics {
                 craterRadius: 20, spinsInFlight: true, isDarkOrangeChicken: false, isCaptainShield: true
             )
         }
-        if equippedSkinId == 9600 || weaponItem?.id == 9600 {
+        if wid == 9600 || weaponItem?.id == 9600 {
             return BattleWeaponBallistics(
-                gunIndex: 6, bulletType: 19, minAngleDeg: -45, maxAngleDeg: 90,
+                gunIndex: 6, bulletType: 19, minAngleDeg: -45, maxAngleDeg: 89,
                 windScale: 20, gravity: 50, powWindScale: 20, powGravity: 50,
                 spreadAngles: [0], bulletsPerShot: 1, powBulletsPerShot: 1, shotDelayTicks: 0,
                 usesForce2: true, isBoomerang: false, isLaser: false,
@@ -247,9 +299,9 @@ struct BattleWeaponBallistics {
                 craterRadius: 22, spinsInFlight: false, isDarkOrangeChicken: true
             )
         }
-        if weaponItem?.id == 9504 {
+        if wid == 9504 || weaponItem?.id == 9504 {
             return BattleWeaponBallistics(
-                gunIndex: 3, bulletType: 9, minAngleDeg: 30, maxAngleDeg: 90,
+                gunIndex: 3, bulletType: 9, minAngleDeg: 30, maxAngleDeg: 89,
                 windScale: 40, gravity: 90, powWindScale: 40, powGravity: 90,
                 spreadAngles: [-6, -2, 2, 6], bulletsPerShot: 4, powBulletsPerShot: 4, shotDelayTicks: 0,
                 usesForce2: false, isBoomerang: false, isLaser: false,
@@ -257,150 +309,168 @@ struct BattleWeaponBallistics {
                 craterRadius: 22, spinsInFlight: true, isDarkOrangeChicken: false
             )
         }
-        let lower = (weaponItem?.name ?? "AT4").lowercased()
-        if lower.contains("k98") || lower.contains("garand") || lower.contains("carbine") || lower.contains("dragunov") || lower.contains("mg36") {
-            let wid = weaponItem?.id ?? 120
+
+        let sub = canonicalSubBranch(forItemId: weaponItem?.id ?? wid, fallbackName: weaponItem?.name ?? "AT4")
+        let actualId = weaponItem?.id ?? wid
+
+        switch sub {
+        case 1:
+            // Súng trường K98..Kim cương (sub=1 -> bulletType=1 · 2 viên · POW 6 viên liên thanh, KHÔNG xuyên đất chuẩn M[195]+M[2820] · gió 50% · trọng lực 50% · góc -45..90)
             let k98Tier: Int
             let k98Sprite: String
-            let k98Frames: Int
-            if wid == 120 || lower == "k98" {
-                k98Tier = 1; k98Sprite = "bull_k98_1.png"; k98Frames = 1
-            } else if wid == 121 || lower.contains("garand") {
-                k98Tier = 2; k98Sprite = "bull_k98_2.png"; k98Frames = 1
-            } else if wid == 122 || lower.contains("carbine") {
-                k98Tier = 3; k98Sprite = "bull_k98_3.png"; k98Frames = 1
-            } else if wid == 123 || wid == 636 {
-                k98Tier = 4; k98Sprite = "bull_k98_4.png"; k98Frames = 1
-            } else {
-                k98Tier = 0; k98Sprite = "bull_sniper.png"; k98Frames = 4
+            switch actualId {
+            case 120: k98Tier = 1; k98Sprite = "bull_k98_1.png"
+            case 121: k98Tier = 2; k98Sprite = "bull_k98_2.png"
+            case 122: k98Tier = 3; k98Sprite = "bull_k98_3.png"
+            default:  k98Tier = 4; k98Sprite = "bull_k98_4.png"
             }
             return BattleWeaponBallistics(
-                gunIndex: 1, bulletType: 1, minAngleDeg: -45, maxAngleDeg: 90,
+                gunIndex: 1, bulletType: 1, minAngleDeg: -45, maxAngleDeg: 89,
                 windScale: 50, gravity: 50, powWindScale: 50, powGravity: 50,
-                spreadAngles: [0], bulletsPerShot: 2, powBulletsPerShot: 6, shotDelayTicks: 8,
+                spreadAngles: [0], bulletsPerShot: 2, powBulletsPerShot: 6, shotDelayTicks: 10,
                 usesForce2: false, isBoomerang: false, isLaser: false,
-                style: .rifle, spriteName: k98Sprite, spriteFrames: k98Frames,
-                explosionName: k98Tier > 0 ? "eff_k98_hit\(k98Tier).png" : "eff_no.png",
-                explosionFrames: k98Tier > 0 ? 11 : 5,
+                style: .rifle, spriteName: k98Sprite, spriteFrames: 1,
+                explosionName: "eff_k98_hit\(k98Tier).png",
+                explosionFrames: 11,
                 craterRadius: 15, spinsInFlight: false, isDarkOrangeChicken: false,
                 k98VfxTier: k98Tier
             )
-        } else if lower.contains("mg42") || lower.contains("mg60") || lower.contains("m134") || lower.contains("vulcan") || lower.contains("xm196") || lower.contains("m61") {
-            let wid = weaponItem?.id ?? 130
-            let mgTier: Int
-            let mgSprite: String
-            if wid == 130 || lower == "mg42" {
-                mgTier = 1; mgSprite = "bull_mg_1.png"
-            } else if wid == 131 || lower.contains("mg60") {
-                mgTier = 2; mgSprite = "bull_mg_2.png"
-            } else if wid == 132 || lower.contains("m134") {
-                mgTier = 3; mgSprite = "bull_mg_3.png"
-            } else if wid == 133 || (427...431).contains(wid) || wid == 640 {
-                mgTier = 4; mgSprite = "bull_mg_4.png"
-            } else {
-                mgTier = 0; mgSprite = "bull_dan.png"
-            }
+
+        case 2:
+            // Hoa cải / Shotgun (sub=2 -> bulletType=2 · 3 viên tỏa chùm [-5,0,5] · POW 7 viên · gió 80% · trọng lực 60% · góc -45..90)
             return BattleWeaponBallistics(
-                gunIndex: 2, bulletType: 2, minAngleDeg: -45, maxAngleDeg: 90,
+                gunIndex: 2, bulletType: 2, minAngleDeg: -45, maxAngleDeg: 89,
                 windScale: 80, gravity: 60, powWindScale: 80, powGravity: 60,
                 spreadAngles: [-5, 0, 5], bulletsPerShot: 3, powBulletsPerShot: 7, shotDelayTicks: 0,
                 usesForce2: false, isBoomerang: false, isLaser: false,
-                style: .machineGun, spriteName: mgSprite, spriteFrames: 1,
-                explosionName: mgTier > 0 ? "eff_mg_hit\(mgTier).png" : "eff_no.png",
-                explosionFrames: mgTier > 0 ? 11 : 5,
-                craterRadius: 12, spinsInFlight: false, isDarkOrangeChicken: false,
-                mgVfxTier: mgTier
+                style: .shotgun, spriteName: "bull_cannon.png", spriteFrames: 2,
+                explosionName: "eff_no.png", explosionFrames: 5,
+                craterRadius: 14, spinsInFlight: false, isDarkOrangeChicken: false
             )
-        } else if lower.contains("chuối") {
+
+        case 3:
+            // Súng chuối & Khỉ (sub=3 -> bulletType=9 · 4 viên tỏa [-6,-2,2,6] · gió 40% · trọng lực 90% · góc 30..90)
             return BattleWeaponBallistics(
-                gunIndex: 3, bulletType: 9, minAngleDeg: 30, maxAngleDeg: 90,
+                gunIndex: 3, bulletType: 9, minAngleDeg: 30, maxAngleDeg: 89,
                 windScale: 40, gravity: 90, powWindScale: 40, powGravity: 90,
                 spreadAngles: [-6, -2, 2, 6], bulletsPerShot: 4, powBulletsPerShot: 4, shotDelayTicks: 0,
                 usesForce2: false, isBoomerang: false, isLaser: false,
-                style: .banana, spriteName: "bull_chuoi.png", spriteFrames: 1, explosionName: "eff_ex3.png", explosionFrames: 4,
+                style: .banana, spriteName: "bull_chuoi.png", spriteFrames: 1,
+                explosionName: "eff_ex3.png", explosionFrames: 4,
                 craterRadius: 18, spinsInFlight: true, isDarkOrangeChicken: false
             )
-        } else if lower.contains("flint") || lower.contains("rm-870") || lower.contains("leone") || lower.contains("gp-30") || lower.contains("m1216") {
+
+        case 4:
+            // Súng cối / Rocket (sub=4 -> bulletType=10 · 3 viên liên thanh · gió 50% · trọng lực 80% · góc 20..90)
             return BattleWeaponBallistics(
-                gunIndex: 4, bulletType: 10, minAngleDeg: 20, maxAngleDeg: 90,
+                gunIndex: 4, bulletType: 10, minAngleDeg: 20, maxAngleDeg: 89,
                 windScale: 50, gravity: 80, powWindScale: 50, powGravity: 80,
-                spreadAngles: [0], bulletsPerShot: 3, powBulletsPerShot: 5, shotDelayTicks: 8,
+                spreadAngles: [0], bulletsPerShot: 3, powBulletsPerShot: 3, shotDelayTicks: 10,
                 usesForce2: false, isBoomerang: false, isLaser: false,
-                style: .shotgun, spriteName: "bull_cannon.png", spriteFrames: 2, explosionName: "eff_no.png", explosionFrames: 5,
-                craterRadius: 14, spinsInFlight: false, isDarkOrangeChicken: false
-            )
-        } else if lower.contains("cối") || lower.contains("rocket") {
-            return BattleWeaponBallistics(
-                gunIndex: 5, bulletType: 11, minAngleDeg: 0, maxAngleDeg: 90,
-                windScale: 30, gravity: 90, powWindScale: 30, powGravity: 90,
-                spreadAngles: [0], bulletsPerShot: 5, powBulletsPerShot: 10, shotDelayTicks: 7,
-                usesForce2: false, isBoomerang: false, isLaser: false,
-                style: .mortar, spriteName: "bull_bomb.png", spriteFrames: 2, explosionName: "eff_ex3.png", explosionFrames: 4,
+                style: .mortar, spriteName: "bull_bomb.png", spriteFrames: 2,
+                explosionName: "eff_ex3.png", explosionFrames: 4,
                 craterRadius: 17, spinsInFlight: true, isDarkOrangeChicken: false
             )
-        } else if lower.contains("gà") {
+
+        case 5:
+            // Tiểu liên MG42..M61/XM196 (sub=5 -> bulletType=11 · 5 viên liên thanh · POW 10 viên · gió 30% · trọng lực 90% · góc 0..90)
+            let mgTier: Int
+            let mgSprite: String
+            switch actualId {
+            case 130: mgTier = 1; mgSprite = "bull_mg_1.png"
+            case 131: mgTier = 2; mgSprite = "bull_mg_2.png"
+            case 132: mgTier = 3; mgSprite = "bull_mg_3.png"
+            default:  mgTier = 4; mgSprite = "bull_mg_4.png"
+            }
             return BattleWeaponBallistics(
-                gunIndex: 6, bulletType: 19, minAngleDeg: -45, maxAngleDeg: 90,
+                gunIndex: 5, bulletType: 11, minAngleDeg: 0, maxAngleDeg: 89,
+                windScale: 30, gravity: 90, powWindScale: 30, powGravity: 90,
+                spreadAngles: [0], bulletsPerShot: 5, powBulletsPerShot: 10, shotDelayTicks: 10,
+                usesForce2: false, isBoomerang: false, isLaser: false,
+                style: .machineGun, spriteName: mgSprite, spriteFrames: 1,
+                explosionName: "eff_mg_hit\(mgTier).png",
+                explosionFrames: 11,
+                craterRadius: 12, spinsInFlight: false, isDarkOrangeChicken: false,
+                mgVfxTier: mgTier
+            )
+
+        case 6:
+            // Súng Gà (sub=6 -> bulletType=19 · 1 viên · Lực 2 thả trứng · gió 20% · trọng lực 50% · góc -45..90)
+            return BattleWeaponBallistics(
+                gunIndex: 6, bulletType: 19, minAngleDeg: -45, maxAngleDeg: 89,
                 windScale: 20, gravity: 50, powWindScale: 20, powGravity: 50,
                 spreadAngles: [0], bulletsPerShot: 1, powBulletsPerShot: 1, shotDelayTicks: 0,
                 usesForce2: true, isBoomerang: false, isLaser: false,
-                style: .chicken, spriteName: "bull_chicken.png", spriteFrames: 1, explosionName: "eff_ex3.png", explosionFrames: 4,
+                style: .chicken, spriteName: "bull_chicken.png", spriteFrames: 1,
+                explosionName: "eff_ex3.png", explosionFrames: 4,
                 craterRadius: 20, spinsInFlight: false, isDarkOrangeChicken: false
             )
-        } else if lower.contains("boomerang") {
+
+        case 7:
+            // Boomerang (sub=7 -> bulletType=21 · 1 viên quay đầu sau đỉnh cả thường & POW chuẩn M[2820] · gió 10% · trọng lực 50% · góc 1..90)
             return BattleWeaponBallistics(
-                gunIndex: 7, bulletType: 21, minAngleDeg: 1, maxAngleDeg: 90,
-                windScale: 10, gravity: 50, powWindScale: 80, powGravity: 100,
+                gunIndex: 7, bulletType: 21, minAngleDeg: 1, maxAngleDeg: 89,
+                windScale: 10, gravity: 50, powWindScale: 10, powGravity: 50,
                 spreadAngles: [0], bulletsPerShot: 1, powBulletsPerShot: 1, shotDelayTicks: 0,
                 usesForce2: false, isBoomerang: true, isLaser: false,
-                style: .boomerang, spriteName: "bull_boomerang.png", spriteFrames: 1, explosionName: "eff_no.png", explosionFrames: 5,
+                style: .boomerang, spriteName: "bull_boomerang.png", spriteFrames: 1,
+                explosionName: "eff_no.png", explosionFrames: 5,
                 craterRadius: 19, spinsInFlight: true, isDarkOrangeChicken: false
             )
-        } else if lower.contains("rìu") || lower.contains("apache") {
+
+        case 8:
+            // Rìu / Apache (sub=8 -> bulletType=17 · 1 viên · Lực 2 tách 3 · gió 30% · trọng lực 100% · góc -45..90)
             return BattleWeaponBallistics(
-                gunIndex: 8, bulletType: 17, minAngleDeg: -45, maxAngleDeg: 90,
+                gunIndex: 8, bulletType: 17, minAngleDeg: -45, maxAngleDeg: 89,
                 windScale: 30, gravity: 100, powWindScale: 30, powGravity: 100,
                 spreadAngles: [0], bulletsPerShot: 1, powBulletsPerShot: 1, shotDelayTicks: 0,
                 usesForce2: true, isBoomerang: false, isLaser: false,
-                style: .axe, spriteName: "bull_axe.png", spriteFrames: 1, explosionName: "eff_ex3.png", explosionFrames: 4,
+                style: .axe, spriteName: "bull_axe.png", spriteFrames: 1,
+                explosionName: "eff_ex3.png", explosionFrames: 4,
                 craterRadius: 20, spinsInFlight: true, isDarkOrangeChicken: false
             )
-        } else if lower.contains("lazer") {
+
+        case 9:
+            // Lazer (sub=9 -> bulletType=49 · 1 viên · lên đỉnh bắn tia thẳng chuẩn M[2806]+M[2823] · gió 40% · trọng lực 70% · góc 20..90)
             return BattleWeaponBallistics(
-                gunIndex: 9, bulletType: 49, minAngleDeg: 20, maxAngleDeg: 90,
-                windScale: 40, gravity: 70, powWindScale: 0, powGravity: 0,
+                gunIndex: 9, bulletType: 49, minAngleDeg: 20, maxAngleDeg: 89,
+                windScale: 40, gravity: 70, powWindScale: 40, powGravity: 70,
                 spreadAngles: [0], bulletsPerShot: 1, powBulletsPerShot: 1, shotDelayTicks: 0,
                 usesForce2: false, isBoomerang: false, isLaser: true,
-                style: .laser, spriteName: "bull_laser.png", spriteFrames: 8, explosionName: "eff_electric.png", explosionFrames: 4,
+                style: .laser, spriteName: "bull_laser.png", spriteFrames: 8,
+                explosionName: "eff_electric.png", explosionFrames: 4,
                 craterRadius: 22, spinsInFlight: false, isDarkOrangeChicken: false
             )
-        } else {
-            let wid = weaponItem?.id ?? 110
+
+        case 10:
+            // Bom Boss (295)
+            return BattleWeaponBallistics(
+                gunIndex: 0, bulletType: 6, minAngleDeg: -45, maxAngleDeg: 89,
+                windScale: 70, gravity: 90, powWindScale: 70, powGravity: 90,
+                spreadAngles: [0], bulletsPerShot: 1, powBulletsPerShot: 1, shotDelayTicks: 0,
+                usesForce2: false, isBoomerang: false, isLaser: false,
+                style: .itemBomb, spriteName: "bull_bomb.png", spriteFrames: 2,
+                explosionName: "eff_nuke.png", explosionFrames: 4,
+                craterRadius: 34, spinsInFlight: true, isDarkOrangeChicken: false
+            )
+
+        default:
+            // AT4..Javelin/Stinger/Kim cương (sub=0 -> bulletType=0 · 1 viên · gió 80% · trọng lực 100% cả thường & POW chuẩn M[2820] · góc -45..90)
             let atSprite: String
             let atSmoke: String
-            let atSmokeF: Int
-            if wid == 110 {
-                // AT 1 (AT4): Đạn đen + khói đen
-                atSprite = "bull_at1.png"; atSmoke = "eff_smoke_at1.png"; atSmokeF = 6
-            } else if wid == 111 {
-                // AT 2 (M72 LAW): Đạn bạc + khói bạc
-                atSprite = "bull_at2.png"; atSmoke = "eff_smoke_at2.png"; atSmokeF = 6
-            } else if wid == 112 {
-                // AT 3 (RPG-7): Đạn xanh lá + khói xanh lá
-                atSprite = "bull_at3.png"; atSmoke = "eff_smoke_at3.png"; atSmokeF = 6
-            } else if wid == 113 || (417...421).contains(wid) || wid == 635 {
-                // AT 4 (Javelin / Gamma / Noel): Đạn đỏ + khói đỏ
-                atSprite = "bull_at4.png"; atSmoke = "eff_smoke_at4.png"; atSmokeF = 6
-            } else {
-                atSprite = "bull_rocket.png"; atSmoke = "eff_smoke2.png"; atSmokeF = 7
+            switch actualId {
+            case 110: atSprite = "bull_at1.png"; atSmoke = "eff_smoke_at1.png"
+            case 111: atSprite = "bull_at2.png"; atSmoke = "eff_smoke_at2.png"
+            case 112: atSprite = "bull_at3.png"; atSmoke = "eff_smoke_at3.png"
+            default:  atSprite = "bull_at4.png"; atSmoke = "eff_smoke_at4.png"
             }
             return BattleWeaponBallistics(
-                gunIndex: 0, bulletType: 0, minAngleDeg: -45, maxAngleDeg: 90,
-                windScale: 80, gravity: 100, powWindScale: 0, powGravity: 100,
+                gunIndex: 0, bulletType: 0, minAngleDeg: -45, maxAngleDeg: 89,
+                windScale: 80, gravity: 100, powWindScale: 80, powGravity: 100,
                 spreadAngles: [0], bulletsPerShot: 1, powBulletsPerShot: 1, shotDelayTicks: 0,
                 usesForce2: false, isBoomerang: false, isLaser: false,
                 style: .rocket, spriteName: atSprite, spriteFrames: 1,
-                smokeSpriteName: atSmoke, smokeFrames: atSmokeF,
+                smokeSpriteName: atSmoke, smokeFrames: 6,
                 explosionName: "eff_ex3.png", explosionFrames: 4,
                 craterRadius: 18, spinsInFlight: false, isDarkOrangeChicken: false
             )
@@ -623,28 +693,35 @@ final class BattleTerrainBuffer {
     private func holeMaskFilename(forRadius radius: Int, bulletType: Int, isPow: Bool, itemId: Int?) -> String {
         if let iid = itemId {
             switch iid {
-            case 226, 258: return "hole_h55x50.png"      // Bom phá đất, Bom tự sát
-            case 227, 237, 250: return "hole_hgrenade.png" // Lựu đạn, Chuột gắn bom, Bom hẹn giờ
-            case 228: return "hole_h55x50.png"           // Bom B52
-            case 231: return "hole_hrangcua.png"         // Đạn trái phá
-            case 235, 239, 240, 242, 245, 246: return "hole_h36x30.png" // Laze, Xuyên đất, Sao băng, Khoan đất, Chong chóng, UFO
-            case 238, 241: return "hole_smallhole.png"   // Tên lửa x4, Mưa đạn
-            case 243: return "hole_h14x12.png"           // Bom độc
+            case 226: return "hole_hrangcua.png"         // Bom phá đất (bt=6 -> hole[6] chuẩn M[542])
+            case 227: return "hole_h14x12.png"           // Lựu đạn (bt=7 -> hole[8] chuẩn M[542])
+            case 228, 258: return "hole_h55x50.png"      // Bom B52 (bt=3 -> hole[9]), Bom tự sát
+            case 231: return "hole_h32x26.png"           // Đạn trái phá (bt=16 -> hole[0] chuẩn M[542])
+            case 237, 250: return "hole_hgrenade.png"    // Chuột gắn bom (bt=22), Bom hẹn giờ (bt=57) -> hole[7]
+            case 235: return "hole_h32x26.png"           // Đạn Laze (bt=14/49 -> hole[0])
+            case 239, 240, 242, 245, 246: return "hole_h36x30.png" // Xuyên đất, Sao băng (bt=24), Khoan (bt=52), UFO (bt=48) -> hole[3]
+            case 238: return "hole_h32x26.png"           // Tên lửa x4 (bt=26 -> hole[0])
+            case 241, 243: return "hole_h14x12.png"      // Mưa đạn (bt=25 -> hole[8]), Bom độc
             default: break
             }
         }
         switch bulletType {
-        case 0:  return isPow ? "hole_h44x39.png" : "hole_h36x30.png"   // AT (36x30 chuẩn $Lfr[0]=3; POW mở rộng 44x39)
-        case 1:  return isPow ? "hole_h32x26.png" : "hole_smallhole.png"// K98 / Sniper ($Lfr[1]=1)
-        case 2:  return "hole_h32x26.png"                               // MG42 / Vulcan ($Lfr[2]=0)
-        case 9:  return isPow ? "hole_h36x30.png" : "hole_rangehole.png"// Súng Chuối ($Lfr[9]=5)
-        case 10: return isPow ? "hole_h36x30.png" : "hole_rocket.png"   // Súng Hoa Cải ($Lfr[10]=4)
-        case 11: return isPow ? "hole_h32x26.png" : "hole_smallhole.png"// Súng Cối ($Lfr[11]=2)
-        case 17, 18: return isPow ? "hole_h32x26.png" : "hole_smallhole.png" // Rìu / Apache ($Lfr[17]=2)
-        case 19: return "hole_smallhole.png"                            // Gà mẹ ($Lfr[19]=2)
-        case 20: return isPow ? "hole_h40x35.png" : "hole_h32x26.png"   // Trứng Gà ($Lfr[20]=0; POW 40x35)
-        case 21: return isPow ? "hole_h32x26.png" : "hole_smallhole.png"// Boomerang ($Lfr[21]=2)
-        case 49: return isPow ? "hole_h36x30.png" : "hole_h32x26.png"   // Lazer ($Lfr[49]=0)
+        case 0:  return isPow ? "hole_h44x39.png" : "hole_h36x30.png"   // AT (M[542]=3 -> h36x30)
+        case 1:  return isPow ? "hole_h32x26.png" : "hole_smallhole.png"// K98 / Sniper (M[542]=1 -> smallhole)
+        case 2:  return "hole_h32x26.png"                               // Hoa Cải / Shotgun (M[542]=0 -> h32x26)
+        case 3:  return "hole_h55x50.png"                               // Bom B52 rơi (M[542]=9 -> h55x50)
+        case 6:  return "hole_hrangcua.png"                             // Bom phá đất (M[542]=6 -> hrangcua)
+        case 7, 25: return "hole_h14x12.png"                            // Lựu đạn, Mưa đạn (M[542]=8 -> h14x12)
+        case 9:  return isPow ? "hole_h36x30.png" : "hole_rangehole.png"// Súng Chuối (M[542]=5 -> rangehole)
+        case 10: return isPow ? "hole_h36x30.png" : "hole_rocket.png"   // Súng Cối (M[542]=4 -> rocket)
+        case 11: return isPow ? "hole_h32x26.png" : "hole_smallhole.png"// Tiểu liên MG (M[542]=2 -> smallhole)
+        case 17, 18: return isPow ? "hole_h32x26.png" : "hole_smallhole.png" // Rìu / Apache (M[542]=2 -> smallhole)
+        case 19: return "hole_smallhole.png"                            // Gà mẹ (M[542]=2 -> smallhole)
+        case 20: return isPow ? "hole_h40x35.png" : "hole_h32x26.png"   // Trứng Gà (M[542]=0 -> h32x26)
+        case 21: return isPow ? "hole_h32x26.png" : "hole_smallhole.png"// Boomerang (M[542]=2 -> smallhole)
+        case 22, 57: return "hole_hgrenade.png"                         // Chuột gắn bom, Bom hẹn giờ (M[542]=7 -> hgrenade)
+        case 24, 48, 52: return "hole_h36x30.png"                       // Sao băng, UFO, Khoan đất (M[542]=3 -> h36x30)
+        case 49: return isPow ? "hole_h36x30.png" : "hole_h32x26.png"   // Lazer (M[542]=0 -> h32x26)
         default: break
         }
         if radius <= 14 { return "hole_h14x12.png" }
@@ -873,6 +950,13 @@ struct BattleFighter: Identifiable {
     var hitFlashTimer: Double = 0.0
     var hitShakeTimer: Double = 0.0
 
+    // Hoạt ảnh đổi súng chuẩn GameLogic.dll (M[761] cất [10,9,8,7] -> tráo súng -> M[738] rút [7,8,9,10])
+    var weaponSwapPhase: Int = 0
+    var weaponSwapTimer: Double = 0.0
+    var weaponSwapCf: Int = 10
+    var pendingSwapSlotId: UUID? = nil
+    var pendingSwapGunId: Int? = nil
+
     var hpRatio: Double {
         max(0.0, min(1.0, Double(hp) / Double(max(1, maxHP))))
     }
@@ -882,6 +966,7 @@ struct BattleFighter: Identifiable {
     }
 
     var displayCf: Int {
+        if weaponSwapPhase != 0 { return weaponSwapCf }
         if animState == .running { return animCf }
         if recoilTimer > 0.0 {
             return angleToAimCf(firing: true)
@@ -889,15 +974,17 @@ struct BattleFighter: Identifiable {
         return angleToAimCf(firing: false)
     }
 
+    /// Chuẩn 100% bảng ngưỡng góc ngắm M[742] trong GameLogic.dll:
+    /// <=-40 -> 17 · -40..-10 -> 16 · -10..10 -> 11 · 10..30 -> 12 · 30..60 -> 13 · 60..70 -> 14 · >70 -> 15
     private func angleToAimCf(firing: Bool) -> Int {
         let a = aimAngleDeg
         let idx: Int
-        if a < -25.0 { idx = 6 }
-        else if a < -5.0 { idx = 5 }
-        else if a < 15.0 { idx = 0 }
-        else if a < 35.0 { idx = 1 }
-        else if a < 55.0 { idx = 2 }
-        else if a < 75.0 { idx = 3 }
+        if a <= -40.0 { idx = 6 }
+        else if a <= -10.0 { idx = 5 }
+        else if a <= 10.0 { idx = 0 }
+        else if a <= 30.0 { idx = 1 }
+        else if a <= 60.0 { idx = 2 }
+        else if a <= 70.0 { idx = 3 }
         else { idx = 4 }
         return (firing ? 23 : 11) + idx
     }
@@ -1125,7 +1212,23 @@ final class ArmyBattleEngine: ObservableObject {
     @Published var isChargingShot: Bool = false
     var chargePower: CGFloat = 0.0
     var currentForceInt: Int = 0
+    /// Nạp Lực 2 hai nhịp chuẩn gốc GameLogic.dll (M[770]+M[771]+M[877]: kéo Lực 1 0..30 -> thả khóa -> kéo Lực 2 0..30)
+    @Published var isAwaitingForce2: Bool = false
+    @Published var isChargingForce2: Bool = false
+    @Published var lockedForce1Int: Int = 0
+    var chargeForce2Power: CGFloat = 0.0
+    var currentForce2Int: Int = 0
+    /// Mốc canh Lực 2 (Mod - L2 + từ 0..30 chuẩn M[2758], 0 = không tách tự động)
     @Published var force2TickValue: Int = 15
+
+    var isDualForceActiveForCurrentFighter: Bool {
+        guard let cur = activeFighter, cur.isPlayer else { return false }
+        return cur.ballistics.usesForce2 && cur.pendingItemId == nil
+    }
+
+    var isAnyChargeInProgress: Bool {
+        isChargingShot || isAwaitingForce2 || isChargingForce2
+    }
     @Published var showAimGuide: Bool = true
     var aimPaths: [BattleAimPath] = []
     var aimHitLabel: String = ""
@@ -1149,6 +1252,8 @@ final class ArmyBattleEngine: ObservableObject {
     private var queuedShots: [BattleQueuedShot] = []
     private var awaitingTurnAdvance: Bool = false
     private var turnAdvanceDelay: Double = 0.0
+    private var pendingTurnReloadCost: Int? = nil
+    private var turnItemReloadPenalty: Int = 0
     private var turnFlagTimer: Double = 0.0
     private var aiThinkTimer: Double = 0.0
     private var aiHasFiredThisTurn: Bool = false
@@ -1180,15 +1285,17 @@ final class ArmyBattleEngine: ObservableObject {
               projectiles.isEmpty,
               queuedShots.isEmpty,
               let cur = activeFighter else { return false }
-        return cur.isPlayer && cur.isAlive
+        return cur.isPlayer && cur.isAlive && cur.weaponSwapPhase == 0
     }
 
     var canGauntletReuseItem: Bool {
         guard isPlayerTurnInteractive,
+              !isAnyChargeInProgress,
               !usedItemThisTurn,
               gauntletReuseAvailable,
               let cur = activeFighter,
               cur.isPlayer,
+              !cur.powArmed,
               cur.gauntletStoneCount >= 4 else { return false }
         return itemSlots.contains(where: { $0.used && !$0.isGun })
     }
@@ -1272,7 +1379,7 @@ final class ArmyBattleEngine: ObservableObject {
         let pBallistics = BattleWeaponBallistics.resolve(weaponItem: weaponDef, equippedSkinId: inventory.loadout.equippedSkinItemId)
         let pName = playerName.isEmpty ? "Chiến Binh" : playerName
         let sp0 = spawnPoint(index: 0)
-        let startAngle = CGFloat(max(pBallistics.minAngleDeg, min(pBallistics.maxAngleDeg, 45)))
+        let startAngle = CGFloat(max(0, pBallistics.minAngleDeg))
 
         let moveCap = max(35, sum.movePx)
         var playerFighter = BattleFighter(
@@ -1347,7 +1454,7 @@ final class ArmyBattleEngine: ObservableObject {
             damage: botDmg,
             defReductionPct: (mode == .training) ? 5.0 : (8.0 * mult),
             luckPct: 6.0,
-            reloadTime: (mode == .training) ? max(100, sum.reloadTime) : 300,
+            reloadTime: (mode == .training) ? 280 : 300,
             reloadClock: 0,
             maxMovePx: 55.0,
             moveLeftPx: 55.0,
@@ -1376,20 +1483,25 @@ final class ArmyBattleEngine: ObservableObject {
         let cap = max(2, min(5, inventory.maxCombatBaloSlots))
         self.maxBaloSlots = cap
         var slots: [BattleItemSlotState] = []
+        var usedQtyByEntry: [UUID: Int] = [:]
+        var usedQtyByItem: [Int: Int] = [:]
         for s in inventory.combatBaloSlots {
             guard slots.count < cap else { break }
             guard let def = inventory.itemDef(forId: s.itemId) else { continue }
             let isGun = (def.itype == 5 && !def.isFullBodySkin)
             guard def.isPackableBattleItem || isGun else { continue }
-            slots.append(BattleItemSlotState(id: s.id, itemId: def.id, name: def.name, iconId: def.iconId, isGun: isGun, used: false))
-        }
-        if slots.isEmpty && mode == .training {
-            let defaults = Array([220, 221, 222, 225, 226].prefix(cap))
-            for iid in defaults {
-                if let def = inventory.itemDef(forId: iid) {
-                    slots.append(BattleItemSlotState(id: UUID(), itemId: def.id, name: def.name, iconId: def.iconId, isGun: false, used: false))
-                }
+            if let eid = s.bagEntryId {
+                guard let entry = inventory.bagEntries.first(where: { $0.id == eid && $0.quantity > 0 }) else { continue }
+                let already = usedQtyByEntry[eid] ?? 0
+                guard already < entry.quantity else { continue }
+                usedQtyByEntry[eid] = already + 1
+            } else {
+                let owned = inventory.quantityOfItemInBag(def.id)
+                let already = usedQtyByItem[def.id] ?? 0
+                guard already < owned else { continue }
+                usedQtyByItem[def.id] = already + 1
             }
+            slots.append(BattleItemSlotState(id: s.id, itemId: def.id, name: def.name, iconId: def.iconId, isGun: isGun, used: false))
         }
         self.itemSlots = slots
     }
@@ -1446,7 +1558,16 @@ final class ArmyBattleEngine: ObservableObject {
             triggerMidFlightForce2()
             return
         }
-        guard isPlayerTurnInteractive, !isChargingShot, !suppressChargeUntilRelease else { return }
+        guard isPlayerTurnInteractive, !suppressChargeUntilRelease else { return }
+        // Nhịp 2 (chuẩn M[770]+M[771] cho Gà & Rìu): nhấn giữ lần 2 để kéo Lực 2 từ 0..30
+        if isAwaitingForce2 {
+            guard !isChargingForce2 else { return }
+            isChargingForce2 = true
+            chargeForce2Power = 0.0
+            currentForce2Int = 0
+            return
+        }
+        guard !isChargingShot else { return }
         isChargingShot = true
         chargePower = 0.0
         currentForceInt = 1
@@ -1454,12 +1575,35 @@ final class ArmyBattleEngine: ObservableObject {
     }
 
     func releaseChargeShot() {
-        suppressChargeUntilRelease = false
+        if suppressChargeUntilRelease {
+            suppressChargeUntilRelease = false
+            return
+        }
+        // Kết thúc nhịp 2: thả tay để bắn với (lockedForce1Int, actualF2 0..30)
+        if isChargingForce2 {
+            isChargingForce2 = false
+            isAwaitingForce2 = false
+            let f1 = max(1, min(Self.maxForceInt, lockedForce1Int))
+            let f2 = max(0, min(Self.maxForceInt, currentForce2Int))
+            lockedForce1Int = 0
+            chargeForce2Power = 0.0
+            currentForce2Int = 0
+            fireActiveFighter(force: f1, force2Tick: f2)
+            return
+        }
         guard isChargingShot else { return }
         isChargingShot = false
         let forceInt = max(1, min(Self.maxForceInt, currentForceInt))
-        let f2 = max(3, min(28, force2TickValue))
-        fireActiveFighter(force: forceInt, force2Tick: f2)
+        if isDualForceActiveForCurrentFighter {
+            // Khóa Lực 1, chuyển sang chờ nhịp 2 kéo Lực 2 (0..30) chuẩn M[771]
+            lockedForce1Int = forceInt
+            isAwaitingForce2 = true
+            isChargingForce2 = false
+            chargeForce2Power = 0.0
+            currentForce2Int = 0
+            return
+        }
+        fireActiveFighter(force: forceInt, force2Tick: 0)
     }
 
     func triggerMidFlightForce2() {
@@ -1481,21 +1625,39 @@ final class ArmyBattleEngine: ObservableObject {
 
     func skipCurrentTurn() {
         guard isPlayerTurnInteractive else { return }
+        let fIdx = activeFighterIndex
+        let f = fighters[fIdx]
         isChargingShot = false
+        isAwaitingForce2 = false
+        isChargingForce2 = false
+        lockedForce1Int = 0
+        chargeForce2Power = 0.0
+        currentForce2Int = 0
+        suppressChargeUntilRelease = false
         chargePower = 0.0
         currentForceInt = 0
-        addFloatingText(x: fighters[activeFighterIndex].x, y: fighters[activeFighterIndex].y - 54.0, text: "Bỏ lượt", color: Color.white)
-        completeCurrentFighterAction(reloadFactor: 0.65)
+        moveInputDir = 0
+        angleInputDir = 0
+        fighters[fIdx].animState = .idle
+        addFloatingText(x: f.x, y: f.y - 54.0, text: "Bỏ lượt", color: Color.white)
+        let moveUsedRatio = max(0.0, min(1.0, Double(f.maxMovePx - f.moveLeftPx) / Double(max(1.0, f.maxMovePx))))
+        let movePenalty = Int((moveUsedRatio * 40.0).rounded())
+        let skipBase = min(120, max(60, Int((Double(f.reloadTime) * 0.45).rounded())))
+        completeCurrentFighterAction(explicitReloadCost: skipBase + movePenalty + turnItemReloadPenalty, delay: 0.36)
     }
 
     func togglePow() {
-        guard isPlayerTurnInteractive else { return }
+        guard isPlayerTurnInteractive, !isAnyChargeInProgress else { return }
+        guard !usedItemThisTurn else {
+            addFloatingText(x: fighters[activeFighterIndex].x, y: fighters[activeFighterIndex].y - 54.0, text: "Đã dùng item lượt này!", color: Color.orange, style: .status)
+            return
+        }
         guard !powLockedThisTurn else {
             addFloatingText(x: fighters[activeFighterIndex].x, y: fighters[activeFighterIndex].y - 54.0, text: "Lượt sau mới dùng được POW!", color: Color.orange, style: .status)
             return
         }
         guard fighters[activeFighterIndex].powMeter >= 100.0 else { return }
-        // Chuẩn gốc Mobi Army 3: bấm POW 1 lần là kích hoạt luôn cho lượt bắn này, bấm thêm không tự tắt ngược!
+        // Chuẩn gốc Mobi Army 3 (M[794]): bật POW sẽ khóa dùng Item chiến đấu trong cùng lượt (và bấm thêm không tự tắt ngược)
         guard !fighters[activeFighterIndex].powArmed else { return }
         fighters[activeFighterIndex].powArmed = true
         spawnOverheadIcon(for: activeFighterIndex, battleSpriteName: "hud_skill2.png", isPow: true)
@@ -1505,75 +1667,65 @@ final class ArmyBattleEngine: ObservableObject {
         recomputeAimPreview()
     }
 
-    /// Sinh 2 cụm khói tĩnh mỗi tick bay (tại điểm hiện tại + trung điểm với độ lệch ±3px) chuẩn 100% Bullet.$MVg + Smoke.$IjK
+    /// Sinh 1 cụm khói tĩnh gọn mỗi tick bay, tan nhanh đúng nhịp bản gốc GameLogic.dll (M[4033]/M[4034]: ~0.35s–0.50s)
     private func spawnStaticSmokeTrail(for p: BattleProjectile, fromX: Int, fromY: Int, toX: Int, toY: Int) {
         if p.isLaserBeam || p.laserInBeamPhase || p.isCaptainShield || p.mgVfxTier > 0 { return }
         if p.itemId == 221 || p.itemId == 235 || p.itemId == 247 { return }
 
-        let midX = CGFloat(fromX + toX) * 0.5
-        let midY = CGFloat(fromY + toY) * 0.5
-        let pts: [(CGFloat, CGFloat)] = [
-            (midX + CGFloat.random(in: -3.0...3.0), midY + CGFloat.random(in: -3.0...3.0)),
-            (CGFloat(toX) + CGFloat.random(in: -3.0...3.0), CGFloat(toY) + CGFloat.random(in: -3.0...3.0))
-        ]
+        let midX = CGFloat(fromX + toX) * 0.5 + CGFloat.random(in: -2.0...2.0)
+        let midY = CGFloat(fromY + toY) * 0.5 + CGFloat.random(in: -2.0...2.0)
 
         if p.isPow && p.k98VfxTier > 0 {
-            // POW dòng K98 (cấp 1..4): giữ luồng khói khí động học mảnh (1 cụm/tick) để tôn trọn vòng xoáy xé gió & lửa đẩy 20 frame
-            let pt = pts[1]
             smokePuffs.append(BattleSmokePuff(
-                x: pt.0, y: pt.1,
+                x: midX, y: midY,
                 spriteName: "eff_smoke2.png",
                 frameCount: 7,
-                startFrame: Int.random(in: 1...2),
-                holdDuration: Double.random(in: 0.28...0.38),
-                fadeDuration: Double.random(in: 0.54...0.74),
-                sizePx: CGFloat.random(in: 10.5...14.0),
+                startFrame: 1,
+                holdDuration: Double.random(in: 0.08...0.12),
+                fadeDuration: Double.random(in: 0.22...0.30),
+                sizePx: CGFloat.random(in: 9.5...12.0),
                 isAdditive: false
             ))
         } else if p.isPow {
-            for (idx, pt) in pts.enumerated() {
+            smokePuffs.append(BattleSmokePuff(
+                x: midX, y: midY,
+                spriteName: "eff_smokeFire.png",
+                frameCount: 7,
+                startFrame: 0,
+                holdDuration: Double.random(in: 0.12...0.18),
+                fadeDuration: Double.random(in: 0.28...0.38),
+                sizePx: CGFloat.random(in: 13.0...16.5),
+                isAdditive: false
+            ))
+            if p.tickCount % 2 == 0 {
                 smokePuffs.append(BattleSmokePuff(
-                    x: pt.0, y: pt.1,
-                    spriteName: "eff_smokeFire.png",
-                    frameCount: 7,
-                    startFrame: Int.random(in: 0...1),
-                    holdDuration: Double.random(in: 0.36...0.48),
-                    fadeDuration: Double.random(in: 0.55...0.80),
-                    sizePx: CGFloat.random(in: 15.0...19.5),
-                    isAdditive: false
+                    x: midX + CGFloat.random(in: -1.8...1.8),
+                    y: midY + CGFloat.random(in: -1.8...1.8),
+                    spriteName: "eff_redSmoke.png",
+                    frameCount: 5,
+                    startFrame: 0,
+                    holdDuration: 0.10,
+                    fadeDuration: 0.24,
+                    sizePx: CGFloat.random(in: 10.5...13.5),
+                    isAdditive: true
                 ))
-                if idx == 1 {
-                    smokePuffs.append(BattleSmokePuff(
-                        x: pt.0 + CGFloat.random(in: -2.0...2.0),
-                        y: pt.1 + CGFloat.random(in: -2.0...2.0),
-                        spriteName: "eff_redSmoke.png",
-                        frameCount: 5,
-                        startFrame: 0,
-                        holdDuration: 0.28,
-                        fadeDuration: 0.52,
-                        sizePx: CGFloat.random(in: 12.0...16.0),
-                        isAdditive: true
-                    ))
-                }
             }
         } else {
             let isCustomATSmoke = p.smokeSpriteName.hasPrefix("eff_smoke_at")
             let fCount = max(1, p.smokeFrames)
-            for pt in pts {
-                smokePuffs.append(BattleSmokePuff(
-                    x: pt.0, y: pt.1,
-                    spriteName: p.smokeSpriteName,
-                    frameCount: fCount,
-                    startFrame: Int.random(in: 0...min(2, max(0, fCount - 2))),
-                    holdDuration: Double.random(in: 0.44...0.56),
-                    fadeDuration: Double.random(in: 0.68...0.95),
-                    sizePx: isCustomATSmoke ? CGFloat.random(in: 15.5...20.5) : CGFloat.random(in: 13.0...17.5),
-                    isAdditive: false
-                ))
-            }
+            smokePuffs.append(BattleSmokePuff(
+                x: midX, y: midY,
+                spriteName: p.smokeSpriteName,
+                frameCount: fCount,
+                startFrame: 0,
+                holdDuration: isCustomATSmoke ? Double.random(in: 0.12...0.18) : Double.random(in: 0.08...0.13),
+                fadeDuration: isCustomATSmoke ? Double.random(in: 0.28...0.38) : Double.random(in: 0.24...0.34),
+                sizePx: isCustomATSmoke ? CGFloat.random(in: 13.5...17.0) : CGFloat.random(in: 10.5...13.5),
+                isAdditive: false
+            ))
         }
-        if smokePuffs.count > 260 {
-            smokePuffs.removeFirst(smokePuffs.count - 260)
+        if smokePuffs.count > 120 {
+            smokePuffs.removeFirst(smokePuffs.count - 120)
         }
     }
 
@@ -1673,65 +1825,105 @@ final class ArmyBattleEngine: ObservableObject {
         }
     }
 
+    private func commitPendingWeaponSwap(forFighterIndex fIdx: Int) {
+        guard fIdx >= 0 && fIdx < fighters.count,
+              let slotId = fighters[fIdx].pendingSwapSlotId,
+              let gunId = fighters[fIdx].pendingSwapGunId,
+              let sIdx = itemSlots.firstIndex(where: { $0.id == slotId }),
+              let inv = inventoryRef,
+              let newGun = inv.itemDef(forId: gunId) else {
+            if fIdx >= 0 && fIdx < fighters.count {
+                fighters[fIdx].pendingSwapSlotId = nil
+                fighters[fIdx].pendingSwapGunId = nil
+            }
+            return
+        }
+
+        fighters[fIdx].pendingSwapSlotId = nil
+        fighters[fIdx].pendingSwapGunId = nil
+
+        let prevWeaponId = fighters[fIdx].equippedWeaponId
+        let prevDef = prevWeaponId.flatMap { inv.itemDef(forId: $0) }
+        let newBall = BattleWeaponBallistics.resolve(weaponItem: newGun, equippedSkinId: newGun.isFullBodySkin ? newGun.id : nil)
+        fighters[fIdx].ballistics = newBall
+        fighters[fIdx].equippedWeaponId = newGun.id
+        fighters[fIdx].loadout.overrideGunPartId = newGun.partId
+        fighters[fIdx].loadout.fullBodySkinId = newGun.fullBodySkinKey
+        fighters[fIdx].loadout.skinPartsOverride = newGun.skinPartsOverride
+        fighters[fIdx].loadout.equippedSkinItemId = newGun.isFullBodySkin ? newGun.id : nil
+        let clampedA = max(CGFloat(newBall.minAngleDeg), min(CGFloat(newBall.maxAngleDeg), fighters[fIdx].aimAngleDeg))
+        fighters[fIdx].aimAngleDeg = clampedA
+
+        let oldAtk = prevDef?.flatStatBonuses().atk ?? 0
+        let newFb = newGun.flatStatBonuses()
+        fighters[fIdx].damage = max(100, fighters[fIdx].damage - oldAtk + newFb.atk)
+        let baseGunReload = newFb.reload > 0 ? newFb.reload : 280
+        let afterSpeed = Double(baseGunReload) * (1.0 - fighters[fIdx].speedReloadReduce)
+        let finalReload = max(100, Int((afterSpeed * (1.0 - Double(fighters[fIdx].reloadReducePct) / 100.0)).rounded()))
+        fighters[fIdx].reloadTime = finalReload
+        let moveBonusPct = newGun.statOptions.first(where: { $0.optId == 26 })?.value ?? 0
+        let newMaxMove = max(35.0, (fighters[fIdx].baseMoveNoWeaponPx * CGFloat(1.0 + Double(moveBonusPct) / 100.0)).rounded())
+        let moveFrac = fighters[fIdx].moveLeftPx / max(1.0, fighters[fIdx].maxMovePx)
+        fighters[fIdx].maxMovePx = newMaxMove
+        fighters[fIdx].moveLeftPx = newMaxMove * min(1.0, max(0.0, moveFrac))
+
+        if let oldDef = prevDef {
+            itemSlots[sIdx].itemId = oldDef.id
+            itemSlots[sIdx].name = oldDef.name
+            itemSlots[sIdx].iconId = oldDef.iconId
+        }
+        addFloatingText(x: fighters[fIdx].x, y: fighters[fIdx].y - 54.0, text: newGun.name, color: Color(red: 1.0, green: 0.90, blue: 0.30), style: .status)
+        lastAimCacheKey = 0
+        recomputeAimPreview()
+    }
+
     func useBaloItem(slotId: UUID) {
         guard isPlayerTurnInteractive,
-              !usedItemThisTurn,
               let sIdx = itemSlots.firstIndex(where: { $0.id == slotId }) else { return }
 
+        let itemId = itemSlots[sIdx].itemId
+        let fIdx = activeFighterIndex
+
+        // Đổi súng phụ chuẩn gốc M[917] -> M[761] (cất [10,9,8,7]) -> tráo súng tại khung 7 -> M[738] (rút [7,8,9,10])!
+        if itemSlots[sIdx].isGun {
+            guard !isAnyChargeInProgress, let inv = inventoryRef, let newGun = inv.itemDef(forId: itemId) else { return }
+            moveInputDir = 0
+            angleInputDir = 0
+            fighters[fIdx].animState = .idle
+            fighters[fIdx].pendingSwapSlotId = slotId
+            fighters[fIdx].pendingSwapGunId = itemId
+
+            // Nếu đang mặc Skin biến hình toàn thân (vd Captain/Khỉ Vàng v2): bỏ qua pha cất khung 10 để không nhá động tác ném khiên
+            let curIsSpecialSkin = (fighters[fIdx].loadout.fullBodySkinId != nil || fighters[fIdx].loadout.skinPartsOverride != nil)
+            if curIsSpecialSkin {
+                commitPendingWeaponSwap(forFighterIndex: fIdx)
+                if !newGun.isFullBodySkin {
+                    fighters[fIdx].weaponSwapPhase = 2
+                    fighters[fIdx].weaponSwapTimer = 0.0
+                    fighters[fIdx].weaponSwapCf = 7
+                }
+            } else {
+                fighters[fIdx].weaponSwapPhase = 1
+                fighters[fIdx].weaponSwapTimer = 0.0
+                fighters[fIdx].weaponSwapCf = 10
+            }
+            return
+        }
+
+        guard !isAnyChargeInProgress, !usedItemThisTurn, !fighters[fIdx].powArmed else { return }
         let isGauntletReuse: Bool
         if itemSlots[sIdx].used {
-            guard !itemSlots[sIdx].isGun && canGauntletReuseItem else { return }
+            guard canGauntletReuseItem else { return }
             gauntletReuseAvailable = false
             isGauntletReuse = true
         } else {
             isGauntletReuse = false
         }
 
-        let itemId = itemSlots[sIdx].itemId
-        let fIdx = activeFighterIndex
-
-        // Đổi súng phụ trực tiếp từ Ba lô — cập nhật đầy đủ sát thương, nạp đạn và cự ly di chuyển theo súng mới!
-        if itemSlots[sIdx].isGun {
-            guard let inv = inventoryRef, let newGun = inv.itemDef(forId: itemId) else { return }
-            let prevWeaponId = fighters[fIdx].equippedWeaponId
-            let prevDef = prevWeaponId.flatMap { inv.itemDef(forId: $0) }
-            let newBall = BattleWeaponBallistics.resolve(weaponItem: newGun, equippedSkinId: newGun.isFullBodySkin ? newGun.id : nil)
-            fighters[fIdx].ballistics = newBall
-            fighters[fIdx].equippedWeaponId = newGun.id
-            fighters[fIdx].loadout.overrideGunPartId = newGun.partId
-            fighters[fIdx].loadout.fullBodySkinId = newGun.fullBodySkinKey
-            fighters[fIdx].loadout.skinPartsOverride = newGun.skinPartsOverride
-            fighters[fIdx].loadout.equippedSkinItemId = newGun.isFullBodySkin ? newGun.id : nil
-            let clampedA = max(CGFloat(newBall.minAngleDeg), min(CGFloat(newBall.maxAngleDeg), fighters[fIdx].aimAngleDeg))
-            fighters[fIdx].aimAngleDeg = clampedA
-
-            let oldAtk = prevDef?.flatStatBonuses().atk ?? 0
-            let newFb = newGun.flatStatBonuses()
-            fighters[fIdx].damage = max(100, fighters[fIdx].damage - oldAtk + newFb.atk)
-            if newFb.reload > 0 {
-                let afterSpeed = Double(newFb.reload) * (1.0 - fighters[fIdx].speedReloadReduce)
-                let finalReload = max(100, Int((afterSpeed * (1.0 - Double(fighters[fIdx].reloadReducePct) / 100.0)).rounded()))
-                fighters[fIdx].reloadTime = finalReload
-            }
-            let moveBonusPct = newGun.statOptions.first(where: { $0.optId == 26 })?.value ?? 0
-            let newMaxMove = max(35.0, (fighters[fIdx].baseMoveNoWeaponPx * CGFloat(1.0 + Double(moveBonusPct) / 100.0)).rounded())
-            let moveFrac = fighters[fIdx].moveLeftPx / max(1.0, fighters[fIdx].maxMovePx)
-            fighters[fIdx].maxMovePx = newMaxMove
-            fighters[fIdx].moveLeftPx = newMaxMove * min(1.0, max(0.0, moveFrac))
-
-            if let oldDef = prevDef {
-                itemSlots[sIdx].itemId = oldDef.id
-                itemSlots[sIdx].name = oldDef.name
-                itemSlots[sIdx].iconId = oldDef.iconId
-            }
-            addFloatingText(x: fighters[fIdx].x, y: fighters[fIdx].y - 54.0, text: newGun.name, color: Color(red: 1.0, green: 0.90, blue: 0.30), style: .status)
-            lastAimCacheKey = 0
-            recomputeAimPreview()
-            return
-        }
-
         itemSlots[sIdx].used = true
         usedItemThisTurn = true
+        let heavyItemIds: Set<Int> = [226, 228, 235, 240, 241, 242, 245, 246, 250, 258]
+        turnItemReloadPenalty += heavyItemIds.contains(itemId) ? 120 : 80
         spawnOverheadIcon(for: fIdx, shopIconId: itemSlots[sIdx].iconId, isPow: false)
         if !isGauntletReuse && mode != .training {
             inventoryRef?.consumeBattleItem(itemId: itemId)
@@ -1892,7 +2084,7 @@ final class ArmyBattleEngine: ObservableObject {
     }
 
     private func updateTurnTimer(dt: Double) {
-        guard isPlayerTurnInteractive, !isChargingShot else { return }
+        guard isPlayerTurnInteractive, !isChargingShot, !isChargingForce2 else { return }
         turnCountdownAccum = max(0.0, turnCountdownAccum - dt)
         let sec = max(0, Int(ceil(turnCountdownAccum)))
         if sec != turnTimeLeft {
@@ -1907,7 +2099,7 @@ final class ArmyBattleEngine: ObservableObject {
         guard isPlayerTurnInteractive else { return }
         let idx = activeFighterIndex
 
-        if angleInputDir != 0 && !isChargingShot {
+        if angleInputDir != 0 && !isAnyChargeInProgress {
             angleRepeatAccum += dt
             let stepInterval = 0.032
             while angleRepeatAccum >= stepInterval {
@@ -1920,7 +2112,7 @@ final class ArmyBattleEngine: ObservableObject {
             angleRepeatAccum = 0.0
         }
 
-        if moveInputDir != 0 && !isChargingShot {
+        if moveInputDir != 0 && !isAnyChargeInProgress {
             fighters[idx].facingRight = (moveInputDir > 0)
             let isRooted = fighters[idx].frozenTurns > 0 || fighters[idx].webbedTurns > 0
             let curFx = Int(fighters[idx].x.rounded())
@@ -1985,33 +2177,92 @@ final class ArmyBattleEngine: ObservableObject {
             fighters[idx].animState = .idle
         }
 
-        // Nạp lực thanh 0..30 — CHẠM FULL MAX 30 LÀ TỰ NHẢ BẮN ĐÚNG LỰC 30 NGAY!
+        // Nạp lực thanh 0..30 chuẩn gốc M[770] (0.25 lực/frame @ 60fps = 2.00s đầy 30)
+        // Súng thường: chạm max 30 tự bắn ngay. Gà/Rìu: nhịp 1 chạm 30 khóa L1=30 -> nhịp 2 kéo L2 0..30 chạm 30 tự bắn!
         if isChargingShot {
-            let speed: CGFloat = 0.78
+            let speed: CGFloat = 0.50
             chargePower += speed * CGFloat(dt)
             if chargePower >= 1.0 {
                 chargePower = 1.0
                 currentForceInt = Self.maxForceInt
                 isChargingShot = false
                 suppressChargeUntilRelease = true
-                let f2 = max(3, min(28, force2TickValue))
-                fireActiveFighter(force: Self.maxForceInt, force2Tick: f2)
+                if isDualForceActiveForCurrentFighter {
+                    lockedForce1Int = Self.maxForceInt
+                    isAwaitingForce2 = true
+                    isChargingForce2 = false
+                    chargeForce2Power = 0.0
+                    currentForce2Int = 0
+                } else {
+                    fireActiveFighter(force: Self.maxForceInt, force2Tick: 0)
+                }
             } else {
                 currentForceInt = max(1, min(Self.maxForceInt - 1, Int((chargePower * CGFloat(Self.maxForceInt)).rounded())))
+            }
+        } else if isChargingForce2 {
+            let speed: CGFloat = 0.50
+            chargeForce2Power += speed * CGFloat(dt)
+            if chargeForce2Power >= 1.0 {
+                chargeForce2Power = 1.0
+                currentForce2Int = Self.maxForceInt
+                isChargingForce2 = false
+                isAwaitingForce2 = false
+                suppressChargeUntilRelease = true
+                let f1 = max(1, min(Self.maxForceInt, lockedForce1Int))
+                lockedForce1Int = 0
+                chargeForce2Power = 0.0
+                fireActiveFighter(force: f1, force2Tick: Self.maxForceInt)
+            } else {
+                currentForce2Int = max(0, min(Self.maxForceInt - 1, Int((chargeForce2Power * CGFloat(Self.maxForceInt)).rounded())))
             }
         }
     }
 
     private func updateFightersPhysics(dt: Double) {
-        let walkFrames = [18, 19, 20, 21, 22]
+        // Chuẩn gốc M[720] (0x040008bb): 8 khung bước đi ping-pong mượt mà
+        let walkFrames = [18, 19, 20, 21, 22, 21, 20, 19]
+        let holsterSeq = [10, 9, 8, 7]
+        let unholsterSeq = [7, 8, 9, 10]
+        let swapFrameDur: Double = 0.095 // Chuẩn gốc 6 tick @ 60fps (~0.10s/khung) trong M[761]/M[738]
+
         for i in fighters.indices where fighters[i].isAlive {
             if fighters[i].recoilTimer > 0.0 {
                 fighters[i].recoilTimer = max(0.0, fighters[i].recoilTimer - dt)
             }
 
+            if fighters[i].weaponSwapPhase != 0 {
+                fighters[i].weaponSwapTimer += dt
+                let stepIdx = Int(fighters[i].weaponSwapTimer / swapFrameDur)
+                if fighters[i].weaponSwapPhase == 1 {
+                    if stepIdx >= holsterSeq.count {
+                        commitPendingWeaponSwap(forFighterIndex: i)
+                        let newIsSpecialSkin = (fighters[i].loadout.fullBodySkinId != nil || fighters[i].loadout.skinPartsOverride != nil)
+                        if newIsSpecialSkin {
+                            fighters[i].weaponSwapPhase = 0
+                            fighters[i].weaponSwapTimer = 0.0
+                        } else {
+                            fighters[i].weaponSwapPhase = 2
+                            fighters[i].weaponSwapTimer = 0.0
+                            fighters[i].weaponSwapCf = unholsterSeq[0]
+                        }
+                    } else {
+                        fighters[i].weaponSwapCf = holsterSeq[stepIdx]
+                    }
+                } else if fighters[i].weaponSwapPhase == 2 {
+                    if stepIdx >= unholsterSeq.count {
+                        fighters[i].weaponSwapPhase = 0
+                        fighters[i].weaponSwapTimer = 0.0
+                        lastAimCacheKey = 0
+                        recomputeAimPreview()
+                    } else {
+                        fighters[i].weaponSwapCf = unholsterSeq[stepIdx]
+                    }
+                }
+            }
+
             if fighters[i].animState == .running {
                 fighters[i].animTimer += dt
-                let fIdx = Int(fighters[i].animTimer / 0.095) % walkFrames.count
+                let fIdx = Int(fighters[i].animTimer / 0.075) % walkFrames.count
                 fighters[i].animCf = walkFrames[fIdx]
                 fighters[i].skinRow = 1
                 fighters[i].skinCol = Int(fighters[i].animTimer * 9.0) % 8
@@ -2087,8 +2338,8 @@ final class ArmyBattleEngine: ObservableObject {
         let fIdx = activeFighterIndex
         let f = fighters[fIdx]
         let clampedForce = max(1, min(Self.maxForceInt, force))
-        let usePow = f.powArmed && f.powMeter >= 100.0
         let itemId = f.pendingItemId
+        let usePow = (itemId == nil) && f.powArmed && f.powMeter >= 100.0
 
         fighters[fIdx].lastShotForceInt = clampedForce
         fighters[fIdx].pendingItemId = nil
@@ -2096,10 +2347,30 @@ final class ArmyBattleEngine: ObservableObject {
         if usePow {
             fighters[fIdx].powMeter = 0.0
             fighters[fIdx].powArmed = false
+        } else if itemId != nil && f.powArmed {
+            // Bắn vật phẩm không được nuốt oan 100% nộ POW: giữ nguyên thanh nộ cho lượt bắn súng sau
+            fighters[fIdx].powArmed = false
         }
 
         let waves = f.doubleShotActive ? 2 : 1
         fighters[fIdx].doubleShotActive = false
+
+        // Tính trọn gói tốc độ nạp đạn của lượt bắn (chuẩn CTB: súng + Nạp nhanh -20% + x2 + POW + Item + Di chuyển)
+        var shotReload = f.reloadTime
+        if fighters[fIdx].reloadBoostShots > 0 {
+            fighters[fIdx].reloadBoostShots -= 1
+            shotReload = max(80, Int((Double(shotReload) * 0.80).rounded()))
+        }
+        if waves >= 2 {
+            shotReload += Int((Double(f.reloadTime) * 0.35).rounded())
+        }
+        if usePow {
+            shotReload += Int((Double(f.reloadTime) * 0.25).rounded())
+        }
+        let moveUsedRatio = max(0.0, min(1.0, Double(f.maxMovePx - f.moveLeftPx) / Double(max(1.0, f.maxMovePx))))
+        shotReload += Int((moveUsedRatio * 40.0).rounded())
+        shotReload += turnItemReloadPenalty
+        pendingTurnReloadCost = max(60, shotReload)
 
         let worldAng = f.worldAimAngleInt
         let b = f.ballistics
@@ -2138,7 +2409,7 @@ final class ArmyBattleEngine: ObservableObject {
                 if b.spreadAngles.count > 1 && b.shotDelayTicks == 0 {
                     let perScale = (totalCount <= 3) ? 0.44 : 0.34
                     let spreads: [Int]
-                    if usePow && b.gunIndex == 2 {
+                    if usePow && b.bulletType == 2 {
                         spreads = [-9, -6, -3, 0, 3, 6, 9]
                     } else {
                         spreads = b.spreadAngles
@@ -2237,26 +2508,19 @@ final class ArmyBattleEngine: ObservableObject {
 
         let deflectOffset = (f.deflectTurns > 0) ? Int.random(in: -14...14) : 0
         let actualWorldAngle = Army3FixedMath.fixAngle(shot.worldAngle + deflectOffset)
-        let isLaserPow = b.isLaser && shot.isPow
+        // Chuẩn gốc M[2806]: chỉ Ultron/Mark 50 mới bắn tia thẳng từ nòng; dòng Lazer thường (kể cả POW) đều bay lên đỉnh rồi bắn tia thẳng
+        let isLaserStraightBeam = false
         let launchForce = b.isLaser ? (shot.force + 5) : shot.force
-        let muzzle = Army3FixedMath.muzzlePoint(footX: fx, footY: fy, worldAngle: actualWorldAngle, isLaserPow: isLaserPow)
-        let vx: Int
-        let vy: Int
-        if isLaserPow {
-            let rad = Double(actualWorldAngle) * Double.pi / 180.0
-            let spd = min(120.0, Double(launchForce) * 4.0)
-            vx = Int((spd * Foundation.cos(rad)).rounded())
-            vy = Int((-spd * Foundation.sin(rad)).rounded())
-        } else {
-            vx = (launchForce * Army3FixedMath.cosFixed(actualWorldAngle)) >> 10
-            vy = -((launchForce * Army3FixedMath.sinFixed(actualWorldAngle)) >> 10)
-        }
+        let muzzle = Army3FixedMath.muzzlePoint(footX: fx, footY: fy, worldAngle: actualWorldAngle, isLaserPow: isLaserStraightBeam)
+        let vx = (launchForce * Army3FixedMath.cosFixed(actualWorldAngle)) >> 10
+        let vy = -((launchForce * Army3FixedMath.sinFixed(actualWorldAngle)) >> 10)
 
         let ws = shot.isPow ? b.powWindScale : b.windScale
         let gv = shot.isPow ? b.powGravity : b.gravity
         let dmg = max(45, Int(Double(f.damage) * shot.perBulletDmgScale * powMult))
-        let isBoomerangActive = b.isBoomerang && (!shot.isPow || b.isCaptainShield)
-        let hasTerrainPierce = (b.bulletType == 1 && shot.isPow) || shot.pierceTerrain
+        // Chuẩn gốc M[2820]: Boomerang luôn quay đầu sau đỉnh cả thường lẫn POW; K98 POW KHÔNG xuyên đất (chỉ xuyên khi có item Đạn Xuyên Thấu 389)
+        let isBoomerangActive = b.isBoomerang
+        let hasTerrainPierce = shot.pierceTerrain
 
         var proj = BattleProjectile(
             ownerId: f.id, team: f.team, style: b.style, bulletType: b.bulletType,
@@ -2268,7 +2532,7 @@ final class ArmyBattleEngine: ObservableObject {
             spinsInFlight: b.spinsInFlight, isDarkOrangeChicken: b.isDarkOrangeChicken, isCaptainShield: b.isCaptainShield, k98VfxTier: b.k98VfxTier, mgVfxTier: b.mgVfxTier, isPow: shot.isPow,
             itemId: nil, ignoreFighters: false, passTerrain: hasTerrainPierce,
             initFacingRight: vx > 0, isBoomerang: isBoomerangActive,
-            isLaserBeam: isLaserPow, isLaserPrimary: (b.isLaser && !shot.isPow),
+            isLaserBeam: isLaserStraightBeam, isLaserPrimary: b.isLaser,
             isChickenPrimary: (b.bulletType == 19), isAxePrimary: (b.bulletType == 17),
             originX: muzzle.x, originY: muzzle.y, launchAngleWorld: shot.worldAngle, launchForce: shot.force, force2Tick: shot.force2Tick,
             ix: muzzle.x, iy: muzzle.y, prevX: muzzle.x, prevY: muzzle.y, vx: vx, vy: vy,
@@ -2629,7 +2893,7 @@ final class ArmyBattleEngine: ObservableObject {
                     if !allowSelfHit && f.id == ownerId { continue }
                     let fx = Int(f.x.rounded())
                     let fy = Int(f.y.rounded())
-                    if abs(cx - fx) <= 13 && cy >= (fy - 34) && cy <= fy {
+                    if abs(cx - fx) <= 12 && cy >= (fy - 32) && cy <= fy {
                         return (true, cx, cy, fi)
                     }
                 }
@@ -2700,8 +2964,9 @@ final class ArmyBattleEngine: ObservableObject {
             for k in 0..<count {
                 let sx = Int(impactX.rounded()) + (k - count / 2) * spacing
                 let sy = max(4, Int(impactY.rounded()) - 260 - k * 22)
+                let dropBulletType: Int = (iid == 228) ? 3 : (iid == 235 ? 49 : (iid == 240 ? 24 : (iid == 241 ? 25 : 48)))
                 extraSpawns.append(BattleProjectile(
-                    ownerId: p.ownerId, team: p.team, style: .itemBomb, bulletType: 7,
+                    ownerId: p.ownerId, team: p.team, style: .itemBomb, bulletType: dropBulletType,
                     spriteName: isBeamDrop ? "bull_laser.png" : (iid == 240 ? "bull_meteor.png" : "bull_bomb.png"),
                     spriteFrames: isBeamDrop ? 8 : 2,
                     explosionName: isBeamDrop ? "eff_electric.png" : "eff_lua.png",
@@ -2910,6 +3175,9 @@ final class ArmyBattleEngine: ObservableObject {
                 fighters[i].blindTurns = 5
                 addFloatingText(x: cx, y: cy - 30.0, text: "Bị mù (5 lượt)!", color: Color.gray)
             }
+            if let iid = itemId, [229, 244, 247, 249].contains(iid) {
+                continue
+            }
 
             let falloff = max(0.32, 1.0 - Double(dist / dmgRadius) * 0.65)
             let critChance = min(45.0, ownerLuck * 0.55)
@@ -2980,14 +3248,15 @@ final class ArmyBattleEngine: ObservableObject {
         let f = fighters[activeFighterIndex]
         let previewForce = max(1, min(Self.maxForceInt, forceOverride ?? Self.maxForceInt))
         let worldAng = f.worldAimAngleInt
-        let isPow = f.powArmed && f.powMeter >= 100.0
+        let isPow = (f.pendingItemId == nil) && f.powArmed && f.powMeter >= 100.0
         let itemId = f.pendingItemId ?? -1
         let fx = Int(f.x.rounded())
         let fy = Int(f.y.rounded())
         let subX = Int((f.x * 4.0).rounded())
         let subY = Int((f.y * 4.0).rounded())
 
-        let cacheKey = subX &* 4099 &+ subY &* 1031 &+ worldAng &* 131 &+ previewForce &* 31 &+ windX &* 17 &+ windY &* 7 &+ (isPow ? 99991 : 0) &+ itemId &* 7919 &+ force2TickValue &* 19 &+ (f.ballistics.bulletType &* 53)
+        let hasTerrainPierceBuff = (f.pendingItemId == nil) && (f.terrainPierceShots > 0)
+        let cacheKey = subX &* 4099 &+ subY &* 1031 &+ worldAng &* 131 &+ previewForce &* 31 &+ windX &* 17 &+ windY &* 7 &+ (isPow ? 99991 : 0) &+ (hasTerrainPierceBuff ? 49999 : 0) &+ itemId &* 7919 &+ force2TickValue &* 19 &+ (f.ballistics.bulletType &* 53)
         if cacheKey == lastAimCacheKey && !aimPaths.isEmpty {
             return
         }
@@ -3015,19 +3284,13 @@ final class ArmyBattleEngine: ObservableObject {
         } else {
             let b = f.ballistics
             if b.isLaser {
-                if isPow {
-                    let sim = simulateLaserPowPath(ownerId: f.id, footX: fx, footY: fy, worldAngle: worldAng, force: previewForce + 5)
-                    paths.append(BattleAimPath(id: 0, points: sim.points, hitPoint: sim.hitPoint, hitFighterName: sim.hitName, isSecondary: false))
-                    if let hn = sim.hitName { bestHitLabel = "TRÚNG: \(hn)" }
-                } else {
-                    let sim = simulateLaserNormalPath(ownerId: f.id, footX: fx, footY: fy, worldAngle: worldAng, force: previewForce + 5)
-                    paths.append(BattleAimPath(id: 0, points: sim.points, hitPoint: sim.hitPoint, hitFighterName: sim.hitName, isSecondary: false))
-                    if let hn = sim.hitName { bestHitLabel = "TRÚNG: \(hn)" }
-                }
+                let sim = simulateLaserNormalPath(ownerId: f.id, footX: fx, footY: fy, worldAngle: worldAng, force: previewForce + 5, passTerrain: hasTerrainPierceBuff)
+                paths.append(BattleAimPath(id: 0, points: sim.points, hitPoint: sim.hitPoint, hitFighterName: sim.hitName, isSecondary: false))
+                if let hn = sim.hitName { bestHitLabel = "TRÚNG: \(hn)" }
             } else {
                 let ws = isPow ? b.powWindScale : b.windScale
                 let gv = isPow ? b.powGravity : b.gravity
-                let spreads = (isPow && b.gunIndex == 2) ? [-9, -6, -3, 0, 3, 6, 9] : b.spreadAngles
+                let spreads = (isPow && b.bulletType == 2) ? [-9, -6, -3, 0, 3, 6, 9] : b.spreadAngles
                 let marginX = (b.bulletType == 19) ? 500 : 100
 
                 for (idx, off) in spreads.enumerated() {
@@ -3035,15 +3298,15 @@ final class ArmyBattleEngine: ObservableObject {
                     let sim = simulateSingleBallisticPath(
                         ownerId: f.id, footX: fx, footY: fy, worldAngle: ang, force: previewForce,
                         windScale: ws, gravity: gv,
-                        ignoreFighters: false, passTerrain: (b.bulletType == 1 && isPow),
-                        isBoomerang: (b.isBoomerang && (!isPow || b.isCaptainShield)), marginX: marginX,
+                        ignoreFighters: false, passTerrain: hasTerrainPierceBuff,
+                        isBoomerang: b.isBoomerang, marginX: marginX,
                         pierceFighters: b.isCaptainShield
                     )
                     paths.append(BattleAimPath(id: idx, points: sim.points, hitPoint: sim.hitPoint, hitFighterName: sim.hitName, isSecondary: false))
                     if let hn = sim.hitName { bestHitLabel = "TRÚNG: \(hn)" }
                 }
 
-                if b.bulletType == 19, let mainPts = paths.first?.points, mainPts.count > force2TickValue {
+                if b.bulletType == 19, force2TickValue > 0, let mainPts = paths.first?.points, mainPts.count > force2TickValue {
                     let dropPt = mainPts[max(0, force2TickValue - 1)]
                     let eggSim = simulateFromState(
                         ownerId: f.id, startX: Int(dropPt.x), startY: Int(dropPt.y) + 8,
@@ -3054,7 +3317,7 @@ final class ArmyBattleEngine: ObservableObject {
                     if let hn = eggSim.hitName { bestHitLabel = "TRÚNG: \(hn)" }
                 }
 
-                if b.bulletType == 17, let mainPts = paths.first?.points, mainPts.count > force2TickValue + 1 {
+                if b.bulletType == 17, force2TickValue > 0, let mainPts = paths.first?.points, mainPts.count > force2TickValue + 1 {
                     let splitPt = mainPts[force2TickValue]
                     let sx0 = Int(splitPt.x), sy0 = Int(splitPt.y)
                     let baseAng: Int
@@ -3192,7 +3455,7 @@ final class ArmyBattleEngine: ObservableObject {
         return (pts, nil, nil)
     }
 
-    private func simulateLaserNormalPath(ownerId: Int, footX: Int, footY: Int, worldAngle: Int, force: Int) -> (points: [CGPoint], hitPoint: CGPoint?, hitName: String?) {
+    private func simulateLaserNormalPath(ownerId: Int, footX: Int, footY: Int, worldAngle: Int, force: Int, passTerrain: Bool = false) -> (points: [CGPoint], hitPoint: CGPoint?, hitName: String?) {
         let muzzle = Army3FixedMath.muzzlePoint(footX: footX, footY: footY, worldAngle: worldAngle)
         var x = muzzle.x, y = muzzle.y
         var vx = (force * Army3FixedMath.cosFixed(worldAngle)) >> 10
@@ -3207,7 +3470,7 @@ final class ArmyBattleEngine: ObservableObject {
             if x < -100 || x > mapDef.width + 100 || y > mapDef.height + 100 || y < -2 * mapDef.height {
                 return (pts, nil, nil)
             }
-            let hit = bresenhamCollision(ownerId: ownerId, x0: x, y0: y, x1: x + vx, y1: y + vy, passTerrain: false, ignoreFighters: false, allowSelfHit: (step > 4))
+            let hit = bresenhamCollision(ownerId: ownerId, x0: x, y0: y, x1: x + vx, y1: y + vy, passTerrain: passTerrain, ignoreFighters: false, allowSelfHit: (step > 4))
             if hit.hit {
                 let hp = CGPoint(x: CGFloat(hit.x), y: CGFloat(hit.y))
                 pts.append(hp)
@@ -3224,7 +3487,7 @@ final class ArmyBattleEngine: ObservableObject {
         guard reachedApex else { return (pts, nil, nil) }
         let ddx = x - muzzle.x, ddy = y - muzzle.y
         if ddy > -8 {
-            return simulateSingleBallisticPath(ownerId: ownerId, footX: footX, footY: footY, worldAngle: worldAngle, force: force, windScale: 40, gravity: 70, ignoreFighters: false, passTerrain: false, isBoomerang: false, marginX: 100)
+            return simulateSingleBallisticPath(ownerId: ownerId, footX: footX, footY: footY, worldAngle: worldAngle, force: force, windScale: 40, gravity: 70, ignoreFighters: false, passTerrain: passTerrain, isBoomerang: false, marginX: 100)
         }
         pts.append(CGPoint(x: CGFloat(x), y: CGFloat(y)))
         let dist = Foundation.sqrt(Double(ddx * ddx + ddy * ddy))
@@ -3234,7 +3497,7 @@ final class ArmyBattleEngine: ObservableObject {
         if abs(sy) < 2 { sy = -2 }
         for _ in 0..<250 {
             let nx = x + sx, ny = y - sy
-            let hit = bresenhamCollision(ownerId: ownerId, x0: x, y0: y, x1: nx, y1: ny, passTerrain: false, ignoreFighters: false, allowSelfHit: true)
+            let hit = bresenhamCollision(ownerId: ownerId, x0: x, y0: y, x1: nx, y1: ny, passTerrain: passTerrain, ignoreFighters: false, allowSelfHit: true)
             if hit.hit {
                 let hp = CGPoint(x: CGFloat(hit.x), y: CGFloat(hit.y))
                 pts.append(hp)
@@ -3284,7 +3547,7 @@ final class ArmyBattleEngine: ObservableObject {
 
         if mode == .training && trainingBotPassive {
             aiHasFiredThisTurn = true
-            completeCurrentFighterAction(reloadFactor: 1.0)
+            completeCurrentFighterAction(explicitReloadCost: bot.reloadTime, delay: 0.22)
             return
         }
 
@@ -3361,14 +3624,17 @@ final class ArmyBattleEngine: ObservableObject {
         }
     }
 
-    private func completeCurrentFighterAction(reloadFactor: Double) {
+    private func completeCurrentFighterAction(reloadFactor: Double = 1.0, explicitReloadCost: Int? = nil, delay: Double = 0.36) {
         let idx = activeFighterIndex
         if idx >= 0 && idx < fighters.count {
-            let addClock = max(60, Int((Double(fighters[idx].reloadTime) * reloadFactor).rounded()))
-            fighters[idx].reloadClock += addClock
+            if let explicit = explicitReloadCost {
+                pendingTurnReloadCost = max(60, explicit)
+            } else {
+                pendingTurnReloadCost = max(60, Int((Double(fighters[idx].reloadTime) * reloadFactor).rounded()))
+            }
         }
         awaitingTurnAdvance = true
-        turnAdvanceDelay = 0.40
+        turnAdvanceDelay = delay
     }
 
     private func updateTurnAdvance(dt: Double) {
@@ -3381,12 +3647,14 @@ final class ArmyBattleEngine: ObservableObject {
 
         if checkBattleVictoryOrDefeat() { return }
         let idx = activeFighterIndex
-        if idx >= 0 && idx < fighters.count && fighters[idx].reloadClock == 0 {
-            var addReload = fighters[idx].reloadTime
-            if fighters[idx].reloadBoostShots > 0 {
-                fighters[idx].reloadBoostShots -= 1
-                addReload = max(60, Int((Double(addReload) * 0.80).rounded()))
+        if idx >= 0 && idx < fighters.count {
+            let addReload: Int
+            if let pending = pendingTurnReloadCost {
+                addReload = max(60, pending)
+            } else {
+                addReload = max(60, fighters[idx].reloadTime)
             }
+            pendingTurnReloadCost = nil
             fighters[idx].reloadClock += addReload
         }
         beginNextTurn(isFirstTurn: false)
@@ -3408,6 +3676,13 @@ final class ArmyBattleEngine: ObservableObject {
             return $0 < $1
         }) ?? aliveIndices[0]
 
+        for idx in fighters.indices where fighters[idx].weaponSwapPhase != 0 {
+            if fighters[idx].pendingSwapGunId != nil {
+                commitPendingWeaponSwap(forFighterIndex: idx)
+            }
+            fighters[idx].weaponSwapPhase = 0
+            fighters[idx].weaponSwapTimer = 0.0
+        }
         activeFighterIndex = nextIdx
         if !isFirstTurn { turnNumber += 1 }
         turnCountdownAccum = Self.turnTimeMax
@@ -3513,12 +3788,19 @@ final class ArmyBattleEngine: ObservableObject {
         fighters[nextIdx].moveLeftPx = fighters[nextIdx].maxMovePx
         fighters[nextIdx].animState = .idle
         isChargingShot = false
+        isAwaitingForce2 = false
+        isChargingForce2 = false
+        lockedForce1Int = 0
+        chargeForce2Power = 0.0
+        currentForce2Int = 0
         suppressChargeUntilRelease = false
         currentForceInt = 0
         chargePower = 0.0
         moveInputDir = 0
         angleInputDir = 0
         usedItemThisTurn = false
+        turnItemReloadPenalty = 0
+        pendingTurnReloadCost = nil
         powLockedThisTurn = false
         aiHasFiredThisTurn = false
         aiThinkTimer = 0.75

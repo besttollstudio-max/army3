@@ -161,52 +161,35 @@ final class CityLobbyEngine: ObservableObject {
         elapsedTime += dt
         let dir = inputMoveDir
 
+        // Chuẩn 100% GameLogic.dll ngoài sảnh (M[777] + M[735] + M[740]):
+        // Chạy là gác súng/khiên ra sau lưng ngay vào vòng chạy [2,3,4,5,6]; đứng lại là về ngay tư thế cầm súng/khiên [0/1],
+        // KHÔNG phát [10,9,8,7]/[7,8,9,10] (tránh chậm trễ & sửa triệt để lỗi Captain vung tay ném khiên ở khung 10 khi dừng lại!)
         if dir != 0 {
             facingRight = dir > 0
             let nextX = playerX + CGFloat(dir) * Self.runSpeed * CGFloat(dt)
             playerX = min(max(nextX, Self.minWalkX), Self.maxWalkX)
 
-            if animState == .idle || animState == .unholstering {
-                animState = .holstering
+            if animState != .running {
+                animState = .running
                 animFrameIndex = 0
                 animTimer = 0.0
-                currentCf = holsterFrames[0].0
+                currentCf = runFrames[0].0
             }
         }
 
         switch animState {
-        case .idle:
+        case .idle, .holstering, .unholstering:
+            animState = .idle
             animTimer += dt
             let cycle = animTimer.truncatingRemainder(dividingBy: 0.88)
             currentCf = cycle < 0.44 ? 0 : 1
 
-        case .holstering:
-            animTimer += dt
-            let dur = holsterFrames[animFrameIndex].1
-            if animTimer >= dur {
-                animTimer -= dur
-                animFrameIndex += 1
-                if animFrameIndex >= holsterFrames.count {
-                    if dir != 0 {
-                        animState = .running
-                        animFrameIndex = 0
-                        currentCf = runFrames[0].0
-                    } else {
-                        animState = .unholstering
-                        animFrameIndex = 0
-                        currentCf = unholsterFrames[0].0
-                    }
-                } else {
-                    currentCf = holsterFrames[animFrameIndex].0
-                }
-            }
-
         case .running:
             if dir == 0 {
-                animState = .unholstering
+                animState = .idle
                 animFrameIndex = 0
                 animTimer = 0.0
-                currentCf = unholsterFrames[0].0
+                currentCf = 0
             } else {
                 animTimer += dt
                 let dur = runFrames[animFrameIndex].1
@@ -217,22 +200,6 @@ final class CityLobbyEngine: ObservableObject {
                     if animFrameIndex == 1 || animFrameIndex == 3 {
                         spawnStepSmoke()
                     }
-                }
-            }
-
-        case .unholstering:
-            animTimer += dt
-            let dur = unholsterFrames[animFrameIndex].1
-            if animTimer >= dur {
-                animTimer -= dur
-                animFrameIndex += 1
-                if animFrameIndex >= unholsterFrames.count {
-                    animState = .idle
-                    animFrameIndex = 0
-                    animTimer = 0.0
-                    currentCf = 0
-                } else {
-                    currentCf = unholsterFrames[animFrameIndex].0
                 }
             }
         }
