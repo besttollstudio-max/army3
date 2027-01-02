@@ -217,6 +217,7 @@ struct BattleWeaponBallistics {
     var isCaptainShield: Bool = false
     var k98VfxTier: Int = 0
     var mgVfxTier: Int = 0
+    var vxDragPermille: Int = 0
 
     var aimCircleSpriteName: String {
         let span = maxAngleDeg - minAngleDeg
@@ -281,7 +282,7 @@ struct BattleWeaponBallistics {
         let wid = equippedSkinId ?? weaponItem?.id ?? 110
         if wid == 395 || weaponItem?.id == 395 {
             return BattleWeaponBallistics(
-                gunIndex: 7, bulletType: 21, minAngleDeg: 1, maxAngleDeg: 89,
+                gunIndex: 7, bulletType: 21, minAngleDeg: 1, maxAngleDeg: 90,
                 windScale: 10, gravity: 50, powWindScale: 10, powGravity: 50,
                 spreadAngles: [0], bulletsPerShot: 1, powBulletsPerShot: 2, shotDelayTicks: 10,
                 usesForce2: false, isBoomerang: true, isLaser: false,
@@ -291,7 +292,7 @@ struct BattleWeaponBallistics {
         }
         if wid == 9600 || weaponItem?.id == 9600 {
             return BattleWeaponBallistics(
-                gunIndex: 6, bulletType: 19, minAngleDeg: -45, maxAngleDeg: 89,
+                gunIndex: 6, bulletType: 19, minAngleDeg: -45, maxAngleDeg: 90,
                 windScale: 20, gravity: 50, powWindScale: 20, powGravity: 50,
                 spreadAngles: [0], bulletsPerShot: 1, powBulletsPerShot: 1, shotDelayTicks: 0,
                 usesForce2: true, isBoomerang: false, isLaser: false,
@@ -301,7 +302,7 @@ struct BattleWeaponBallistics {
         }
         if wid == 9504 || weaponItem?.id == 9504 {
             return BattleWeaponBallistics(
-                gunIndex: 3, bulletType: 9, minAngleDeg: 30, maxAngleDeg: 89,
+                gunIndex: 3, bulletType: 9, minAngleDeg: 30, maxAngleDeg: 90,
                 windScale: 40, gravity: 90, powWindScale: 40, powGravity: 90,
                 spreadAngles: [-6, -2, 2, 6], bulletsPerShot: 4, powBulletsPerShot: 4, shotDelayTicks: 0,
                 usesForce2: false, isBoomerang: false, isLaser: false,
@@ -325,7 +326,7 @@ struct BattleWeaponBallistics {
             default:  k98Tier = 4; k98Sprite = "bull_k98_4.png"
             }
             return BattleWeaponBallistics(
-                gunIndex: 1, bulletType: 1, minAngleDeg: -45, maxAngleDeg: 89,
+                gunIndex: 1, bulletType: 1, minAngleDeg: -45, maxAngleDeg: 90,
                 windScale: 50, gravity: 50, powWindScale: 50, powGravity: 50,
                 spreadAngles: [0], bulletsPerShot: 2, powBulletsPerShot: 6, shotDelayTicks: 10,
                 usesForce2: false, isBoomerang: false, isLaser: false,
@@ -339,7 +340,7 @@ struct BattleWeaponBallistics {
         case 2:
             // Hoa cải / Shotgun (sub=2 -> bulletType=2 · 3 viên tỏa chùm [-5,0,5] · POW 7 viên · gió 80% · trọng lực 60% · góc -45..90)
             return BattleWeaponBallistics(
-                gunIndex: 2, bulletType: 2, minAngleDeg: -45, maxAngleDeg: 89,
+                gunIndex: 2, bulletType: 2, minAngleDeg: -45, maxAngleDeg: 90,
                 windScale: 80, gravity: 60, powWindScale: 80, powGravity: 60,
                 spreadAngles: [-5, 0, 5], bulletsPerShot: 3, powBulletsPerShot: 7, shotDelayTicks: 0,
                 usesForce2: false, isBoomerang: false, isLaser: false,
@@ -351,7 +352,7 @@ struct BattleWeaponBallistics {
         case 3:
             // Súng chuối & Khỉ (sub=3 -> bulletType=9 · 4 viên tỏa [-6,-2,2,6] · gió 40% · trọng lực 90% · góc 30..90)
             return BattleWeaponBallistics(
-                gunIndex: 3, bulletType: 9, minAngleDeg: 30, maxAngleDeg: 89,
+                gunIndex: 3, bulletType: 9, minAngleDeg: 30, maxAngleDeg: 90,
                 windScale: 40, gravity: 90, powWindScale: 40, powGravity: 90,
                 spreadAngles: [-6, -2, 2, 6], bulletsPerShot: 4, powBulletsPerShot: 4, shotDelayTicks: 0,
                 usesForce2: false, isBoomerang: false, isLaser: false,
@@ -363,7 +364,7 @@ struct BattleWeaponBallistics {
         case 4:
             // Súng cối / Rocket (sub=4 -> bulletType=10 · 3 viên liên thanh · gió 50% · trọng lực 80% · góc 20..90)
             return BattleWeaponBallistics(
-                gunIndex: 4, bulletType: 10, minAngleDeg: 20, maxAngleDeg: 89,
+                gunIndex: 4, bulletType: 10, minAngleDeg: 20, maxAngleDeg: 90,
                 windScale: 50, gravity: 80, powWindScale: 50, powGravity: 80,
                 spreadAngles: [0], bulletsPerShot: 3, powBulletsPerShot: 3, shotDelayTicks: 10,
                 usesForce2: false, isBoomerang: false, isLaser: false,
@@ -383,7 +384,7 @@ struct BattleWeaponBallistics {
             default:  mgTier = 4; mgSprite = "bull_mg_4.png"
             }
             return BattleWeaponBallistics(
-                gunIndex: 5, bulletType: 11, minAngleDeg: 0, maxAngleDeg: 89,
+                gunIndex: 5, bulletType: 11, minAngleDeg: 0, maxAngleDeg: 90,
                 windScale: 30, gravity: 90, powWindScale: 30, powGravity: 90,
                 spreadAngles: [0], bulletsPerShot: 5, powBulletsPerShot: 10, shotDelayTicks: 10,
                 usesForce2: false, isBoomerang: false, isLaser: false,
@@ -397,7 +398,7 @@ struct BattleWeaponBallistics {
         case 6:
             // Súng Gà (sub=6 -> bulletType=19 · 1 viên · Lực 2 thả trứng · gió 20% · trọng lực 50% · góc -45..90)
             return BattleWeaponBallistics(
-                gunIndex: 6, bulletType: 19, minAngleDeg: -45, maxAngleDeg: 89,
+                gunIndex: 6, bulletType: 19, minAngleDeg: -45, maxAngleDeg: 90,
                 windScale: 20, gravity: 50, powWindScale: 20, powGravity: 50,
                 spreadAngles: [0], bulletsPerShot: 1, powBulletsPerShot: 1, shotDelayTicks: 0,
                 usesForce2: true, isBoomerang: false, isLaser: false,
@@ -409,7 +410,7 @@ struct BattleWeaponBallistics {
         case 7:
             // Boomerang (sub=7 -> bulletType=21 · 1 viên quay đầu sau đỉnh cả thường & POW chuẩn M[2820] · gió 10% · trọng lực 50% · góc 1..90)
             return BattleWeaponBallistics(
-                gunIndex: 7, bulletType: 21, minAngleDeg: 1, maxAngleDeg: 89,
+                gunIndex: 7, bulletType: 21, minAngleDeg: 1, maxAngleDeg: 90,
                 windScale: 10, gravity: 50, powWindScale: 10, powGravity: 50,
                 spreadAngles: [0], bulletsPerShot: 1, powBulletsPerShot: 1, shotDelayTicks: 0,
                 usesForce2: false, isBoomerang: true, isLaser: false,
@@ -421,7 +422,7 @@ struct BattleWeaponBallistics {
         case 8:
             // Rìu / Apache (sub=8 -> bulletType=17 · 1 viên · Lực 2 tách 3 · gió 30% · trọng lực 100% · góc -45..90)
             return BattleWeaponBallistics(
-                gunIndex: 8, bulletType: 17, minAngleDeg: -45, maxAngleDeg: 89,
+                gunIndex: 8, bulletType: 17, minAngleDeg: -45, maxAngleDeg: 90,
                 windScale: 30, gravity: 100, powWindScale: 30, powGravity: 100,
                 spreadAngles: [0], bulletsPerShot: 1, powBulletsPerShot: 1, shotDelayTicks: 0,
                 usesForce2: true, isBoomerang: false, isLaser: false,
@@ -433,7 +434,7 @@ struct BattleWeaponBallistics {
         case 9:
             // Lazer (sub=9 -> bulletType=49 · 1 viên · lên đỉnh bắn tia thẳng chuẩn M[2806]+M[2823] · gió 40% · trọng lực 70% · góc 20..90)
             return BattleWeaponBallistics(
-                gunIndex: 9, bulletType: 49, minAngleDeg: 20, maxAngleDeg: 89,
+                gunIndex: 9, bulletType: 49, minAngleDeg: 20, maxAngleDeg: 90,
                 windScale: 40, gravity: 70, powWindScale: 40, powGravity: 70,
                 spreadAngles: [0], bulletsPerShot: 1, powBulletsPerShot: 1, shotDelayTicks: 0,
                 usesForce2: false, isBoomerang: false, isLaser: true,
@@ -445,7 +446,7 @@ struct BattleWeaponBallistics {
         case 10:
             // Bom Boss (295)
             return BattleWeaponBallistics(
-                gunIndex: 0, bulletType: 6, minAngleDeg: -45, maxAngleDeg: 89,
+                gunIndex: 0, bulletType: 6, minAngleDeg: -45, maxAngleDeg: 90,
                 windScale: 70, gravity: 90, powWindScale: 70, powGravity: 90,
                 spreadAngles: [0], bulletsPerShot: 1, powBulletsPerShot: 1, shotDelayTicks: 0,
                 usesForce2: false, isBoomerang: false, isLaser: false,
@@ -465,7 +466,7 @@ struct BattleWeaponBallistics {
             default:  atSprite = "bull_at4.png"; atSmoke = "eff_smoke_at4.png"
             }
             return BattleWeaponBallistics(
-                gunIndex: 0, bulletType: 0, minAngleDeg: -45, maxAngleDeg: 89,
+                gunIndex: 0, bulletType: 0, minAngleDeg: -45, maxAngleDeg: 90,
                 windScale: 80, gravity: 100, powWindScale: 80, powGravity: 100,
                 spreadAngles: [0], bulletsPerShot: 1, powBulletsPerShot: 1, shotDelayTicks: 0,
                 usesForce2: false, isBoomerang: false, isLaser: false,
@@ -538,8 +539,8 @@ final class BattleTerrainBuffer {
             if map.id == 0,
                let bridgeImg = store.battleImage(named: "map_ice_bridge.png"),
                let cg = bridgeImg.cgImage {
-                let bx: CGFloat = 77.0 * rs
-                let by: CGFloat = 326.0 * rs
+                let bx: CGFloat = 42.0 * rs
+                let by: CGFloat = 350.0 * rs
                 let bw = CGFloat(cg.width)
                 let bh = CGFloat(cg.height)
                 ctx.saveGState()
@@ -1039,8 +1040,11 @@ struct BattleProjectile: Identifiable {
     var tickCount: Int = 0
     var pastApex: Bool = false
     var boomerangStage: Int = -1
+    var vxDragPermille: Int = 0
+    var vx1000: Int = 0
     var laserBeamStepX: Int = 0
     var laserBeamStepY: Int = 0
+    var laserBeamSteps: Int = 0
     var laserInBeamPhase: Bool = false
     var spawnedSecondary: Bool = false
     var pierceArmor: Bool = false
@@ -1273,11 +1277,9 @@ final class ArmyBattleEngine: ObservableObject {
     private var lastTimestamp: CFTimeInterval = 0.0
     private weak var inventoryRef: PlayerInventoryStore?
 
+    /// Mực nước chuẩn 100% gốc GameLogic.dll ($Yxd: mapHeight - 160)
     var waterY: CGFloat {
-        if mapDef.id == 0 || mapDef.bgId == 6 {
-            return 424.0
-        }
-        return CGFloat(mapDef.height) - 18.0
+        return CGFloat(max(120, mapDef.height - 160))
     }
 
     var activeFighter: BattleFighter? {
@@ -1330,10 +1332,10 @@ final class ArmyBattleEngine: ObservableObject {
             id: 0,
             name: "Cầu băng",
             bgId: 6,
-            width: 1120,
-            height: 520,
+            width: 1050,
+            height: 700,
             bricks: [],
-            spawns: [[420, 356], [700, 356], [150, 356], [960, 356]]
+            spawns: [[220, 378], [849, 381], [151, 381], [772, 374], [341, 381], [657, 380], [435, 381], [564, 381]]
         )
         if request.mode == .training {
             self.mapDef = maps.first(where: { $0.id == 0 }) ?? fallbackMap
@@ -2056,7 +2058,7 @@ final class ArmyBattleEngine: ObservableObject {
         }
     }
 
-    // MARK: - 60 FPS DisplayLink Tick + 20.8 Hz Fixed-Point Physics Step
+    // MARK: - 60 FPS DisplayLink + 50 Hz FixedUpdate (0.020s chuẩn Main.$Bgl)
 
     @objc private func onTick(_ sender: CADisplayLink) {
         let now = sender.timestamp
@@ -2547,6 +2549,8 @@ final class ArmyBattleEngine: ObservableObject {
             x: CGFloat(muzzle.x), y: CGFloat(muzzle.y)
         )
         proj.pierceArmor = shot.pierceArmor
+        proj.vxDragPermille = b.vxDragPermille
+        proj.vx1000 = vx * 1000
         projectiles.append(proj)
     }
 
@@ -2721,6 +2725,7 @@ final class ArmyBattleEngine: ObservableObject {
             let stepX: Int
             let stepY: Int
             if p.laserInBeamPhase {
+                p.laserBeamSteps += 1
                 stepX = p.laserBeamStepX
                 stepY = -p.laserBeamStepY
             } else {
@@ -2788,7 +2793,8 @@ final class ArmyBattleEngine: ObservableObject {
             spawnStaticSmokeTrail(for: p, fromX: prevX, fromY: prevY, toX: nx, toY: ny)
 
             let marginX = (p.bulletType == 19) ? 500 : 100
-            if p.ix < -marginX || p.ix > mapDef.width + marginX || p.iy > mapDef.height + 100 || p.iy < -2 * mapDef.height || p.tickCount >= 220 {
+            let exceededLifetime = p.laserInBeamPhase ? (p.laserBeamSteps >= 400) : (p.tickCount >= 200)
+            if p.ix < -marginX || p.ix > mapDef.width + marginX || p.iy > mapDef.height + 100 || p.iy < -2 * mapDef.height || exceededLifetime {
                 continue
             }
 
@@ -2802,6 +2808,7 @@ final class ArmyBattleEngine: ObservableObject {
             }
 
             if !p.isLaserBeam && !p.laserInBeamPhase {
+                let oldVx = p.vx
                 let ax = (windX * p.windScale) / 100
                 let ay = (windY * p.windScale) / 100
                 p.accX += abs(ax)
@@ -2827,6 +2834,13 @@ final class ArmyBattleEngine: ObservableObject {
 
                 p.vx = max(-120, min(120, p.vx))
                 p.vy = max(-120, min(120, p.vy))
+
+                if p.vxDragPermille > 0 {
+                    let scaled = Int64(p.vx1000 + (p.vx - oldVx) * 1000) * Int64(p.vxDragPermille)
+                    p.vx1000 = Int(scaled / 1000)
+                    let rounded = (p.vx1000 + (p.vx1000 < 0 ? -500 : 500)) / 1000
+                    p.vx = max(-120, min(120, rounded))
+                }
 
                 if p.vy > 0 {
                     p.pastApex = true
@@ -3342,7 +3356,8 @@ final class ArmyBattleEngine: ObservableObject {
                         windScale: ws, gravity: gv,
                         ignoreFighters: false, passTerrain: hasTerrainPierceBuff,
                         isBoomerang: b.isBoomerang, marginX: marginX,
-                        pierceFighters: b.isCaptainShield
+                        pierceFighters: b.isCaptainShield,
+                        vxDragPermille: b.vxDragPermille
                     )
                     paths.append(BattleAimPath(id: idx, points: sim.points, hitPoint: sim.hitPoint, hitFighterName: sim.hitName, isSecondary: false))
                     if let hn = sim.hitName { bestHitLabel = "TRÚNG: \(hn)" }
@@ -3404,7 +3419,8 @@ final class ArmyBattleEngine: ObservableObject {
     private func simulateSingleBallisticPath(
         ownerId: Int, footX: Int, footY: Int, worldAngle: Int, force: Int,
         windScale: Int, gravity: Int, ignoreFighters: Bool, passTerrain: Bool,
-        isBoomerang: Bool, marginX: Int, pierceFighters: Bool = false
+        isBoomerang: Bool, marginX: Int, pierceFighters: Bool = false,
+        vxDragPermille: Int = 0
     ) -> (points: [CGPoint], hitPoint: CGPoint?, hitName: String?) {
         let muzzle = Army3FixedMath.muzzlePoint(footX: footX, footY: footY, worldAngle: worldAngle)
         let vx = (force * Army3FixedMath.cosFixed(worldAngle)) >> 10
@@ -3413,14 +3429,15 @@ final class ArmyBattleEngine: ObservableObject {
             ownerId: ownerId, startX: muzzle.x, startY: muzzle.y, vx0: vx, vy0: vy,
             windScale: windScale, gravity: gravity, ignoreFighters: ignoreFighters,
             passTerrain: passTerrain, isBoomerang: isBoomerang, marginX: marginX,
-            pierceFighters: pierceFighters
+            pierceFighters: pierceFighters, vxDragPermille: vxDragPermille
         )
     }
 
     private func simulateFromState(
         ownerId: Int, startX: Int, startY: Int, vx0: Int, vy0: Int,
         windScale: Int, gravity: Int, ignoreFighters: Bool, passTerrain: Bool,
-        isBoomerang: Bool, marginX: Int, pierceFighters: Bool = false
+        isBoomerang: Bool, marginX: Int, pierceFighters: Bool = false,
+        vxDragPermille: Int = 0
     ) -> (points: [CGPoint], hitPoint: CGPoint?, hitName: String?) {
         var pts: [CGPoint] = []
         pts.reserveCapacity(120)
@@ -3428,6 +3445,7 @@ final class ArmyBattleEngine: ObservableObject {
         var y = startY
         var vx = vx0
         var vy = vy0
+        var vx1000 = vx0 * 1000
         let initRight = vx > 0
         var stage = -1
         var pastApex = false
@@ -3471,6 +3489,7 @@ final class ArmyBattleEngine: ObservableObject {
                 return (pts, hp, hName)
             }
             x = nx; y = ny
+            let oldVx = vx
             accX += abs(ax); accY += abs(ay); accG += gravity
             if accX >= 100 {
                 if ax > 0 { vx += accX / 100 } else { vx -= accX / 100 }
@@ -3486,6 +3505,12 @@ final class ArmyBattleEngine: ObservableObject {
             }
             vx = max(-120, min(120, vx))
             vy = max(-120, min(120, vy))
+            if vxDragPermille > 0 {
+                let scaled = Int64(vx1000 + (vx - oldVx) * 1000) * Int64(vxDragPermille)
+                vx1000 = Int(scaled / 1000)
+                let rounded = (vx1000 + (vx1000 < 0 ? -500 : 500)) / 1000
+                vx = max(-120, min(120, rounded))
+            }
             if vy > 0 { pastApex = true }
             if isBoomerang {
                 if stage == -1 { if pastApex { stage = 0 } }
@@ -3537,7 +3562,7 @@ final class ArmyBattleEngine: ObservableObject {
         var sy = Int(Foundation.floor(16.0 * Double(ddy) / max(1.0, dist) + 0.5))
         if abs(sx) < 2 { sx = ddx < 0 ? -2 : 2 }
         if abs(sy) < 2 { sy = -2 }
-        for _ in 0..<250 {
+        for _ in 0..<400 {
             let nx = x + sx, ny = y - sy
             let hit = bresenhamCollision(ownerId: ownerId, x0: x, y0: y, x1: nx, y1: ny, passTerrain: passTerrain, ignoreFighters: false, allowSelfHit: true)
             if hit.hit {
@@ -3552,25 +3577,27 @@ final class ArmyBattleEngine: ObservableObject {
         return (pts, nil, nil)
     }
 
+    /// Chuẩn 100% gốc GameLogic.dll ($bvx): tia thẳng 45 px/tick (Ultron / Mark 50)
     private func simulateLaserPowPath(ownerId: Int, footX: Int, footY: Int, worldAngle: Int, force: Int) -> (points: [CGPoint], hitPoint: CGPoint?, hitName: String?) {
         let rad = Double(worldAngle) * Double.pi / 180.0
-        let spd = min(120.0, Double(force) * 4.0)
-        let vx = Int((spd * Foundation.cos(rad)).rounded())
-        let vy = Int((-spd * Foundation.sin(rad)).rounded())
+        let dx = 45.0 * Foundation.cos(rad)
+        let dy = -45.0 * Foundation.sin(rad)
         let muzzle = Army3FixedMath.muzzlePoint(footX: footX, footY: footY, worldAngle: worldAngle, isLaserPow: true)
-        var x = muzzle.x, y = muzzle.y
+        let startX = muzzle.x, startY = muzzle.y
+        var x = startX, y = startY
         var pts: [CGPoint] = []
-        guard vx != 0 || vy != 0 else { return (pts, nil, nil) }
-        for _ in 0..<200 {
+        for step in 1...200 {
             pts.append(CGPoint(x: CGFloat(x), y: CGFloat(y)))
             if x < -100 || x > mapDef.width + 100 || y > mapDef.height + 100 || y < -100 { break }
-            let hit = bresenhamCollision(ownerId: ownerId, x0: x, y0: y, x1: x + vx, y1: y + vy, passTerrain: false, ignoreFighters: false, allowSelfHit: false)
+            let nx = Int(Foundation.floor(Double(startX) + dx * Double(step) + 0.5))
+            let ny = Int(Foundation.floor(Double(startY) + dy * Double(step) + 0.5))
+            let hit = bresenhamCollision(ownerId: ownerId, x0: x, y0: y, x1: nx, y1: ny, passTerrain: false, ignoreFighters: false, allowSelfHit: false)
             if hit.hit {
                 let hp = CGPoint(x: CGFloat(hit.x), y: CGFloat(hit.y))
                 pts.append(hp)
                 return (pts, hp, hit.hitFighterIdx.map { fighters[$0].name })
             }
-            x += vx; y += vy
+            x = nx; y = ny
         }
         return (pts, nil, nil)
     }
