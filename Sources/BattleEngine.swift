@@ -207,12 +207,16 @@ struct BattleWeaponBallistics {
     let style: BattleBulletStyle
     let spriteName: String
     var spriteFrames: Int = 1
+    var smokeSpriteName: String = "eff_smoke2.png"
+    var smokeFrames: Int = 7
     let explosionName: String
     let explosionFrames: Int
     let craterRadius: Int
     let spinsInFlight: Bool
     let isDarkOrangeChicken: Bool
     var isCaptainShield: Bool = false
+    var k98VfxTier: Int = 0
+    var mgVfxTier: Int = 0
 
     var aimCircleSpriteName: String {
         let span = maxAngleDeg - minAngleDeg
@@ -255,22 +259,57 @@ struct BattleWeaponBallistics {
         }
         let lower = (weaponItem?.name ?? "AT4").lowercased()
         if lower.contains("k98") || lower.contains("garand") || lower.contains("carbine") || lower.contains("dragunov") || lower.contains("mg36") {
+            let wid = weaponItem?.id ?? 120
+            let k98Tier: Int
+            let k98Sprite: String
+            let k98Frames: Int
+            if wid == 120 || lower == "k98" {
+                k98Tier = 1; k98Sprite = "bull_k98_1.png"; k98Frames = 1
+            } else if wid == 121 || lower.contains("garand") {
+                k98Tier = 2; k98Sprite = "bull_k98_2.png"; k98Frames = 1
+            } else if wid == 122 || lower.contains("carbine") {
+                k98Tier = 3; k98Sprite = "bull_k98_3.png"; k98Frames = 1
+            } else if wid == 123 || wid == 636 {
+                k98Tier = 4; k98Sprite = "bull_k98_4.png"; k98Frames = 1
+            } else {
+                k98Tier = 0; k98Sprite = "bull_sniper.png"; k98Frames = 4
+            }
             return BattleWeaponBallistics(
                 gunIndex: 1, bulletType: 1, minAngleDeg: -45, maxAngleDeg: 90,
                 windScale: 50, gravity: 50, powWindScale: 50, powGravity: 50,
                 spreadAngles: [0], bulletsPerShot: 2, powBulletsPerShot: 6, shotDelayTicks: 8,
                 usesForce2: false, isBoomerang: false, isLaser: false,
-                style: .rifle, spriteName: "bull_sniper.png", spriteFrames: 4, explosionName: "eff_no.png", explosionFrames: 5,
-                craterRadius: 15, spinsInFlight: false, isDarkOrangeChicken: false
+                style: .rifle, spriteName: k98Sprite, spriteFrames: k98Frames,
+                explosionName: k98Tier > 0 ? "eff_k98_hit\(k98Tier).png" : "eff_no.png",
+                explosionFrames: k98Tier > 0 ? 11 : 5,
+                craterRadius: 15, spinsInFlight: false, isDarkOrangeChicken: false,
+                k98VfxTier: k98Tier
             )
         } else if lower.contains("mg42") || lower.contains("mg60") || lower.contains("m134") || lower.contains("vulcan") || lower.contains("xm196") || lower.contains("m61") {
+            let wid = weaponItem?.id ?? 130
+            let mgTier: Int
+            let mgSprite: String
+            if wid == 130 || lower == "mg42" {
+                mgTier = 1; mgSprite = "bull_mg_1.png"
+            } else if wid == 131 || lower.contains("mg60") {
+                mgTier = 2; mgSprite = "bull_mg_2.png"
+            } else if wid == 132 || lower.contains("m134") {
+                mgTier = 3; mgSprite = "bull_mg_3.png"
+            } else if wid == 133 || (427...431).contains(wid) || wid == 640 {
+                mgTier = 4; mgSprite = "bull_mg_4.png"
+            } else {
+                mgTier = 0; mgSprite = "bull_dan.png"
+            }
             return BattleWeaponBallistics(
                 gunIndex: 2, bulletType: 2, minAngleDeg: -45, maxAngleDeg: 90,
                 windScale: 80, gravity: 60, powWindScale: 80, powGravity: 60,
                 spreadAngles: [-5, 0, 5], bulletsPerShot: 3, powBulletsPerShot: 7, shotDelayTicks: 0,
                 usesForce2: false, isBoomerang: false, isLaser: false,
-                style: .machineGun, spriteName: "bull_dan.png", spriteFrames: 1, explosionName: "eff_no.png", explosionFrames: 5,
-                craterRadius: 12, spinsInFlight: false, isDarkOrangeChicken: false
+                style: .machineGun, spriteName: mgSprite, spriteFrames: 1,
+                explosionName: mgTier > 0 ? "eff_mg_hit\(mgTier).png" : "eff_no.png",
+                explosionFrames: mgTier > 0 ? 11 : 5,
+                craterRadius: 12, spinsInFlight: false, isDarkOrangeChicken: false,
+                mgVfxTier: mgTier
             )
         } else if lower.contains("chuối") {
             return BattleWeaponBallistics(
@@ -336,13 +375,34 @@ struct BattleWeaponBallistics {
                 craterRadius: 22, spinsInFlight: false, isDarkOrangeChicken: false
             )
         } else {
+            let wid = weaponItem?.id ?? 110
+            let atSprite: String
+            let atSmoke: String
+            let atSmokeF: Int
+            if wid == 110 {
+                // AT 1 (AT4): Đạn đen + khói đen
+                atSprite = "bull_at1.png"; atSmoke = "eff_smoke_at1.png"; atSmokeF = 6
+            } else if wid == 111 {
+                // AT 2 (M72 LAW): Đạn bạc + khói bạc
+                atSprite = "bull_at2.png"; atSmoke = "eff_smoke_at2.png"; atSmokeF = 6
+            } else if wid == 112 {
+                // AT 3 (RPG-7): Đạn xanh lá + khói xanh lá
+                atSprite = "bull_at3.png"; atSmoke = "eff_smoke_at3.png"; atSmokeF = 6
+            } else if wid == 113 || (417...421).contains(wid) || wid == 635 {
+                // AT 4 (Javelin / Gamma / Noel): Đạn đỏ + khói đỏ
+                atSprite = "bull_at4.png"; atSmoke = "eff_smoke_at4.png"; atSmokeF = 6
+            } else {
+                atSprite = "bull_rocket.png"; atSmoke = "eff_smoke2.png"; atSmokeF = 7
+            }
             return BattleWeaponBallistics(
                 gunIndex: 0, bulletType: 0, minAngleDeg: -45, maxAngleDeg: 90,
                 windScale: 80, gravity: 100, powWindScale: 0, powGravity: 100,
                 spreadAngles: [0], bulletsPerShot: 1, powBulletsPerShot: 1, shotDelayTicks: 0,
                 usesForce2: false, isBoomerang: false, isLaser: false,
-                style: .rocket, spriteName: "bull_rocket.png", explosionName: "eff_ex3.png", explosionFrames: 4,
-                craterRadius: 23, spinsInFlight: false, isDarkOrangeChicken: false
+                style: .rocket, spriteName: atSprite, spriteFrames: 1,
+                smokeSpriteName: atSmoke, smokeFrames: atSmokeF,
+                explosionName: "eff_ex3.png", explosionFrames: 4,
+                craterRadius: 18, spinsInFlight: false, isDarkOrangeChicken: false
             )
         }
     }
@@ -558,29 +618,45 @@ final class BattleTerrainBuffer {
         return bmp
     }
 
-    private func holeMaskFilename(forRadius radius: Int, itemId: Int?) -> String {
+    /// Bảng khuôn hố chuẩn 100% gốc GameLogic.dll ($Pqq + $Lfr):
+    /// 0:h32x26 · 1/2:smallhole(22x21) · 3:h36x30 · 4:rocket(25x33) · 5:rangehole(32x17) · 6:hrangcua(40x35) · 7:hgrenade(55x50) · 8:h14x12 · 9:h55x50
+    private func holeMaskFilename(forRadius radius: Int, bulletType: Int, isPow: Bool, itemId: Int?) -> String {
         if let iid = itemId {
             switch iid {
-            case 226, 250, 258: return "hole_h55x50.png"
-            case 227: return "hole_hgrenade.png"
-            case 231: return "hole_hrangcua.png"
-            case 242: return "hole_rangehole.png"
-            case 238: return "hole_rocket.png"
-            case 235, 245, 246: return "hole_h36x30.png"
+            case 226, 258: return "hole_h55x50.png"      // Bom phá đất, Bom tự sát
+            case 227, 237, 250: return "hole_hgrenade.png" // Lựu đạn, Chuột gắn bom, Bom hẹn giờ
+            case 228: return "hole_h55x50.png"           // Bom B52
+            case 231: return "hole_hrangcua.png"         // Đạn trái phá
+            case 235, 239, 240, 242, 245, 246: return "hole_h36x30.png" // Laze, Xuyên đất, Sao băng, Khoan đất, Chong chóng, UFO
+            case 238, 241: return "hole_smallhole.png"   // Tên lửa x4, Mưa đạn
+            case 243: return "hole_h14x12.png"           // Bom độc
             default: break
             }
         }
+        switch bulletType {
+        case 0:  return isPow ? "hole_h44x39.png" : "hole_h36x30.png"   // AT (36x30 chuẩn $Lfr[0]=3; POW mở rộng 44x39)
+        case 1:  return isPow ? "hole_h32x26.png" : "hole_smallhole.png"// K98 / Sniper ($Lfr[1]=1)
+        case 2:  return "hole_h32x26.png"                               // MG42 / Vulcan ($Lfr[2]=0)
+        case 9:  return isPow ? "hole_h36x30.png" : "hole_rangehole.png"// Súng Chuối ($Lfr[9]=5)
+        case 10: return isPow ? "hole_h36x30.png" : "hole_rocket.png"   // Súng Hoa Cải ($Lfr[10]=4)
+        case 11: return isPow ? "hole_h32x26.png" : "hole_smallhole.png"// Súng Cối ($Lfr[11]=2)
+        case 17, 18: return isPow ? "hole_h32x26.png" : "hole_smallhole.png" // Rìu / Apache ($Lfr[17]=2)
+        case 19: return "hole_smallhole.png"                            // Gà mẹ ($Lfr[19]=2)
+        case 20: return isPow ? "hole_h40x35.png" : "hole_h32x26.png"   // Trứng Gà ($Lfr[20]=0; POW 40x35)
+        case 21: return isPow ? "hole_h32x26.png" : "hole_smallhole.png"// Boomerang ($Lfr[21]=2)
+        case 49: return isPow ? "hole_h36x30.png" : "hole_h32x26.png"   // Lazer ($Lfr[49]=0)
+        default: break
+        }
         if radius <= 14 { return "hole_h14x12.png" }
         if radius <= 19 { return "hole_smallhole.png" }
-        if radius <= 23 { return "hole_rocket.png" }
-        if radius <= 28 { return "hole_h32x26.png" }
-        if radius <= 34 { return "hole_h36x30.png" }
+        if radius <= 23 { return "hole_h32x26.png" }
+        if radius <= 32 { return "hole_h36x30.png" }
         if radius <= 40 { return "hole_h44x39.png" }
         return "hole_h55x50.png"
     }
 
-    func carveCrater(centerX: Int, centerY: Int, radius: Int, itemId: Int? = nil) {
-        let maskName = holeMaskFilename(forRadius: radius, itemId: itemId)
+    func carveCrater(centerX: Int, centerY: Int, radius: Int, bulletType: Int = -1, isPow: Bool = false, itemId: Int? = nil) {
+        let maskName = holeMaskFilename(forRadius: radius, bulletType: bulletType, isPow: isPow, itemId: itemId)
         if let mask = loadHoleMask(named: maskName) {
             carveWithMask(mask, centerX: centerX, centerY: centerY)
             return
@@ -835,6 +911,8 @@ struct BattleProjectile: Identifiable {
     let bulletType: Int
     let spriteName: String
     var spriteFrames: Int = 1
+    var smokeSpriteName: String = "eff_smoke2.png"
+    var smokeFrames: Int = 7
     let explosionName: String
     let explosionFrames: Int
     let craterRadius: Int
@@ -844,6 +922,8 @@ struct BattleProjectile: Identifiable {
     let spinsInFlight: Bool
     let isDarkOrangeChicken: Bool
     var isCaptainShield: Bool = false
+    var k98VfxTier: Int = 0
+    var mgVfxTier: Int = 0
     let isPow: Bool
     let itemId: Int?
     let ignoreFighters: Bool
@@ -904,6 +984,8 @@ struct BattleExplosionVFX: Identifiable {
     let isFeatherBurst: Bool
     let isOrangeElectric: Bool
     var isCaptainShockwave: Bool = false
+    var visualScale: CGFloat = 1.0
+    var isAdditive: Bool = false
 }
 
 enum BattleFloatingStyle: Equatable {
@@ -939,6 +1021,23 @@ struct BattleOverheadIconVFX: Identifiable {
     let isPow: Bool
     var age: Double = 0.0
     let duration: Double = 1.15
+}
+
+/// Đám khói tĩnh lơ lửng tại vị trí đạn bay qua, giữ dày ~0.48s rồi tan dần thành chấm bụi trong ~0.75s (chuẩn gốc Smoke.$IjK)
+struct BattleSmokePuff: Identifiable {
+    let id: UUID = UUID()
+    let x: CGFloat
+    let y: CGFloat
+    let spriteName: String
+    let frameCount: Int
+    let startFrame: Int
+    let holdDuration: Double
+    let fadeDuration: Double
+    let sizePx: CGFloat
+    let isAdditive: Bool
+    var age: Double = 0.0
+
+    var totalDuration: Double { holdDuration + fadeDuration }
 }
 
 struct BattleQueuedShot {
@@ -1001,6 +1100,7 @@ final class ArmyBattleEngine: ObservableObject {
     var vortexCenterX: CGFloat = 0.0
     var floatingTexts: [BattleFloatingText] = []
     var overheadIcons: [BattleOverheadIconVFX] = []
+    var smokePuffs: [BattleSmokePuff] = []
     @Published var itemSlots: [BattleItemSlotState] = []
     @Published var maxBaloSlots: Int = 2
     @Published var usedItemThisTurn: Bool = false
@@ -1395,14 +1495,86 @@ final class ArmyBattleEngine: ObservableObject {
             return
         }
         guard fighters[activeFighterIndex].powMeter >= 100.0 else { return }
-        fighters[activeFighterIndex].powArmed.toggle()
-        if fighters[activeFighterIndex].powArmed {
-            spawnOverheadIcon(for: activeFighterIndex, battleSpriteName: "hud_skill2.png", isPow: true)
-            let h = UIImpactFeedbackGenerator(style: .medium)
-            h.impactOccurred()
-        }
+        // Chuẩn gốc Mobi Army 3: bấm POW 1 lần là kích hoạt luôn cho lượt bắn này, bấm thêm không tự tắt ngược!
+        guard !fighters[activeFighterIndex].powArmed else { return }
+        fighters[activeFighterIndex].powArmed = true
+        spawnOverheadIcon(for: activeFighterIndex, battleSpriteName: "hud_skill2.png", isPow: true)
+        let h = UIImpactFeedbackGenerator(style: .medium)
+        h.impactOccurred()
         lastAimCacheKey = 0
         recomputeAimPreview()
+    }
+
+    /// Sinh 2 cụm khói tĩnh mỗi tick bay (tại điểm hiện tại + trung điểm với độ lệch ±3px) chuẩn 100% Bullet.$MVg + Smoke.$IjK
+    private func spawnStaticSmokeTrail(for p: BattleProjectile, fromX: Int, fromY: Int, toX: Int, toY: Int) {
+        if p.isLaserBeam || p.laserInBeamPhase || p.isCaptainShield || p.mgVfxTier > 0 { return }
+        if p.itemId == 221 || p.itemId == 235 || p.itemId == 247 { return }
+
+        let midX = CGFloat(fromX + toX) * 0.5
+        let midY = CGFloat(fromY + toY) * 0.5
+        let pts: [(CGFloat, CGFloat)] = [
+            (midX + CGFloat.random(in: -3.0...3.0), midY + CGFloat.random(in: -3.0...3.0)),
+            (CGFloat(toX) + CGFloat.random(in: -3.0...3.0), CGFloat(toY) + CGFloat.random(in: -3.0...3.0))
+        ]
+
+        if p.isPow && p.k98VfxTier > 0 {
+            // POW dòng K98 (cấp 1..4): giữ luồng khói khí động học mảnh (1 cụm/tick) để tôn trọn vòng xoáy xé gió & lửa đẩy 20 frame
+            let pt = pts[1]
+            smokePuffs.append(BattleSmokePuff(
+                x: pt.0, y: pt.1,
+                spriteName: "eff_smoke2.png",
+                frameCount: 7,
+                startFrame: Int.random(in: 1...2),
+                holdDuration: Double.random(in: 0.28...0.38),
+                fadeDuration: Double.random(in: 0.54...0.74),
+                sizePx: CGFloat.random(in: 10.5...14.0),
+                isAdditive: false
+            ))
+        } else if p.isPow {
+            for (idx, pt) in pts.enumerated() {
+                smokePuffs.append(BattleSmokePuff(
+                    x: pt.0, y: pt.1,
+                    spriteName: "eff_smokeFire.png",
+                    frameCount: 7,
+                    startFrame: Int.random(in: 0...1),
+                    holdDuration: Double.random(in: 0.36...0.48),
+                    fadeDuration: Double.random(in: 0.55...0.80),
+                    sizePx: CGFloat.random(in: 15.0...19.5),
+                    isAdditive: false
+                ))
+                if idx == 1 {
+                    smokePuffs.append(BattleSmokePuff(
+                        x: pt.0 + CGFloat.random(in: -2.0...2.0),
+                        y: pt.1 + CGFloat.random(in: -2.0...2.0),
+                        spriteName: "eff_redSmoke.png",
+                        frameCount: 5,
+                        startFrame: 0,
+                        holdDuration: 0.28,
+                        fadeDuration: 0.52,
+                        sizePx: CGFloat.random(in: 12.0...16.0),
+                        isAdditive: true
+                    ))
+                }
+            }
+        } else {
+            let isCustomATSmoke = p.smokeSpriteName.hasPrefix("eff_smoke_at")
+            let fCount = max(1, p.smokeFrames)
+            for pt in pts {
+                smokePuffs.append(BattleSmokePuff(
+                    x: pt.0, y: pt.1,
+                    spriteName: p.smokeSpriteName,
+                    frameCount: fCount,
+                    startFrame: Int.random(in: 0...min(2, max(0, fCount - 2))),
+                    holdDuration: Double.random(in: 0.44...0.56),
+                    fadeDuration: Double.random(in: 0.68...0.95),
+                    sizePx: isCustomATSmoke ? CGFloat.random(in: 15.5...20.5) : CGFloat.random(in: 13.0...17.5),
+                    isAdditive: false
+                ))
+            }
+        }
+        if smokePuffs.count > 260 {
+            smokePuffs.removeFirst(smokePuffs.count - 260)
+        }
     }
 
     func spawnOverheadIcon(for fighterIndex: Int, battleSpriteName: String? = nil, shopIconId: Int? = nil, isPow: Bool = false) {
@@ -2088,10 +2260,12 @@ final class ArmyBattleEngine: ObservableObject {
 
         var proj = BattleProjectile(
             ownerId: f.id, team: f.team, style: b.style, bulletType: b.bulletType,
-            spriteName: b.spriteName, spriteFrames: b.spriteFrames, explosionName: b.explosionName, explosionFrames: b.explosionFrames,
+            spriteName: b.spriteName, spriteFrames: b.spriteFrames,
+            smokeSpriteName: b.smokeSpriteName, smokeFrames: b.smokeFrames,
+            explosionName: b.explosionName, explosionFrames: b.explosionFrames,
             craterRadius: shot.isPow ? (b.craterRadius + 6) : b.craterRadius,
             damage: dmg, windScale: ws, gravity: gv,
-            spinsInFlight: b.spinsInFlight, isDarkOrangeChicken: b.isDarkOrangeChicken, isCaptainShield: b.isCaptainShield, isPow: shot.isPow,
+            spinsInFlight: b.spinsInFlight, isDarkOrangeChicken: b.isDarkOrangeChicken, isCaptainShield: b.isCaptainShield, k98VfxTier: b.k98VfxTier, mgVfxTier: b.mgVfxTier, isPow: shot.isPow,
             itemId: nil, ignoreFighters: false, passTerrain: hasTerrainPierce,
             initFacingRight: vx > 0, isBoomerang: isBoomerangActive,
             isLaserBeam: isLaserPow, isLaserPrimary: (b.isLaser && !shot.isPow),
@@ -2108,7 +2282,7 @@ final class ArmyBattleEngine: ObservableObject {
         let sx = parent.ix
         let sy = parent.iy + 8
         return BattleProjectile(
-            ownerId: parent.ownerId, team: parent.team, style: .chicken, bulletType: 19,
+            ownerId: parent.ownerId, team: parent.team, style: .chicken, bulletType: 20,
             spriteName: "bull_egg.png", spriteFrames: 2, explosionName: parent.explosionName, explosionFrames: parent.explosionFrames,
             craterRadius: parent.craterRadius + (parent.isPow ? 10 : 4), damage: Int(Double(parent.damage) * (parent.isPow ? 1.28 : 1.15)),
             windScale: 10, gravity: 30,
@@ -2333,10 +2507,13 @@ final class ArmyBattleEngine: ObservableObject {
                 continue
             }
 
+            let prevX = p.ix
+            let prevY = p.iy
             p.ix = nx
             p.iy = ny
             p.trail.append(CGPoint(x: CGFloat(nx), y: CGFloat(ny)))
             if p.trail.count > 22 { p.trail.removeFirst() }
+            spawnStaticSmokeTrail(for: p, fromX: prevX, fromY: prevY, toX: nx, toY: ny)
 
             let marginX = (p.bulletType == 19) ? 500 : 100
             if p.ix < -marginX || p.ix > mapDef.width + marginX || p.iy > mapDef.height + 100 || p.iy < -2 * mapDef.height || p.tickCount >= 220 {
@@ -2552,6 +2729,7 @@ final class ArmyBattleEngine: ObservableObject {
             isCaptainShockwave: p.isCaptainShield,
             pierceArmor: p.pierceArmor,
             includeSelf: !p.isCaptainShield, itemId: p.itemId,
+            bulletType: p.bulletType, isPow: p.isPow,
             excludeFighterIds: p.isCaptainShield ? p.piercedFighterIds : []
         )
     }
@@ -2683,15 +2861,20 @@ final class ArmyBattleEngine: ObservableObject {
         isCaptainShockwave: Bool = false,
         pierceArmor: Bool = false,
         includeSelf: Bool, itemId: Int?,
+        bulletType: Int = -1, isPow: Bool = false,
         excludeFighterIds: Set<Int> = []
     ) {
         if radius > 0 {
-            terrain.carveCrater(centerX: Int(x.rounded()), centerY: Int(y.rounded()), radius: radius, itemId: itemId)
+            terrain.carveCrater(centerX: Int(x.rounded()), centerY: Int(y.rounded()), radius: radius, bulletType: bulletType, isPow: isPow, itemId: itemId)
         }
+        let isCustomHitImpact = spriteName.hasPrefix("eff_k98_hit") || spriteName.hasPrefix("eff_mg_hit")
+        let hitDur: Double = isCustomHitImpact ? (isPow ? 0.36 : 0.26) : 0.38
+        let hitScale: CGFloat = isCustomHitImpact ? (isPow ? 1.48 : 0.76) : 1.0
         explosions.append(BattleExplosionVFX(
             x: x, y: y, radius: CGFloat(max(18, radius)),
-            spriteName: spriteName, frameCount: frameCount, duration: 0.38,
-            isFeatherBurst: isFeather, isOrangeElectric: isOrangeElec, isCaptainShockwave: isCaptainShockwave
+            spriteName: spriteName, frameCount: frameCount, duration: hitDur,
+            isFeatherBurst: isFeather, isOrangeElectric: isOrangeElec, isCaptainShockwave: isCaptainShockwave,
+            visualScale: hitScale, isAdditive: isCustomHitImpact
         ))
 
         let ownerIdx = fighters.firstIndex(where: { $0.id == ownerId })
@@ -3448,6 +3631,9 @@ final class ArmyBattleEngine: ObservableObject {
 
         for i in overheadIcons.indices { overheadIcons[i].age += dt }
         overheadIcons.removeAll(where: { $0.age >= $0.duration })
+
+        for i in smokePuffs.indices { smokePuffs[i].age += dt }
+        smokePuffs.removeAll(where: { $0.age >= $0.totalDuration })
 
         for i in fighters.indices {
             if fighters[i].hitFlashTimer > 0.0 {

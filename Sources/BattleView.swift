@@ -889,7 +889,7 @@ struct ArmyBattleView: View {
             let iconSz = 29.0 * s
             let pulseWave = 0.5 + 0.5 * Foundation.sin(engine.elapsedTime * 5.2)
             BattleHoldButton(
-                isEnabled: (canAct && powReady),
+                isEnabled: (canAct && powReady && !powArmed),
                 onPress: {
                     engine.togglePow()
                 },
@@ -992,7 +992,7 @@ struct ArmyBattleView: View {
                 )
                 .opacity(canAct ? (powReady ? 1.0 : 0.72) : 0.46)
             }
-            .disabled(!canAct || !powReady)
+            .disabled(!canAct || !powReady || powArmed)
             .offset(x: -74.0 * s, y: -30.0 * s)
 
             // Nút Bắn tròn vàng bóng sang trọng có ngôi sao thoi phát sáng ở tâm
@@ -2013,40 +2013,30 @@ private struct BattleWorldCanvas: View {
                 let fy = (f.y - viewMinY) * s
                 let isActive = (engine.activeFighter?.id == f.id)
 
-                // Lửa đỏ POW quanh người: CHỈ cháy khi ĐẦY NỘ (có POW) và CHƯA BẬT POW — bấm bật POW xong là tắt lửa đỏ!
+                // Hào quang Saiyan rồng nộ rò điện 20 frame (RGBA): CHỈ cháy khi ĐẦY NỘ (chưa bật POW) — bấm bật POW là tắt gọn!
                 if showEffects && f.powMeter >= 100.0 && !f.powArmed {
-                    let fireIdx = Int(t * 10.0) % 4
-                    let fireName = "hud_fire_do\(fireIdx).png"
-                    let glowPulse = 0.26 + 0.12 * Foundation.sin(t * 7.5)
-                    context.fill(
-                        Path(ellipseIn: CGRect(x: fx - 20.0 * s, y: fy - 34.0 * s, width: 40.0 * s, height: 36.0 * s)),
-                        with: .radialGradient(
-                            Gradient(colors: [Color(red: 1.0, green: 0.22, blue: 0.08).opacity(glowPulse), Color.clear]),
-                            center: CGPoint(x: fx, y: fy - 14.0 * s),
-                            startRadius: 2.0 * s,
-                            endRadius: 21.0 * s
+                    let powAuraFrames = store.battleEffectFrames(named: "eff_pow_aura_20f.png", count: 20)
+                    if !powAuraFrames.isEmpty {
+                        let aIdx = Int(t * 20.0) % powAuraFrames.count
+                        let auraSz = 62.0 * s
+                        let auraRect = CGRect(
+                            x: fx - auraSz * 0.5,
+                            y: fy - auraSz * 0.764,
+                            width: auraSz,
+                            height: auraSz
                         )
-                    )
-                    if let fImg = store.battleImage(named: fireName) {
+                        context.drawLayer { fl in
+                            fl.blendMode = .plusLighter
+                            fl.opacity = 0.96
+                            fl.draw(fl.resolve(Image(uiImage: powAuraFrames[aIdx])), in: auraRect)
+                        }
+                    } else if let fImg = store.battleImage(named: "hud_fire_do\(Int(t * 10.0) % 4).png") {
                         let fw = 22.0 * s
                         let fh = 30.0 * s
-                        let fireRectBack = CGRect(x: fx - fw * 0.5, y: fy - fh + 2.0 * s, width: fw, height: fh)
                         context.drawLayer { fl in
                             fl.blendMode = .plusLighter
                             fl.opacity = 0.88
-                            fl.draw(fl.resolve(Image(uiImage: fImg)), in: fireRectBack)
-                        }
-                        // Hai ngọn lửa nhỏ 2 bên chân tạo vòng lửa đỏ bập bùng quanh nhân vật
-                        let sideIdx = (fireIdx + 2) % 4
-                        if let sImg = store.battleImage(named: "hud_fire_do\(sideIdx).png") {
-                            let sw = 12.5 * s
-                            let sh = 19.0 * s
-                            context.drawLayer { fl in
-                                fl.blendMode = .plusLighter
-                                fl.opacity = 0.78
-                                fl.draw(fl.resolve(Image(uiImage: sImg)), in: CGRect(x: fx - 13.5 * s - sw * 0.5, y: fy - sh + 2.0 * s, width: sw, height: sh))
-                                fl.draw(fl.resolve(Image(uiImage: sImg)), in: CGRect(x: fx + 13.5 * s - sw * 0.5, y: fy - sh + 2.0 * s, width: sw, height: sh))
-                            }
+                            fl.draw(fl.resolve(Image(uiImage: fImg)), in: CGRect(x: fx - fw * 0.5, y: fy - fh + 2.0 * s, width: fw, height: fh))
                         }
                     }
                 }
@@ -2234,57 +2224,63 @@ private struct BattleWorldCanvas: View {
                 context.draw(context.resolve(cdTxt), at: CGPoint(x: bx, y: by - bSz), anchor: .center)
             }
 
-            // 6. Đạn đang bay + vệt khói (đạn POW phun khói đỏ đặc trưng eff_smokeFire 7f + eff_redSmoke 7f)
-            let powFireSmokeFrames = store.battleEffectFrames(named: "eff_smokeFire.png", count: 7)
-            let powRedSmokeFrames = store.battleEffectFrames(named: "eff_redSmoke.png", count: 7)
+            // 6a. Vệt khói tĩnh lơ lửng ngoài không trung (giữ dày ~0.5s rồi tan dần thành bụi sau ~1.2-1.5s chuẩn gốc Smoke.$IjK)
+            if showEffects && !engine.smokePuffs.isEmpty {
+                for puff in engine.smokePuffs {
+                    let frames = store.battleEffectFrames(named: puff.spriteName, count: puff.frameCount)
+                    guard !frames.isEmpty else { continue }
+                    let sx = (puff.x - viewMinX) * s
+                    let sy = (puff.y - viewMinY) * s
+                    let fIdx: Int
+                    let alpha: Double
+                    let scaleMul: CGFloat
+                    if puff.age < puff.holdDuration {
+                        // Giai đoạn 1 (~0.48s): khói cuộn tròn dày đặc (khung đầu 0..2)
+                        let earlySpan = max(1, min(3, frames.count - 2))
+                        let step = Int(puff.age / 0.12)
+                        fIdx = (puff.startFrame + step) % earlySpan
+                        alpha = 0.94
+                        scaleMul = 0.88 + CGFloat(puff.age / max(0.01, puff.holdDuration)) * 0.18
+                    } else {
+                        // Giai đoạn 2 (~0.75s): chuyển dần sang các khung khói vỡ hạt & tan mờ hoàn toàn
+                        let fadeFrac = min(1.0, max(0.0, (puff.age - puff.holdDuration) / max(0.01, puff.fadeDuration)))
+                        let startDissolve = min(frames.count - 1, max(1, frames.count / 3))
+                        let remFrames = max(1, frames.count - startDissolve)
+                        fIdx = min(frames.count - 1, startDissolve + Int(fadeFrac * Double(remFrames)))
+                        alpha = max(0.0, 0.92 * (1.0 - fadeFrac * 0.88))
+                        scaleMul = 1.06 + CGFloat(fadeFrac) * 0.14
+                    }
+                    let sz = puff.sizePx * scaleMul * s
+                    context.drawLayer { layer in
+                        if puff.isAdditive { layer.blendMode = .plusLighter }
+                        layer.opacity = alpha
+                        layer.draw(
+                            layer.resolve(Image(uiImage: frames[fIdx])),
+                            in: CGRect(x: sx - sz * 0.5, y: sy - sz * 0.5, width: sz, height: sz)
+                        )
+                    }
+                }
+            }
 
+            // 6b. Đạn đang bay + vệt tia riêng cho Lazer / Khiên Captain
             for p in engine.projectiles {
-                if p.trail.count >= 2 {
-                    let usePowRedSmoke = showEffects && p.isPow && !(p.isLaserBeam || p.laserInBeamPhase) && !powFireSmokeFrames.isEmpty
+                if p.trail.count >= 2 && (p.isLaserBeam || p.laserInBeamPhase || p.isCaptainShield || p.isDarkOrangeChicken) {
                     for (idx, pt) in p.trail.enumerated() {
                         let frac = Double(idx + 1) / Double(p.trail.count)
                         let tx = (pt.x - viewMinX) * s
                         let ty = (pt.y - viewMinY) * s
-
-                        if usePowRedSmoke {
-                            // Đầu đạn (frac gần 1) = khung lửa đỏ rực 0..2; đuôi (frac gần 0) = khung khói đỏ tan 4..6
-                            let fIdx = min(powFireSmokeFrames.count - 1, max(0, Int((1.0 - frac) * Double(powFireSmokeFrames.count))))
-                            let smokeSz = (10.5 + CGFloat(frac) * 11.5) * s
-                            context.drawLayer { layer in
-                                layer.opacity = min(0.95, 0.28 + frac * 0.72)
-                                layer.draw(
-                                    layer.resolve(Image(uiImage: powFireSmokeFrames[fIdx])),
-                                    in: CGRect(x: tx - smokeSz * 0.5, y: ty - smokeSz * 0.5, width: smokeSz, height: smokeSz)
-                                )
-                            }
-                            if !powRedSmokeFrames.isEmpty && idx % 2 == 0 {
-                                let rIdx = min(powRedSmokeFrames.count - 1, fIdx)
-                                let rSz = (9.0 + CGFloat(frac) * 9.5) * s
-                                context.drawLayer { layer in
-                                    layer.blendMode = .plusLighter
-                                    layer.opacity = frac * 0.68
-                                    layer.draw(
-                                        layer.resolve(Image(uiImage: powRedSmokeFrames[rIdx])),
-                                        in: CGRect(x: tx - rSz * 0.5, y: ty - rSz * 0.5, width: rSz, height: rSz)
-                                    )
-                                }
-                            }
-                        } else {
-                            let r = max(1.2, CGFloat(frac) * (p.isLaserBeam || p.laserInBeamPhase ? 3.2 : 2.8) * s)
-                            let trailCol: Color = (p.isLaserBeam || p.laserInBeamPhase)
-                                ? Color.cyan.opacity(frac * 0.85)
-                                : (p.isCaptainShield
-                                    ? (idx % 3 == 0
-                                        ? Color(red: 0.95, green: 0.22, blue: 0.26).opacity(frac * 0.72)
-                                        : Color(red: 0.28, green: 0.72, blue: 1.0).opacity(frac * 0.78))
-                                    : (p.isDarkOrangeChicken
-                                        ? Color(red: 1.0, green: 0.52, blue: 0.14).opacity(frac * 0.65)
-                                        : Color.white.opacity(frac * 0.45)))
-                            context.fill(
-                                Path(ellipseIn: CGRect(x: tx - r, y: ty - r, width: r * 2.0, height: r * 2.0)),
-                                with: .color(trailCol)
-                            )
-                        }
+                        let r = max(1.2, CGFloat(frac) * (p.isLaserBeam || p.laserInBeamPhase ? 3.2 : 2.6) * s)
+                        let trailCol: Color = (p.isLaserBeam || p.laserInBeamPhase)
+                            ? Color.cyan.opacity(frac * 0.85)
+                            : (p.isCaptainShield
+                                ? (idx % 3 == 0
+                                    ? Color(red: 0.95, green: 0.22, blue: 0.26).opacity(frac * 0.72)
+                                    : Color(red: 0.28, green: 0.72, blue: 1.0).opacity(frac * 0.78))
+                                : Color(red: 1.0, green: 0.52, blue: 0.14).opacity(frac * 0.65))
+                        context.fill(
+                            Path(ellipseIn: CGRect(x: tx - r, y: ty - r, width: r * 2.0, height: r * 2.0)),
+                            with: .color(trailCol)
+                        )
                     }
                 }
 
@@ -2303,9 +2299,13 @@ private struct BattleWorldCanvas: View {
                 if let bImg = bulletImg {
                     let rawW = max(1.0, bImg.size.width)
                     let rawH = max(1.0, bImg.size.height)
-                    let imgScale: CGFloat = p.isCaptainShield ? 0.30 : (p.spriteName == "bull_dan.png" ? 0.65 : 0.28)
-                    let maxDim: CGFloat = (p.isLaserBeam || p.laserInBeamPhase) ? 34.0 : 28.0
-                    let minDim: CGFloat = p.isCaptainShield ? 18.0 : (p.spriteName == "bull_dan.png" ? 8.0 : 11.0)
+                    let isCustomAT = p.spriteName.hasPrefix("bull_at")
+                    let isK98Custom = (p.k98VfxTier > 0)
+                    let isK98PowVfx = isK98Custom && p.isPow
+                    let isMgCustom = (p.mgVfxTier > 0)
+                    let imgScale: CGFloat = p.isCaptainShield ? 0.30 : (isCustomAT ? 0.21 : (isK98Custom ? (isK98PowVfx ? 0.185 : 0.155) : (isMgCustom ? (p.isPow ? 0.15 : 0.13) : (p.spriteName == "bull_dan.png" ? 0.65 : 0.28))))
+                    let maxDim: CGFloat = (p.isLaserBeam || p.laserInBeamPhase) ? 34.0 : (isCustomAT ? 13.5 : (isK98Custom ? (isK98PowVfx ? 19.0 : 16.0) : (isMgCustom ? (p.isPow ? 14.5 : 12.2) : 28.0)))
+                    let minDim: CGFloat = p.isCaptainShield ? 18.0 : (isCustomAT ? 12.0 : (isK98Custom ? (isK98PowVfx ? 18.0 : 15.0) : (isMgCustom ? (p.isPow ? 13.5 : 11.5) : (p.spriteName == "bull_dan.png" ? 8.0 : 11.0))))
                     let fitRatio = min(maxDim / max(rawW, rawH), max(imgScale, minDim / max(rawW, rawH)))
                     let bw = rawW * fitRatio * s
                     let bh = rawH * fitRatio * s
@@ -2319,8 +2319,60 @@ private struct BattleWorldCanvas: View {
                     }
                     context.drawLayer { layer in
                         layer.translateBy(x: px, y: py)
-                        layer.rotate(by: Angle(radians: rotRad))
-                        layer.draw(layer.resolve(Image(uiImage: bImg)), in: CGRect(x: -bw * 0.5, y: -bh * 0.5, width: bw, height: bh))
+                        if isMgCustom {
+                            // Đạn cầu năng lượng MG42 (1..4): giữ đứng trục (không quay lộn viên ngọc), sáng hội tụ từ ngoài vào tâm + vòng POW rò điện
+                            let fIdx = Int(p.age * 20.0) % 20
+                            if p.isPow && showEffects {
+                                let powFrames = store.battleEffectFrames(named: "eff_mg_pow\(p.mgVfxTier).png", count: 20)
+                                if fIdx < powFrames.count {
+                                    let pSz = bw * 2.35
+                                    layer.drawLayer { pw in
+                                        pw.blendMode = .plusLighter
+                                        pw.opacity = 0.96
+                                        pw.draw(pw.resolve(Image(uiImage: powFrames[fIdx])), in: CGRect(x: -pSz * 0.5, y: -pSz * 0.5, width: pSz, height: pSz))
+                                    }
+                                }
+                            }
+                            layer.draw(layer.resolve(Image(uiImage: bImg)), in: CGRect(x: -bw * 0.5, y: -bh * 0.5, width: bw, height: bh))
+                            if showEffects {
+                                let pulseFrames = store.battleEffectFrames(named: "eff_mg_pulse\(p.mgVfxTier).png", count: 20)
+                                if fIdx < pulseFrames.count {
+                                    let ovSz = bw * 1.12
+                                    layer.drawLayer { ov in
+                                        ov.blendMode = .plusLighter
+                                        ov.opacity = p.isPow ? 1.0 : 0.88
+                                        ov.draw(ov.resolve(Image(uiImage: pulseFrames[fIdx])), in: CGRect(x: -ovSz * 0.5, y: -ovSz * 0.5, width: ovSz, height: ovSz))
+                                    }
+                                }
+                            }
+                        } else {
+                            layer.rotate(by: Angle(radians: rotRad))
+                            if isK98PowVfx && showEffects {
+                                // Tỉ lệ khung 140x84 khớp chính xác tâm đạn (94, 42) và thân đạn dài 52px
+                                let vfxW = bw * 2.6923
+                                let vfxH = bw * 1.6154
+                                let vfxRect = CGRect(x: -bw * 1.8077, y: -bw * 0.8077, width: vfxW, height: vfxH)
+                                let backFrames = store.battleEffectFrames(named: "eff_k98_back\(p.k98VfxTier).png", count: 20)
+                                let fIdx = Int(p.age * 20.0) % 20
+                                if fIdx < backFrames.count {
+                                    layer.drawLayer { bk in
+                                        bk.opacity = 0.96
+                                        bk.draw(bk.resolve(Image(uiImage: backFrames[fIdx])), in: vfxRect)
+                                    }
+                                }
+                                layer.draw(layer.resolve(Image(uiImage: bImg)), in: CGRect(x: -bw * 0.5, y: -bh * 0.5, width: bw, height: bh))
+                                let frontFrames = store.battleEffectFrames(named: "eff_k98_front\(p.k98VfxTier).png", count: 20)
+                                if fIdx < frontFrames.count {
+                                    layer.drawLayer { fr in
+                                        fr.blendMode = .plusLighter
+                                        fr.opacity = 0.98
+                                        fr.draw(fr.resolve(Image(uiImage: frontFrames[fIdx])), in: vfxRect)
+                                    }
+                                }
+                            } else {
+                                layer.draw(layer.resolve(Image(uiImage: bImg)), in: CGRect(x: -bw * 0.5, y: -bh * 0.5, width: bw, height: bh))
+                            }
+                        }
                     }
                 } else {
                     let r = 4.5 * s
@@ -2336,9 +2388,10 @@ private struct BattleWorldCanvas: View {
                 let frames = store.battleEffectFrames(named: e.spriteName, count: e.frameCount)
                 if !frames.isEmpty {
                     let idx = min(frames.count - 1, Int(frac * Double(frames.count)))
-                    let sz = max(e.radius * 2.6, 46.0) * s
+                    let sz = max(e.radius * 2.6, 46.0) * e.visualScale * s
                     context.drawLayer { layer in
-                        layer.opacity = max(0.0, 1.0 - frac * 0.35)
+                        if e.isAdditive { layer.blendMode = .plusLighter }
+                        layer.opacity = e.isAdditive ? max(0.0, 1.0 - frac * 0.18) : max(0.0, 1.0 - frac * 0.35)
                         layer.draw(layer.resolve(Image(uiImage: frames[idx])), in: CGRect(x: ex - sz * 0.5, y: ey - sz * 0.5, width: sz, height: sz))
                     }
                 }
