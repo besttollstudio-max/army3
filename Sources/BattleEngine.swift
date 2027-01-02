@@ -1073,6 +1073,8 @@ struct BattleExplosionVFX: Identifiable {
     var isCaptainShockwave: Bool = false
     var visualScale: CGFloat = 1.0
     var isAdditive: Bool = false
+    var isPowBurst: Bool = false
+    var accentTier: Int = 0
 }
 
 enum BattleFloatingStyle: Equatable {
@@ -1240,6 +1242,10 @@ final class ArmyBattleEngine: ObservableObject {
     var cameraPanOffsetY: CGFloat = 0.0
     private var isUserPanningCamera: Bool = false
     private var cameraReturnDelay: Double = 0.0
+    var screenShakeTimer: Double = 0.0
+    var screenShakePower: CGFloat = 0.0
+    private var turnPowGainedByAttacker: Double = 0.0
+    private var turnUsedPow: Bool = false
     @Published var trainingBotPassive: Bool = true
     @Published var battleResult: BattleResultSummary? = nil
 
@@ -2344,6 +2350,8 @@ final class ArmyBattleEngine: ObservableObject {
         fighters[fIdx].lastShotForceInt = clampedForce
         fighters[fIdx].pendingItemId = nil
         fighters[fIdx].recoilTimer = 0.36
+        turnPowGainedByAttacker = 0.0
+        turnUsedPow = usePow
         if usePow {
             fighters[fIdx].powMeter = 0.0
             fighters[fIdx].powArmed = false
@@ -3061,9 +3069,18 @@ final class ArmyBattleEngine: ObservableObject {
                     fighters[i].hitFlashTimer = 0.24
                     fighters[i].hitShakeTimer = 0.22
                     fighters[i].damageTakenLastTurn += finalDmg
-                    fighters[i].powMeter = min(100.0, fighters[i].powMeter + Double(finalDmg) / Double(max(1, fighters[i].maxHP)) * 55.0)
+                    let defPowGain = max(6.0, Double(finalDmg) / Double(max(1, fighters[i].maxHP)) * 100.0)
+                    fighters[i].powMeter = min(100.0, fighters[i].powMeter + defPowGain)
                     if let oi = ownerIdx, oi != i {
-                        fighters[oi].powMeter = min(100.0, fighters[oi].powMeter + 16.0)
+                        if !p.isPow {
+                            let remainCap = max(0.0, 24.0 - turnPowGainedByAttacker)
+                            let rawAtkGain = max(8.0, Double(finalDmg) / Double(max(1, fighters[i].maxHP)) * 45.0)
+                            let atkGain = min(remainCap, rawAtkGain)
+                            if atkGain > 0.0 {
+                                turnPowGainedByAttacker += atkGain
+                                fighters[oi].powMeter = min(100.0, fighters[oi].powMeter + atkGain)
+                            }
+                        }
                         if fighters[oi].isPlayer { playerDamageDealt += finalDmg }
                         if ownerLifesteal > 0 {
                             totalHealed += max(1, finalDmg * ownerLifesteal / 100)
@@ -3133,14 +3150,30 @@ final class ArmyBattleEngine: ObservableObject {
             terrain.carveCrater(centerX: Int(x.rounded()), centerY: Int(y.rounded()), radius: radius, bulletType: bulletType, isPow: isPow, itemId: itemId)
         }
         let isCustomHitImpact = spriteName.hasPrefix("eff_k98_hit") || spriteName.hasPrefix("eff_mg_hit")
-        let hitDur: Double = isCustomHitImpact ? (isPow ? 0.36 : 0.26) : 0.38
-        let hitScale: CGFloat = isCustomHitImpact ? (isPow ? 1.48 : 0.76) : 1.0
+        let extractedTier: Int = {
+            if let last = spriteName.dropLast(4).last, let d = Int(String(last)), (1...4).contains(d) {
+                return d
+            }
+            return 0
+        }()
+        let hitDur: Double = isCustomHitImpact ? (isPow ? 0.50 : 0.34) : (isPow ? 0.48 : 0.38)
+        let hitScale: CGFloat = isCustomHitImpact ? (isPow ? 2.15 : 1.24) : (isPow ? 1.48 : 1.05)
         explosions.append(BattleExplosionVFX(
-            x: x, y: y, radius: CGFloat(max(18, radius)),
+            x: x, y: y, radius: CGFloat(max(20, radius)),
             spriteName: spriteName, frameCount: frameCount, duration: hitDur,
             isFeatherBurst: isFeather, isOrangeElectric: isOrangeElec, isCaptainShockwave: isCaptainShockwave,
-            visualScale: hitScale, isAdditive: isCustomHitImpact
+            visualScale: hitScale, isAdditive: isCustomHitImpact,
+            isPowBurst: isPow, accentTier: extractedTier
         ))
+        if isPow {
+            screenShakeTimer = max(screenShakeTimer, 0.30)
+            screenShakePower = max(screenShakePower, isCustomHitImpact ? 6.2 : 7.0)
+            let h = UIImpactFeedbackGenerator(style: .heavy)
+            h.impactOccurred()
+        } else if radius >= 26 {
+            screenShakeTimer = max(screenShakeTimer, 0.16)
+            screenShakePower = max(screenShakePower, 3.2)
+        }
 
         let ownerIdx = fighters.firstIndex(where: { $0.id == ownerId })
         let ownerLuck = ownerIdx.map { fighters[$0].luckPct } ?? 10.0
@@ -3193,9 +3226,18 @@ final class ArmyBattleEngine: ObservableObject {
             fighters[i].hitFlashTimer = 0.24
             fighters[i].hitShakeTimer = 0.22
             fighters[i].damageTakenLastTurn += finalDmg
-            fighters[i].powMeter = min(100.0, fighters[i].powMeter + Double(finalDmg) / Double(max(1, fighters[i].maxHP)) * 55.0)
+            let defPowGain = max(6.0, Double(finalDmg) / Double(max(1, fighters[i].maxHP)) * 100.0)
+            fighters[i].powMeter = min(100.0, fighters[i].powMeter + defPowGain)
             if let oi = ownerIdx, oi != i {
-                fighters[oi].powMeter = min(100.0, fighters[oi].powMeter + 16.0)
+                if !isPow {
+                    let remainCap = max(0.0, 24.0 - turnPowGainedByAttacker)
+                    let rawAtkGain = max(8.0, Double(finalDmg) / Double(max(1, fighters[i].maxHP)) * 45.0)
+                    let atkGain = min(remainCap, rawAtkGain)
+                    if atkGain > 0.0 {
+                        turnPowGainedByAttacker += atkGain
+                        fighters[oi].powMeter = min(100.0, fighters[oi].powMeter + atkGain)
+                    }
+                }
                 if fighters[oi].isPlayer { playerDamageDealt += finalDmg }
                 if ownerLifesteal > 0 {
                     totalHealed += max(1, finalDmg * ownerLifesteal / 100)
@@ -3656,6 +3698,9 @@ final class ArmyBattleEngine: ObservableObject {
             }
             pendingTurnReloadCost = nil
             fighters[idx].reloadClock += addReload
+            if !turnUsedPow && turnPowGainedByAttacker <= 0.1 {
+                fighters[idx].powMeter = min(100.0, fighters[idx].powMeter + 5.0)
+            }
         }
         beginNextTurn(isFirstTurn: false)
     }
@@ -3801,6 +3846,8 @@ final class ArmyBattleEngine: ObservableObject {
         usedItemThisTurn = false
         turnItemReloadPenalty = 0
         pendingTurnReloadCost = nil
+        turnPowGainedByAttacker = 0.0
+        turnUsedPow = false
         powLockedThisTurn = false
         aiHasFiredThisTurn = false
         aiThinkTimer = 0.75
@@ -3908,6 +3955,10 @@ final class ArmyBattleEngine: ObservableObject {
     }
 
     private func updateVisualEffects(dt: Double) {
+        if screenShakeTimer > 0.0 {
+            screenShakeTimer = max(0.0, screenShakeTimer - dt)
+            if screenShakeTimer <= 0.0 { screenShakePower = 0.0 }
+        }
         for i in explosions.indices { explosions[i].age += dt }
         explosions.removeAll(where: { $0.age >= $0.duration })
 
